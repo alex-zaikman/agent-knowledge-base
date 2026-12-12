@@ -15,3 +15,7 @@ The basic setup needs a private Git repo, local text search, and the coding agen
 - Anthropic describes how fresh coding sessions lose context and uses written handoffs. [Effective harnesses for long-running agents](https://www.anthropic.com/research/effective-harnesses-for-long-running-agents)
 - OpenAI describes keeping plans and decision logs in Git so agents can recover context from the repository. [Harness engineering](https://openai.com/index/harness-engineering/)
 - An EMNLP study measures the cost and quality trade-off between retrieving passages and loading long documents. [Retrieval versus long context](https://aclanthology.org/2024.emnlp-industry.66/)
+
+## License
+
+Copyright © 2026 Alexander Zaikman. Licensed under the [Apache License, Version 2.0](LICENSE).
