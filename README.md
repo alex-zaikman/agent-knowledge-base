@@ -19,3 +19,7 @@ The basic setup needs a private Git repo, local text search, and the coding agen
 ## License
 
 Copyright © 2026 Alexander Zaikman. Licensed under the [Apache License, Version 2.0](LICENSE).
+
+## Development skills
+
+This repo uses `plan-issue`, `code-conventions`, and `test-conventions` from [alex-zaikman/skills](https://github.com/alex-zaikman/skills). The versions are pinned in [skills-lock.json](skills-lock.json). Codex and Claude Code share the same installed copies, which retain their [MIT license](.agents/skills/LICENSE).

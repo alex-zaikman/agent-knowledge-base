@@ -1,0 +1,26 @@
+{
+  "skills": {
+    "code-conventions": {
+      "commit": "871d34e1b29f3ce6005c734aee99eeff7112e717",
+      "computedHash": "2ecf2a5edc1a96fd40fcac07b19e29a57383b730796b125c3529d86eb22b8365",
+      "skillPath": "skills/code-conventions/SKILL.md",
+      "source": "alex-zaikman/skills",
+      "sourceType": "github"
+    },
+    "plan-issue": {
+      "commit": "871d34e1b29f3ce6005c734aee99eeff7112e717",
+      "computedHash": "646436506912e98e2e0b6ab5a72bf9b99dc4a199ae29bf90831ddc3e4c8f25ce",
+      "skillPath": "skills/plan-issue/SKILL.md",
+      "source": "alex-zaikman/skills",
+      "sourceType": "github"
+    },
+    "test-conventions": {
+      "commit": "871d34e1b29f3ce6005c734aee99eeff7112e717",
+      "computedHash": "75cd0c512557ae0d52b4d15834a7a993ea62364cc248beee0f287fcf78b86acb",
+      "skillPath": "skills/test-conventions/SKILL.md",
+      "source": "alex-zaikman/skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
