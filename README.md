@@ -1,20 +1,17 @@
 # Agent Knowledge Base
 
-A blueprint for keeping engineering decisions in Git so coding agents can understand why a project was built the way it was.
+I’m building a way to save approved plans in Git so the next coding agent can find out why we made a decision before it starts changing the code.
 
-I wanted a way to keep track of my decisions with zero infrastructure to run and zero additional cost. I already had a coding agent, a private Git repo, and a way to review plans. I wanted to keep using them. The next agent should be able to answer “Why did we choose this?” and point to the approved plan, even from a different repo or session.
+Take a notification we deliberately made best effort. The code shows that a failed delivery gets logged and dropped. It may say nothing about why we chose that behavior. A new agent sees the missing retry, treats it as a bug, and can spend several rounds adding guarantees we already decided against. The same thing happens with a rare edge case we deliberately left out of scope. I want the agent to find the original reasoning before reopening the decision.
 
-## Why another project?
+There are already tools for searching project docs and managing decision records. What I wanted was a small addition to the workflow I already use. When I approve a plan, one skill saves that exact plan as Markdown through my usual Git review process. When another agent needs the reasoning, a second skill finds the relevant passage, links to the approved revision, and checks whether a later decision replaced it. The same skills should work with your tracker, templates, and approval process.
 
-An agent can read the code and still miss why a behavior was chosen. Maybe delivery was intentionally best effort, or a rare edge case was deliberately left out of scope. A later agent may treat either one as a bug and spend several turns revisiting a settled decision. Anthropic documented context loss across coding sessions and used written handoffs. OpenAI checked plans and decision logs into Git so agents could recover that context. [Anthropic’s long-running agent experiments](https://www.anthropic.com/research/effective-harnesses-for-long-running-agents) · [OpenAI’s Codex harness](https://openai.com/index/harness-engineering/)
+The basic setup needs a private Git repo, local text search, and the coding agent you already use. There’s no service to run or additional subscription to buy. Optional local vector search can help when the agent describes a problem in different words from the plan. Returning just the relevant passages can save input tokens compared with loading entire plans.
 
-I want to capture the trade-off when the plan is approved and give the next agent just enough context to act on it. The blueprint uses two skills.
+**Status** · Design draft. The pilot will measure whether agents respect earlier decisions with fewer turns and less context than ordinary repo search. [Product requirements](PRD.md)
 
-- `knowledge-publish` saves the finalized plan as Markdown through your existing Git review workflow.
-- `knowledge-search` finds the decision, explains the recorded reasoning, and links to the source. If a newer decision replaced it, the agent can show both.
+## Further reading
 
-You choose the tracker, templates, and review process. The basic setup uses Git and local text search. Optional local hybrid search combines keyword and vector retrieval to find decisions even when the question uses different words. Returning a few relevant passages can use fewer input tokens than loading whole plans. Local embeddings can run on your own machine without a paid embedding API. [Retrieval versus long context study](https://aclanthology.org/2024.emnlp-industry.66/) · [QMD’s local hybrid search](https://github.com/tobi/qmd)
-
-The goal is fewer turns spent revisiting deliberate trade-offs and less context sent to the model. The pilot will compare ordinary repo search with targeted decision retrieval and measure whether agents find and honor the right decision, how many turns they take, and how many input tokens they use.
-
-**Status** · Design draft. See the [PRD](PRD.md) for the proposed workflow and acceptance criteria.
+- Anthropic describes how fresh coding sessions lose context and uses written handoffs. [Effective harnesses for long-running agents](https://www.anthropic.com/research/effective-harnesses-for-long-running-agents)
+- OpenAI describes keeping plans and decision logs in Git so agents can recover context from the repository. [Harness engineering](https://openai.com/index/harness-engineering/)
+- An EMNLP study measures the cost and quality trade-off between retrieving passages and loading long documents. [Retrieval versus long context](https://aclanthology.org/2024.emnlp-industry.66/)
