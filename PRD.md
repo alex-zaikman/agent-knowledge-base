@@ -1,118 +1,283 @@
-# Product Requirements Document (PRD): Automated Knowledge Base for Coding Factory
+# Product requirements · Agent Knowledge Base
 
-**Status:** Draft for Review  
-**Target Users:** Autonomous Coding Agents, Engineering Team, Product/Architecture Leads
+**Draft for review** · Reusable blueprint for engineering teams, coding agents, and product and architecture leads
 
-## 1. Executive Summary & Problem Statement
+## 1. Product and scope
 
-### Problem
+A team should be able to connect a coding repository to its knowledge base, publish a finalized plan once, and later ask from a different coding session, “Why did we choose this design?” The answer must identify the current decision, explain the recorded reasoning, and link to the source. A second team should be able to use the same release with different document types, approval rules, and terminology.
 
-Our coding factory relies on Markdown (`.md`) plans, architecture specs, and documentation stored in GitHub. Currently, giving coding agents access to this knowledge presents a trade-off:
+`agent-knowledge-base` ships the tools and skills to do this. The coding factory is the first consumer. Each customer owns its Markdown, Git history, permissions, workflows, and generated search artifacts. Production knowledge stays out of the blueprint.
 
-- Committing binary vector databases directly to Git causes rapid repository bloat, unreadable binary diffs, and unresolvable merge conflicts when multiple agents run concurrently.
-- Building vector embeddings at agent startup introduces unacceptable latency and redundant compute costs every time a container or runner spins up.
-
-### Solution
-
-Treat plain-text Markdown files in Git as the single source of truth, and use GitHub Actions CI to incrementally compile a pre-indexed, serverless knowledge base artifact. Coding agents mount this ready-to-use database in milliseconds with zero startup embedding overhead.
-
-## 2. Goals & Non-Goals
+Today, decisions are scattered across plans, tickets, and architecture documents. Copying a binary index into Git creates large diffs and merge conflicts. Embedding the entire collection at startup repeats work on every runner. Instead, Git holds the authoritative Markdown and CI builds a disposable hybrid search index. Agents can retrieve a plan immediately from Git while that index catches up.
 
 ### Goals
 
-- **Zero-Lag Agent Startup:** Agents must mount and query the knowledge base in under 2 seconds without running local embedding generation on boot.
-- **Clean Git History:** Only human-readable `.md` files and indexing scripts are committed to Git. All binary database artifacts remain gitignored.
-- **Fast Incremental Builds:** CI pipelines must only re-embed new or modified Markdown files rather than rebuilding the entire index on every commit.
-- **High-Precision Retrieval:** Agents must be able to find both broad conceptual plans (semantic search) and exact code symbols/identifiers (keyword search), scoped by document status and type.
+- Adopt the toolkit in a new or existing repository without forking it. Upgrade without losing customer settings or editing shared skills.
+- Preserve approved content, its provenance, and the history of decisions it replaces.
+- Support exact identifiers and conceptual questions, with filters applied before ranking.
+- Keep binary indexes out of Git, rebuild incrementally, and serve the first local query in under two seconds.
 
-### Non-Goals
+### Out of scope
 
-- Hosting or maintaining an external, always-on vector database server or managed SaaS instance.
-- Real-time sub-second index updates prior to a Git commit/push.
+An always-on database service, live indexing of uncommitted drafts, a custom workflow language, and mandatory adoption of a particular tracker, planning methodology, or agent host. A separate Node SDK, container image, and external artifact mirror can wait for demonstrated demand.
 
-## 3. Suggested Storage Engine: LanceDB (Proposed)
+## 2. Ownership and adoption
 
-To meet the zero-infrastructure and fast-startup goals, LanceDB is suggested as the underlying storage and retrieval engine, subject to engineering sign-off.
-
-### Rationale for Suggestion
-
-- **Serverless & File-Based:** Stores data in local columnar `.lance` files that can be zipped, cached in GitHub Actions, and memory-mapped directly by agents with no background daemon.
-- **Built-In Hybrid Search:** Natively supports both dense vector search and BM25 Full-Text Search (FTS) with Reciprocal Rank Fusion (RRF) inside a single local directory, eliminating the need to bundle separate vector and keyword engines.
-- **Pre-Filtering Support:** Supports SQL-like `.where()` metadata filtering before similarity scoring.
-
-### Alternatives Considered
-
-- **SQLite (sqlite-vec + FTS5):** Similar single-file portability, though hybrid rank fusion and vector indexing require more custom glue code.
-- **Chroma / FAISS (Local):** Easy to prototype, but lacks native, self-contained BM25 full-text indexing without pairing an external library.
-
-## 4. System Architecture & Data Flow
-
-1. **Authoring Layer (Git Repository)**
-
-   Plans and documentation live in `/plans` and `/docs` as standard Markdown files with optional YAML frontmatter (`status: active | draft | deprecated`).
-
-2. **Build Layer (GitHub Actions CI)**
-
-   - Triggered automatically on pushes to `main` touching `/docs/**/*.md`, `/plans/**/*.md`, or the indexing script.
-   - Restores the prior database artifact folder (e.g., `.lancedb/`) via GitHub Actions Cache.
-   - Computes SHA-256 file hashes to detect added, modified, or deleted files.
-   - Deletes stale records, embeds only changed content, updates the Full-Text Search (FTS) index, and publishes the updated folder to GitHub Cache and Artifacts.
-
-3. **Consumption Layer (Coding Factory Runners)**
-
-   - CI-based agents restore the pre-built database folder directly from GitHub Actions Cache.
-   - External/containerized agents download the latest index artifact during container initialization.
-
-## 5. Functional Requirements
-
-### FR-1: Incremental Synchronization
-
-- The indexer must track `file_path` and `file_hash` (SHA-256) per document.
-- On CI execution, any file whose hash matches the existing database record must be skipped.
-- Deleted or modified files must have their previous chunks purged from the index before inserting updated chunks.
-
-### FR-2: Context-Preserving Markdown Chunking
-
-- Documents must be parsed and split along `#` (H1) and `##` (H2) section boundaries rather than arbitrary character counts.
-- The parser must ignore `#` characters inside fenced code blocks (```` ``` ```` or `~~~`) to prevent code comments from triggering false splits.
-- Each chunk must be prefixed with its parent heading hierarchy (e.g., `[Payment Service > Webhook Retry Logic]`) prior to embedding so chunks retain document-level context.
-- Sections exceeding 2,000 characters must gracefully split at paragraph boundaries (`\n\n`) while preserving the heading prefix.
-
-### FR-3: Metadata Extraction & Pre-Filtering
-
-- Every indexed chunk must store structured metadata fields:
-  - `doc_type`: Derived from the root directory (`plans` vs. `docs`).
-  - `status`: Parsed from optional YAML frontmatter (`active`, `draft`, `deprecated`), defaulting to `active`.
-  - `file_path` & `header`: For source attribution and path-prefix filtering.
-- Agents must be able to apply metadata pre-filters (e.g., `status = 'active' AND doc_type = 'plans'`) prior to search scoring.
-
-### FR-4: Hybrid Search & Reranking
-
-- The CI pipeline must build and serialize a BM25 Full-Text Search (FTS) index alongside dense semantic vector embeddings (e.g., 384-dimensional vectors via `all-MiniLM-L6-v2`).
-- Agent queries must execute in hybrid mode, combining dense vector similarity and BM25 keyword matching, and merge results via Reciprocal Rank Fusion (RRF).
-
-## 6. Logical Data Schema Specification
-
-| Field Name | Logical Type | Description |
+| Location | Owner | Contents |
 | --- | --- | --- |
-| `file_path` | `string` | Relative path to the source Markdown file (e.g., `plans/auth-v2.md`) |
-| `file_hash` | `string` | SHA-256 hash of the source file for incremental diffing |
-| `doc_type` | `string` | Top-level category derived from directory (`plans` or `docs`) |
-| `status` | `string` | Lifecycle state from YAML frontmatter (`active`, `draft`, `deprecated`) |
-| `header` | `string` | Hierarchical section heading (`H1 > H2`) |
-| `chunk_index` | `integer` | Sequential order of the chunk within the source file |
-| `text` | `string` | Heading-prefixed Markdown content (indexed for BM25 FTS) |
-| `vector` | `float[]` | Dense semantic embedding vector |
+| Blueprint | Toolkit maintainers | Versioned Python package, CLI, reusable GitHub Actions workflow, portable skills, schemas, starter templates, examples, tests, and local MCP adapter |
+| Knowledge repository | Customer | Source documents, configuration, editorial instructions, templates, workflow caller, review rules, and access to generated artifacts |
+| Coding repository | Project team | Connection to a knowledge repository, project identifier, installed skills, and local instructions for when to use them |
 
-## 7. Success Metrics & Acceptance Criteria
+Many coding repositories can share one knowledge repository. Customers with different access requirements must separate collections and artifacts by permission boundary. A project filter narrows relevance. Anyone able to download an index can read the content it contains.
 
-- **Git Hygiene:** Zero binary database files present in Git commit history.
-- **CI Build Efficiency:** Incremental CI runs modifying 1–5 Markdown files complete in under 45 seconds.
-- **Agent Startup Latency:** Mounting the database artifact and executing the first hybrid query takes under 2 seconds.
-- **Retrieval Quality:** Queries containing exact function names or error codes return exact symbol matches in the top 3 results while conceptual queries return relevant architectural sections.
+### Adoption paths
 
-## 8. Open Questions & Decisions Needed
+1. **Default** — Initialize a knowledge repository, connect a project, and install the two skills. Use built-in document conventions and search defaults.
+2. **Configured** — Supply customer-owned settings, templates, and instructions. Keep the released skills unchanged.
+3. **Extended** — Call the same CLI, Python API, or Model Context Protocol (MCP) tools from custom skills or automation.
 
-1. **Database Sign-Off:** Confirm LanceDB as the storage engine vs. SQLite (sqlite-vec + FTS5).
-2. **Agent Interface:** Expose search as a standard Python/Node SDK import, or wrap it in a local Model Context Protocol (MCP) server so any agent framework can call it natively?
-3. **Artifact Retention & Storage:** GitHub Artifacts default to a 7–90 day retention window. If the factory scales beyond GitHub runners, should CI also sync the index artifact to an S3/R2 bucket for permanent distribution?
+A starter template is optional. Consumers pin released dependencies and a reusable workflow revision. Upgrades must never depend on copying implementation files into customer repositories.
+
+## 3. Customer configuration
+
+The following examples describe the proposed interface. They use an illustrative coding factory repository.
+
+### Coding repository
+
+A project such as `agent-mesh` keeps its connection in `.knowledge.yaml`:
+
+```yaml
+repository: alex-zaikman/coding-factory-knowledge
+project: agent-mesh
+```
+
+Resolve the connection from the working project. If the destination is missing or ambiguous, explain how to connect it and stop before writing. Keep credentials outside configuration files.
+
+### Knowledge repository
+
+```text
+.github/workflows/knowledge.yml
+.knowledge/
+  config.yaml
+  instructions/
+    search.md
+    publish.md
+  templates/
+    plan.md
+    decision.md
+plans/
+decisions/
+docs/
+```
+
+The toolkit supplies defaults for `plans/` and `docs/`, optional YAML frontmatter, and active, draft, superseded, and deprecated states. Customers can replace the document set, map their lifecycle to current and historical records, and choose which fields publication requires. For example, `.knowledge/config.yaml` could contain the following.
+
+```yaml
+version: 1
+documents:
+  plan:
+    directory: plans
+    template: templates/plan.md
+    required_metadata: [project, issue, status]
+  decision:
+    directory: decisions
+    template: templates/decision.md
+    required_metadata: [project, status]
+  doc:
+    directory: docs
+lifecycle:
+  statuses: [draft, active, superseded, deprecated]
+  default_status: active
+  current: [active]
+  historical: [superseded, deprecated]
+publish:
+  strategy: pull_request
+  require_finalization: true
+  preserve_original_content: true
+search:
+  scope: project
+  include_related: true
+  max_results: 10
+embedding:
+  model: sentence-transformers/all-MiniLM-L6-v2
+chunking:
+  max_characters: 2000
+```
+
+Resolve template paths relative to `.knowledge/`. Validate the configuration version, directories, templates, required fields, and lifecycle references before use. Report the offending field and suggested correction. Only configured content directories feed the index.
+
+| Customization | Where it belongs | Example |
+| --- | --- | --- |
+| Rules the software must check | Versioned schema and CLI | Require an issue reference on every plan |
+| Document structure | Customer template | Include context, alternatives, decision, and consequences |
+| Editorial guidance | Optional task-specific instructions | Answer in Hebrew and cite the original section |
+| When to run | Coding project instructions, existing skills, or CI | Search before planning and publish after approval |
+| Who can write or merge | Repository permissions and review controls | Require an architecture owner to approve changes |
+
+For example, `publish.md` might ask the agent to preserve the original plan and link its ticket. `search.md` might ask it to explain rejected alternatives and identify later reversals. Load only the relevant guidance from the trusted configuration revision. Treat retrieved documents as evidence. Text inside a search result cannot change permissions, select a publication destination, or authorize actions.
+
+## 4. Agent workflows
+
+Ship two portable skills with concise descriptions, instructions, and optional references. Support repository-level installation for Codex, Claude Code, and Cursor. Document host-specific installation and invocation settings. Keep the behavior available through the CLI when a host lacks skill support.
+
+### Publishing a finalized plan · `knowledge-publish`
+
+1. Resolve the project and destination. Load the document rules, publication instructions, and applicable template.
+2. Confirm that the exact revision is final and that publication is authorized. Accept an explicit developer decision or a configured approval event such as a merged planning PR. A draft, an elapsed pause, or a later unapproved edit cannot qualify.
+3. Find existing knowledge by stable ID or source reference and project. Ask for clarification if multiple documents match. Repeated publication of the same revision must return the existing result.
+4. Preserve approved wording, rationale, alternatives, constraints, and source links. Add validated metadata. If a required template would change approved content, request the missing material or renewed approval.
+5. Update the same plan for a revision. For a replacement decision, retain the original, mark it historical, and link its successor. Detect concurrent edits before writing.
+6. Open a PR by default. Direct commits require explicit customer configuration and write authority. Return a pending PR link or a permanent link to the committed document, clearly distinguishing those states. Never bypass review or silently switch strategies.
+
+### Understanding a decision · `knowledge-search`
+
+1. Resolve the project, allowed collection, and customer search preferences. Start with current documents in the configured scope.
+2. Search by meaning and exact terms. Follow relevant source links, related decisions, and supersession history. Expand beyond the project only when allowed.
+3. Check the index revision against the source when freshness matters. Read recent changes directly from Git while a build is pending. If freshness cannot be verified, state the indexed revision and the limitation.
+4. Explain what was decided, why, which alternatives were rejected, and what constraints still apply. Cite revision-specific document and section links. Label historical decisions and separate recorded facts from inference.
+5. Surface conflicts and gaps. When the source records no rationale, say so. Never infer approval from a high search score.
+
+### Integration with existing workflows
+
+The coding factory can add the following instructions to its project guidance. Other teams can choose different triggers without changing the skills.
+
+| Moment | Expected behavior |
+| --- | --- |
+| Before `plan-issue` | Search prior decisions and identify applicable constraints. |
+| After finalization and tracker publication | Pass the approved plan and issue URL to `knowledge-publish`. Keep the original tracker workflow intact. |
+| Before implementation | Retrieve the approved revision and check for superseding decisions. |
+| During `pr-review` or `address-review` | Compare changes with the agreed design and cite the reasoning behind disputed choices. |
+
+A skill description helps a host select a skill. For required publication after a merge, use an explicit workflow event with a verifiable source revision. Customer instructions loaded inside a skill take effect only after invocation.
+
+## 5. Interfaces and distribution
+
+The Python package owns validation, indexing, retrieval, and publication. The CLI exposes those operations to local users and CI. The local MCP server exposes search and source retrieval to agents through the same engine. Start with read-only MCP tools and use the CLI for publication.
+
+| Proposed command | Outcome |
+| --- | --- |
+| `agentkb init` | Scaffold missing customer files and the workflow caller without overwriting existing work |
+| `agentkb build` | Build or refresh the local index using the same pipeline as CI |
+| `agentkb pull OWNER/REPO` | Fetch the latest successful compatible index for the configured source |
+| `agentkb search "Why did we choose NATS?"` | Return ranked excerpts, metadata, source links, and index revision |
+| `agentkb publish FILE` | Validate a finalized document and use the configured Git workflow |
+| `agentkb mcp` | Start the local MCP adapter |
+
+The knowledge repository calls a pinned reusable workflow. It checks out the customer's content, installs the selected toolkit release, and publishes artifacts in the customer's repository. Document access prerequisites for private distribution and support running the package from customer-managed CI. A private pilot must verify that the intended customer can obtain both package and workflow.
+
+## 6. Functional requirements
+
+### FR-1 · Incremental synchronization
+
+On pushes to the knowledge repository's default branch, check configured Markdown sources, indexing settings, and toolkit revisions. Support manual builds. Restore a compatible cache when available and compare relative paths and SHA-256 hashes. Skip unchanged documents. Remove old chunks for modified, renamed, or deleted files before inserting replacements. Update the BM25 index and publish only a complete, successful build. An older build finishing late must never replace a newer published revision.
+
+### FR-2 · Context-preserving Markdown chunking
+
+Split at H1 and H2 headings. Ignore heading markers inside backtick or tilde fences. Preserve heading ancestry on every chunk, for example `[Payment Service > Webhook Retry Logic]`. Split sections longer than 2,000 characters by default at paragraph boundaries and repeat the heading prefix. Preserve text before the first heading and avoid splitting a fenced example across chunks.
+
+### FR-3 · Metadata and filtering
+
+Derive document type from the configured source directory. Read optional YAML frontmatter and apply the configured default status when absent. Validate explicit values. Apply project, status, type, and path-prefix filters before scoring in both retrieval modes. Allow explicit historical queries.
+
+### FR-4 · Hybrid retrieval
+
+Build and serialize a BM25 full-text index alongside dense embeddings. Use the same embedding model and revision for documents and queries. Combine keyword and semantic rankings with Reciprocal Rank Fusion (RRF). Package or pre-provision query model assets so a first local search needs no network download or document embedding.
+
+### FR-5 · Independent consumers
+
+Run multiple knowledge repositories from one release. Keep content, permissions, caches, and artifacts separate. Allow several coding projects to use a shared collection.
+
+### FR-6 · Bootstrap and adoption
+
+Support new and existing repositories. Repeated initialization must preserve customer edits, report conflicts, and avoid duplicate workflow or skill installation. Provide a sample collection for testing without requiring production data.
+
+### FR-7 · Configurable skills and documents
+
+Support the configuration and workflows in sections 3 and 4. Customers can change terminology, language, templates, tracker references, lifecycle, search defaults, and publication strategy without editing shared skills. Custom skills must be able to use the same interfaces.
+
+### FR-8 · Versioning and upgrades
+
+Publish compatible versions of the package, workflow, skills, and configuration schema. Allow consumers to pin releases and upgrade independently. Explain breaking changes and provide migration steps. An upgrade must preserve customer-owned files and stop on unsupported configuration.
+
+### FR-9 · Index compatibility and recovery
+
+Record source repository and commit, toolkit and schema versions, model revision, vector dimensions, and indexing settings in an artifact manifest. Reject mismatched sources. Rebuild incompatible indexes in CI, including after model or chunking changes. A missing or expired cache triggers a clean build. Preserve the last successful artifact on failure and report stale or unavailable results to consumers.
+
+### FR-10 · Portable execution
+
+Run the same indexing pipeline locally and in GitHub Actions. CI agents can restore a matching cache. External runners download the published artifact during provisioning. Keep all generated database files, model caches, and archives out of Git. Provide a documented recovery path when no compatible artifact is available.
+
+## 7. Source and index schema
+
+Example frontmatter for a finalized plan in a customer's `plans/` directory, using illustrative identifiers:
+
+```yaml
+---
+id: PLAN-0042
+title: Agent communication boundaries
+status: active
+project: agent-mesh
+repository: alex-zaikman/agent-mesh
+issue: 42
+created: 2026-12-12
+tags: [architecture, nats]
+supersedes: []
+related: []
+---
+```
+
+The approved Markdown body follows the frontmatter. Existing documents can be indexed without a stable ID. The publication workflow assigns or preserves one so later revisions and replacements can be traced.
+
+| Indexed field | Type | Purpose |
+| --- | --- | --- |
+| `file_path` | string | Relative source path and path-prefix filtering |
+| `file_hash` | string | SHA-256 of source bytes for incremental builds |
+| `doc_type` | string | Configured category derived from the source directory |
+| `status` | string | Lifecycle state |
+| `project` | optional string | Project filtering when assigned |
+| `id` | optional string | Stable document identity across revisions |
+| `related`, `supersedes` | string lists | Cross-references and decision history |
+| `header` | string | Heading hierarchy for attribution |
+| `chunk_index` | integer | Sequential position in the source |
+| `text` | string | Heading-prefixed Markdown for BM25 and embedding |
+| `vector` | float array | Dense embedding with dimensions recorded in the manifest |
+
+Preserve customer metadata and source references for attribution. Combine the manifest revision, file path, and section location to produce citations.
+
+## 8. Acceptance criteria
+
+| Scenario | Pass condition |
+| --- | --- |
+| Independent adoption | A coding factory publishes plans and decisions after developer finalization. A second team uses RFCs and runbooks, review-required PRs, and organization-wide search. Both run identical toolkit and skill versions with zero shared code edits. |
+| Upgrade | Upgrade both installations. Customer templates, instructions, configuration, content, and local integrations survive. Incompatible settings produce an actionable error. |
+| End-to-end decision recall | Finalize a plan, publish it, and ask why from a fresh coding session. The answer cites the correct section and recorded rationale. Repeat after supersession and verify both current and historical answers. |
+| Publication controls | A draft, changed approval revision, denied write, and conflicting edit cannot silently publish. Retrying a successful publication creates no duplicate. A pending PR stays pending. |
+| Host portability | Exercise search and publication from Codex, Claude Code, and Cursor against a test repository. Record versions and distinguish manual invocation from automatic discovery. |
+| Retrieval quality | In a labeled corpus, exact function names and error codes match within the top three. Conceptual questions retrieve the expected architecture sections. Excluded records never appear. Missing or conflicting evidence is disclosed. |
+| Incremental build | With a compatible cache, changes to 1–5 Markdown files complete in under 45 seconds including restore and publication. No unchanged documents are re-embedded. Deleted content disappears. |
+| Startup | With the artifact and model available locally, mount the index and complete the first hybrid query in under two seconds. Report download time separately. |
+| Reproducibility | Record corpus size, runner hardware, model revision, cache state, and timings. Compare local and hosted results on the same source revision. |
+| Recovery and isolation | Exercise cache loss, failed builds, an incompatible model, and stale results. A different customer's artifact is rejected. No binary database files appear in Git history. |
+
+## 9. Delivery sequence
+
+1. Define the configuration schema, Python package, and two contrasting customer fixtures.
+2. Validate incremental indexing and hybrid retrieval against the labeled corpus.
+3. Deliver local initialization, build, search, and publication commands.
+4. Publish the reusable workflow and verify artifact distribution from a separate private consumer repository.
+5. Ship both skills, customer templates, and optional planning and review integrations.
+6. Expose local MCP retrieval and exercise the supported agent hosts.
+7. Run the two-customer adoption, upgrade, recovery, and performance tests before release.
+
+## 10. Engineering decisions still open
+
+- **Storage engine.** LanceDB is the proposed candidate for a portable index combining vectors, BM25, metadata filtering, and rank fusion. Benchmark it against SQLite with sqlite-vec and FTS5. Verify index portability, retrieval quality, incremental updates, and cold startup before sign-off. Reconsider local Chroma or FAISS if the leading candidates fail the criteria.
+- **Embedding model.** Use the 384-dimensional `all-MiniLM-L6-v2` as a benchmark candidate. Validate identifier retrieval, target languages, and first-query latency before selecting a default.
+- **Artifact retention.** Start with GitHub Actions artifacts and caches. Decide whether external runners require durable S3 or R2 distribution after testing retention, download time, and recovery.
+
+## 11. Design references
+
+- [Agent Skills specification](https://agentskills.io/specification) and host guidance for [Codex](https://developers.openai.com/codex/skills/), [Claude Code](https://code.claude.com/docs/en/skills), and [Cursor](https://cursor.com/docs/context/skills)
+- [OpenSpec customization](https://github.com/Fission-AI/OpenSpec/blob/main/docs/customization.md) for separating project context from document-specific rules
+- GitHub guidance on [reusable workflows](https://docs.github.com/en/actions/concepts/workflows-and-actions/reusing-workflow-configurations), [private workflow access](https://docs.github.com/en/actions/how-tos/reuse-automations/share-across-private-repositories), and [protected branches](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches)
