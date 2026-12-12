@@ -8,14 +8,22 @@ A team should be able to connect a coding repository to its knowledge base, publ
 
 `agent-knowledge-base` ships the tools and skills to do this. The coding factory is the first consumer. Each customer owns its Markdown, Git history, permissions, workflows, and generated search artifacts. Production knowledge stays out of the blueprint.
 
-Today, decisions are scattered across plans, tickets, and architecture documents. Copying a binary index into Git creates large diffs and merge conflicts. Embedding the entire collection at startup repeats work on every runner. Instead, Git holds the authoritative Markdown and CI builds a disposable hybrid search index. Agents can retrieve a plan immediately from Git while that index catches up.
+Today, decisions are scattered across plans, tickets, and architecture documents. Copying a binary index into Git creates large diffs and merge conflicts. Embedding the entire collection at startup repeats work on every runner. Git holds the authoritative Markdown. Teams can search it directly or enable CI to build a disposable hybrid search index. Agents can retrieve a plan immediately from Git while the index catches up.
+
+### Selling point
+
+Keep the planning workflow your team already uses. Two reusable skills let a coding agent publish the exact approved plan through the team's Git workflow and let another agent, in another repository or session, explain the decision with a link to the approved revision. Teams choose their own document layout, templates, tracker, and review process.
+
+The basic workflow runs with a private Git repository, Markdown, and local Git and text search. A team that already has a coding agent can adopt it with zero additional software or hosting cost. The intended advantage is less setup and upkeep for the complete publication and recall workflow. QMD already provides local hybrid Markdown search, and ADRKit provides Git-native architecture decision records and agent integrations. The pilot must show that teams can adopt the blueprint more easily while keeping their existing plans and approval process. [QMD](https://github.com/tobi/qmd) · [ADRKit](https://github.com/mbeacom/adrkit)
 
 ### Goals
 
+- Deliver a usable zero-additional-cost workflow with the two skills and a small connection file. The basic workflow must work without CI, a hosted search service, or an embedding model.
+- Preserve the team's planning and review workflow while making the exact approved plan and its decision history discoverable across projects and agent sessions.
 - Adopt the toolkit in a new or existing repository without forking it. Upgrade without losing customer settings or editing shared skills.
 - Preserve approved content, its provenance, and the history of decisions it replaces.
-- Support exact identifiers and conceptual questions, with filters applied before ranking.
-- Keep binary indexes out of Git, rebuild incrementally, and serve the first local query in under two seconds.
+- Support exact identifiers with local text search. Offer hybrid search for teams that need better recall on conceptual questions, with filters applied before ranking.
+- For deployments using a prebuilt index, keep binaries out of Git, rebuild incrementally, and serve the first local hybrid query in under two seconds.
 
 ### Out of scope
 
@@ -33,11 +41,11 @@ Many coding repositories can share one knowledge repository. Customers with diff
 
 ### Adoption paths
 
-1. **Default** — Initialize a knowledge repository, connect a project, and install the two skills. Use built-in document conventions and search defaults.
+1. **Default** — Initialize a knowledge repository, connect a project, and install the two skills. Use existing Markdown and review conventions with local text search.
 2. **Configured** — Supply customer-owned settings, templates, and instructions. Keep the released skills unchanged.
 3. **Extended** — Call the same CLI, Python API, or Model Context Protocol (MCP) tools from custom skills or automation.
 
-A starter template is optional. Consumers pin released dependencies and a reusable workflow revision. Upgrades must never depend on copying implementation files into customer repositories.
+A starter template is optional. Consumers pin released dependencies and, when they enable CI indexing, a reusable workflow revision. Upgrades must never depend on copying implementation files into customer repositories.
 
 ## 3. Customer configuration
 
@@ -133,8 +141,8 @@ Ship two portable skills with concise descriptions, instructions, and optional r
 ### Understanding a decision · `knowledge-search`
 
 1. Resolve the project, allowed collection, and customer search preferences. Start with current documents in the configured scope.
-2. Search by meaning and exact terms. Follow relevant source links, related decisions, and supersession history. Expand beyond the project only when allowed.
-3. Check the index revision against the source when freshness matters. Read recent changes directly from Git while a build is pending. If freshness cannot be verified, state the indexed revision and the limitation.
+2. Search the Git checkout by exact terms and likely synonyms. Use semantic and keyword retrieval when a hybrid index is configured. Follow relevant source links, related decisions, and supersession history. Expand beyond the project only when allowed.
+3. Identify the Git revision searched. When using an index, check its revision against Git if freshness matters. Read recent changes directly from Git while a build is pending. If freshness cannot be verified, state the revision and the limitation.
 4. Explain what was decided, why, which alternatives were rejected, and what constraints still apply. Cite revision-specific document and section links. Label historical decisions and separate recorded facts from inference.
 5. Surface conflicts and gaps. When the source records no rationale, say so. Never infer approval from a high search score.
 
@@ -153,7 +161,7 @@ A skill description helps a host select a skill. For required publication after 
 
 ## 5. Interfaces and distribution
 
-The Python package owns validation, indexing, retrieval, and publication. The CLI exposes those operations to local users and CI. The local MCP server exposes search and source retrieval to agents through the same engine. Start with read-only MCP tools and use the CLI for publication.
+The basic skills use Git and local text search. As adoption warrants it, expose validation, indexing, retrieval, and publication through a Python package and CLI. A local MCP adapter can expose read-only search and source retrieval through the same engine.
 
 | Proposed command | Outcome |
 | --- | --- |
@@ -164,9 +172,11 @@ The Python package owns validation, indexing, retrieval, and publication. The CL
 | `agentkb publish FILE` | Validate a finalized document and use the configured Git workflow |
 | `agentkb mcp` | Start the local MCP adapter |
 
-The knowledge repository calls a pinned reusable workflow. It checks out the customer's content, installs the selected toolkit release, and publishes artifacts in the customer's repository. Document access prerequisites for private distribution and support running the package from customer-managed CI. A private pilot must verify that the intended customer can obtain both package and workflow.
+When CI indexing is enabled, the knowledge repository calls a pinned reusable workflow. It checks out the customer's content, installs the selected toolkit release, and publishes artifacts in the customer's repository. Document access prerequisites for private distribution and support running the package from customer-managed CI. A private pilot must verify that the intended customer can obtain both package and workflow.
 
 ## 6. Functional requirements
+
+FR-1, FR-2, FR-4, and the index-specific parts of FR-9 and FR-10 apply to the optional prebuilt index. Both search paths must respect configured scope and cite the source revision.
 
 ### FR-1 · Incremental synchronization
 
@@ -178,7 +188,7 @@ Split at H1 and H2 headings. Ignore heading markers inside backtick or tilde fen
 
 ### FR-3 · Metadata and filtering
 
-Derive document type from the configured source directory. Read optional YAML frontmatter and apply the configured default status when absent. Validate explicit values. Apply project, status, type, and path-prefix filters before scoring in both retrieval modes. Allow explicit historical queries.
+Derive document type from the configured source directory. Read optional YAML frontmatter and apply the configured default status when absent. Validate explicit values. Limit results by project, status, type, and path prefix. Apply these filters before scoring when using indexed retrieval. Allow explicit historical queries.
 
 ### FR-4 · Hybrid retrieval
 
@@ -249,6 +259,8 @@ Preserve customer metadata and source references for attribution. Combine the ma
 
 | Scenario | Pass condition |
 | --- | --- |
+| Zero-additional-cost adoption | Use an existing coding agent, a private repository on GitHub Free, Git, and local text search. Install the two skills, add a project connection, publish through the existing review workflow, and retrieve from a fresh session in another repo. Complete the flow without provisioning a service, running CI, or downloading an embedding model. |
+| Adoption effort | Run the same real-plan scenarios with the blueprint and the closest existing option that fits each team's workflow. Record setup time, configuration and workflow changes, and upkeep after an upgrade. Compare correct answers with source citations, including after supersession. Demonstrate lower setup and upkeep with comparable results before claiming an advantage. |
 | Independent adoption | A coding factory publishes plans and decisions after developer finalization. A second team uses RFCs and runbooks, review-required PRs, and organization-wide search. Both run identical toolkit and skill versions with zero shared code edits. |
 | Upgrade | Upgrade both installations. Customer templates, instructions, configuration, content, and local integrations survive. Incompatible settings produce an actionable error. |
 | End-to-end decision recall | Finalize a plan, publish it, and ask why from a fresh coding session. The answer cites the correct section and recorded rationale. Repeat after supersession and verify both current and historical answers. |
@@ -262,19 +274,17 @@ Preserve customer metadata and source references for attribution. Combine the ma
 
 ## 9. Delivery sequence
 
-1. Define the configuration schema, Python package, and two contrasting customer fixtures.
-2. Validate incremental indexing and hybrid retrieval against the labeled corpus.
-3. Deliver local initialization, build, search, and publication commands.
-4. Publish the reusable workflow and verify artifact distribution from a separate private consumer repository.
-5. Ship both skills, customer templates, and optional planning and review integrations.
-6. Expose local MCP retrieval and exercise the supported agent hosts.
-7. Run the two-customer adoption, upgrade, recovery, and performance tests before release.
+1. Ship the two skills, a setup example, and the minimal configuration needed to publish and search with Git and local text search.
+2. Pilot the workflow with two projects and real plans. Measure adoption effort, publication fidelity, and correct recall across repositories and agent sessions.
+3. Use missed or slow searches to decide whether teams need hybrid retrieval. Compare QMD with the text search baseline before selecting an indexing engine.
+4. If the pilot justifies prebuilt indexes, deliver compatibility checks, incremental CI builds, and artifact distribution. Exercise private consumer access, recovery, and performance.
+5. Add CLI or MCP integration where it reduces setup for customers. Verify host portability and configuration preservation on upgrade.
 
 ## 10. Engineering decisions still open
 
 - **Storage engine.** LanceDB is the proposed candidate for a portable index combining vectors, BM25, metadata filtering, and rank fusion. Benchmark it against SQLite with sqlite-vec and FTS5. Verify index portability, retrieval quality, incremental updates, and cold startup before sign-off. Reconsider local Chroma or FAISS if the leading candidates fail the criteria.
 - **Embedding model.** Use the 384-dimensional `all-MiniLM-L6-v2` as a benchmark candidate. Validate identifier retrieval, target languages, and first-query latency before selecting a default.
-- **Artifact retention.** Start with GitHub Actions artifacts and caches. Decide whether external runners require durable S3 or R2 distribution after testing retention, download time, and recovery.
+- **Artifact retention.** For the optional indexed deployment, evaluate GitHub Actions artifacts and caches first. Decide whether external runners require durable S3 or R2 distribution after testing retention, download time, and recovery.
 
 ## 11. Design references
 
