@@ -8,7 +8,7 @@ There are already tools for searching project docs and managing decision records
 
 The basic setup needs a private Git repo, local text search, and the coding agent you already use. There’s no service to run or additional subscription to buy. Optional local vector search can help when the agent describes a problem in different words from the plan. Returning just the relevant passages can save input tokens compared with loading entire plans.
 
-**Status** · Design draft. The pilot will measure whether agents respect earlier decisions with fewer turns and less context than ordinary repo search. [Product requirements](PRD.md)
+**Status** · Design draft. The pilot will measure whether agents respect earlier decisions with fewer turns and less context than ordinary repo search. [Milestones](https://github.com/alex-zaikman/agent-knowledge-base/issues)
 
 ## Further reading
 
