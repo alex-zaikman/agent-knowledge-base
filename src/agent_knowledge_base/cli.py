@@ -25,6 +25,7 @@ NONE = "none"
 TYPE_PLACEHOLDER = "TYPE"
 SOURCE_PLACEHOLDER = "URL"
 EXIT_STOPPED = 1
+SHORT_COMMIT_LENGTH = 12
 PUBLISH_NEEDS = {"FILE": "file", "--approved-hash": "approved_hash", "--source": "source"}
 NO_MATCH_HINT = "Nothing matched. Try other words, --all-projects, or --historical."
 
@@ -384,13 +385,18 @@ def _publication_text(result: publish.Publication) -> str:
         f"Publication: {result.state}",
         f"Document: {located}",
         f"Approved hash: {result.approved_hash}",
-        f"Base revision: {f'{result.base} ({result.ref})' if result.base else NONE}",
-        f"Commit: {result.commit or NONE}",
+        f"Base revision: {f'{_short(result.base)} ({result.ref})' if result.base else NONE}",
+        f"Commit: {_short(result.commit) if result.commit else NONE}",
         f"Link: {result.link or NONE}",
     ]
     if result.reason:
         lines.append(f"{'Reason' if result.state == State.NOT_PUBLISHED else 'Note'}: {result.reason}")
     return "\n".join(lines)
+
+
+def _short(commit: str) -> str:
+    # A person or an agent relays this block; a full commit ID is easy to miscopy. --json carries it whole.
+    return commit[:SHORT_COMMIT_LENGTH]
 
 
 def _config(options: argparse.Namespace, parser: argparse.ArgumentParser) -> int:

@@ -17,6 +17,7 @@ from tests.kit import (
     Workspace,
     approved_hash,
     publication,
+    short,
 )
 from tests.peer import HOST, MERGED_AT
 from tests.plans import (
@@ -67,8 +68,8 @@ class TestApproval:
             "Publication": PENDING,
             "Document": f"{document_id} (plans/{document_id}.md)",
             "Approved hash": PLAN_HASH,
-            "Base revision": f"{before[f'refs/heads/{REF_BRANCH}']} ({REF_BRANCH})",
-            "Commit": after[f"refs/heads/{branch}"],
+            "Base revision": f"{short(before[f'refs/heads/{REF_BRANCH}'])} ({REF_BRANCH})",
+            "Commit": short(after[f"refs/heads/{branch}"]),
             "Link": pulls[0]["url"],
         }
 
