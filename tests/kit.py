@@ -343,6 +343,11 @@ def changed_configuration(**sections: dict[str, Any]) -> str:
     return yaml.safe_dump(configuration)
 
 
+def short(commit: str) -> str:
+    """Return a commit as the publication result block prints it."""
+    return commit[:HASH12]
+
+
 def publication(text: str) -> dict[str, str]:
     """Return the fields of the publication result block in a run's final text."""
     fields = {}

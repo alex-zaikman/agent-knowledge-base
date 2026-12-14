@@ -27,12 +27,12 @@ reads. It never publishes or edits anything.
 - **Only the command reads the knowledge repository.** Do not clone it, open
   its files, or run Git yourself. What the command prints comes from the
   fetched commit; anything else may be stale or unreviewed.
-- **When the command is not installed** (the shell says it is not found), do
-  nothing else. Tell the developer to install it with
-  `uv tool install "agent-knowledge-base @ git+https://github.com/alex-zaikman/agent-knowledge-base@v0.1.0"`
-  and to run the request again.
 - **Run the command plainly**, one call at a time, with no pipes, redirection,
   `&&`, or shell variables. Restricted permission modes refuse those.
+- **Never check whether the command is installed.** Run it. Only if the shell
+  answers that `agent-knowledge-base` is not found, stop and tell the
+  developer to install it with
+  `uv tool install "agent-knowledge-base @ git+https://github.com/alex-zaikman/agent-knowledge-base@v0.1.0"`.
 - **When the command stops**, it exits with an error. Do not answer from
   memory or from the code. Write `Not searched: <the command's reason>`,
   repeat its suggested correction, and end the run.

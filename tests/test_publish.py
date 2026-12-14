@@ -22,6 +22,7 @@ from tests.kit import (
     changed_configuration,
     compose,
     published_frontmatter,
+    short,
 )
 from tests.peer import DEFAULT_LOGIN, HOST, PullState
 from tests.plans import (
@@ -101,8 +102,8 @@ class TestFirstPublication:
             "Publication": PENDING,
             "Document": f"{PLAN_ID} ({PLAN_PATH})",
             "Approved hash": PLAN_HASH,
-            "Base revision": f"{before[MAIN]} ({REF_BRANCH})",
-            "Commit": after[f"refs/heads/{PLAN_BRANCH}"],
+            "Base revision": f"{short(before[MAIN])} ({REF_BRANCH})",
+            "Commit": short(after[f"refs/heads/{PLAN_BRANCH}"]),
             "Link": pulls[0]["url"],
         }
 
@@ -128,7 +129,7 @@ class TestFirstPublication:
         assert workspace.peer.pulls(KNOWLEDGE_REPOSITORY) == []
         assert (result["Publication"], result["Commit"], result["Link"]) == (
             "branch pushed, no pull request",
-            after[f"refs/heads/{PLAN_BRANCH}"],
+            short(after[f"refs/heads/{PLAN_BRANCH}"]),
             f"https://{HOST}/{KNOWLEDGE_REPOSITORY}/compare/{REF_BRANCH}...{PLAN_BRANCH}?quick_pull=1",
         )
 
@@ -146,7 +147,7 @@ class TestFirstPublication:
         assert workspace.peer.pulls(KNOWLEDGE_REPOSITORY) == []
         assert (result["Publication"], result["Commit"], result["Link"]) == (
             "published",
-            after[MAIN],
+            short(after[MAIN]),
             f"https://{HOST}/{KNOWLEDGE_REPOSITORY}/blob/{after[MAIN]}/{PLAN_PATH}",
         )
 
@@ -341,8 +342,8 @@ class TestRetries:
             "Publication": PENDING,
             "Document": f"{PLAN_ID} ({PLAN_PATH})",
             "Approved hash": PLAN_HASH,
-            "Base revision": f"{before['refs'][MAIN]} ({REF_BRANCH})",
-            "Commit": before["refs"][f"refs/heads/{PLAN_BRANCH}"],
+            "Base revision": f"{short(before['refs'][MAIN])} ({REF_BRANCH})",
+            "Commit": short(before["refs"][f"refs/heads/{PLAN_BRANCH}"]),
             "Link": pending_publication["url"],
         }
 
@@ -409,7 +410,7 @@ class TestConcurrency:
         result = workspace.publish(PLAN_FILE, APPROVED_PLAN, SOURCE)
 
         after = workspace.refs(workspace.knowledge_remote)
-        assert (result["Publication"], result["Commit"]) == ("published", after[MAIN])
+        assert (result["Publication"], result["Commit"]) == ("published", short(after[MAIN]))
         assert workspace.git(workspace.knowledge_remote, "rev-parse", f"{after[MAIN]}^") == competing_commit
         assert workspace.document(workspace.knowledge_remote, REF_BRANCH, PLAN_PATH) == new_document()
 
@@ -457,7 +458,7 @@ class TestConcurrency:
         assert after == before | {f"refs/heads/{PLAN_BRANCH}": mock.ANY}
         assert [(pull["headRefName"], pull["state"]) for pull in pulls] == [(PLAN_BRANCH, PullState.OPEN)]
         assert [(result["Publication"], result["Commit"], result["Link"]) for result in results] == [
-            (PENDING, after[f"refs/heads/{PLAN_BRANCH}"], pulls[0]["url"])
+            (PENDING, short(after[f"refs/heads/{PLAN_BRANCH}"]), pulls[0]["url"])
         ] * 2
 
 
