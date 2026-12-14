@@ -85,9 +85,6 @@ Anyone who can read the knowledge repository can read all of it. Teams with
 different access needs use separate knowledge repositories. The project
 filter only narrows relevance.
 
-[examples/sample-collection](../examples/sample-collection) is a complete
-knowledge repository with invented content, for trying things out.
-
 ## Connect a coding repository
 
 At the root of the coding repository:

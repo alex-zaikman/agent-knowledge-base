@@ -16,5 +16,5 @@ Supported configuration schema versions: 1.
   format, verified on Claude Code. They call the command and keep only the
   judgment: whether a text is approved, what it is, and how to answer.
 - The `.knowledge.yaml` connection file and configuration schema version 1.
-- Starter configuration, instructions, and templates, a sample collection,
-  the setup guide, and the rules reference.
+- Starter configuration, instructions, and templates, the setup guide, and
+  the rules reference.
