@@ -1,0 +1,5 @@
+version: 1
+documents:
+  plan:
+    directory: plans
+    path: "{year}/{month}/{project}/{id}-{slug}.md"

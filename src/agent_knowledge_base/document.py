@@ -6,21 +6,36 @@ import hashlib
 import re
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Any
+from typing import Annotated, Any
 
-from jsonschema import Draft202012Validator
+from pydantic import BaseModel, ConfigDict, StringConstraints, ValidationError
 
 from agent_knowledge_base import yamlio
-from agent_knowledge_base.config import Config
+from agent_knowledge_base.config import Config, problems_of
 from agent_knowledge_base.errors import DocumentError
-from agent_knowledge_base.resources import schema
 
 DELIMITER = "---"
-DOCUMENT_SUFFIX = ".md"
 ID_HASH_LENGTH = 6
 BRANCH_HASH_LENGTH = 12
 LINK_FIELDS = ("supersedes", "superseded_by", "related")
 CUSTOM_ID = re.compile(r"[A-Za-z0-9._-]+")
+
+Date = Annotated[str, StringConstraints(pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")]
+
+
+class Frontmatter(BaseModel):
+    """The fields the engine reads. Any other field is the customer's and is kept as written."""
+
+    model_config = ConfigDict(strict=True, extra="allow")
+
+    id: Annotated[str, StringConstraints(pattern=f"^{CUSTOM_ID.pattern}$")] | None = None
+    status: str | None = None
+    approved_hash: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")] | None = None
+    approved_at: Date | None = None
+    created: Date | None = None
+    supersedes: list[str] | None = None
+    superseded_by: list[str] | None = None
+    related: list[str] | None = None
 
 
 class Label(StrEnum):
@@ -98,7 +113,7 @@ class Document:
         return str(self.meta.get("title") or first_heading(self.body) or self.path)
 
     def status(self, config: Config) -> str:
-        return self.meta.get("status", config.default_status)
+        return self.meta.get("status", config.lifecycle.default_status)
 
     def links(self, field: str) -> list[str]:
         return list(self.meta.get(field) or [])
@@ -106,9 +121,9 @@ class Document:
     def labels(self, config: Config) -> list[str]:
         """Return the status label, then `no approval record` when there is none."""
         status = self.status(config)
-        if status in config.current:
+        if status in config.lifecycle.current:
             labels = [str(Label.CURRENT)]
-        elif status in config.historical:
+        elif status in config.lifecycle.historical:
             labels = [str(Label.HISTORICAL)]
         else:
             labels = [status]
@@ -128,10 +143,12 @@ def parse(path: str, document_type: str, text: str, config: Config) -> Document:
             raise DocumentError("the frontmatter is not valid YAML") from error
         if not isinstance(meta, dict):
             raise DocumentError("the frontmatter is not a mapping")
-    for error in Draft202012Validator(schema("frontmatter")).iter_errors(meta):
-        field = ".".join(str(part) for part in error.absolute_path)
-        raise DocumentError(f"`{field}` is invalid: {error.message}", field=field)
-    if "status" in meta and meta["status"] not in config.statuses:
+    try:
+        Frontmatter.model_validate(meta)
+    except ValidationError as error:
+        problem = problems_of(error)[0]
+        raise DocumentError(f"`{problem.field}` is invalid: {problem.message}", field=problem.field) from error
+    if "status" in meta and meta["status"] not in config.lifecycle.statuses:
         raise DocumentError(f"`status` is `{meta['status']}`, which `lifecycle.statuses` does not list", field="status")
     offset = 0 if block is None else block.count("\n") + 2
     return Document(
