@@ -43,8 +43,10 @@ time, not every time, so no rule that must hold exactly is left to prose.
 
 What #5 still owns: the MCP adapter, the checks on Codex and Cursor, the
 `[mcp]` extra, CI and `just ci`, lint and format, the example custom skill
-and script, the distribution check from a public tag, and `docs/cli.md`,
-`docs/mcp.md`, `docs/hosts.md`, `docs/distribution.md`, `docs/upgrading.md`.
+and script, the install check from a public tag, and `docs/mcp.md` and
+`docs/hosts.md`. It writes no `docs/cli.md`, `docs/distribution.md`, or
+`docs/upgrading.md`: `docs/reference.md` is the command reference, and
+`docs/setup.md` owns install and upgrade. #4 and #7 extend those two.
 What #5 no longer builds: the package itself, `init`, `search`, and `publish`,
 which exist. Its differential test against `approved-body.sh` is dropped with
 the script.
@@ -90,18 +92,19 @@ The root `justfile` is the only place a check is defined. Developers, agents, do
 
 | Recipe | Runs | Added by |
 | --- | --- | --- |
-| `just check` | the deterministic tests; lint and format check join in #5 | #1, extended by each later plan |
+| `just check` | the deterministic tests; `just lint` and `just format-check` join in #5 | #1, extended by each later plan |
 | `just test-agent` | the paid agent-run tests | #1 |
 | `just docs-check` | the Markdown link checks | #6, part B |
 | `just build` | wheel and source build | #5 |
 | `just workflow-check` | `actionlint` on the workflow files | #5, covering #4's and #7's workflows as they arrive |
 | `just ci` | `check`, `build`, `workflow-check`, and `docs-check` once it exists | #5 |
+| `just install-check <ref>` | the install of a public tag or commit with no credential, through `scripts/install-check.sh` | #5 |
 | `just eval <command>`, `just eval-check` | the retrieval evaluation, and its own lint and tests | #3 |
 | `just test-model` | the index tests that download the real model | #4 |
 | `just release-check <tag>`, `just publish <index>` | the tag-equals-version test, and the upload of the built files | #7 |
 
 - `just ci` never runs a paid or network-heavy recipe. `test-agent`, `eval`, `eval-check`, and `test-model` are started by hand or by their own job.
-- Recipes are one-line calls into `uv` or another tool, with no shell logic.
+- Recipes are one-line calls into `uv`, another tool, or a script under `scripts/`, with no shell logic of their own.
 - `just` is a development tool only. The skills, the published package, and the reusable workflow that customers call never need it.
 - Install it with `uv tool install rust-just` locally and `extractions/setup-just` in CI ([just README](https://github.com/casey/just)).
 
