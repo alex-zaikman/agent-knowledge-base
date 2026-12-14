@@ -9,21 +9,20 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from urllib.parse import quote
 
-from jsonschema import Draft202012Validator
-
-from agent_knowledge_base import config, yamlio
+from agent_knowledge_base import config, settings, yamlio
 from agent_knowledge_base.config import Config
 from agent_knowledge_base.errors import ConfigurationError, ConnectionFileError, FetchError
 from agent_knowledge_base.git import Git, GitError
-from agent_knowledge_base.resources import schema
-from agent_knowledge_base.settings import cache_root
+from agent_knowledge_base.settings import CONNECTION_FILE
 
-CONNECTION_FILE = ".knowledge.yaml"
 SAME_REPOSITORY = "."
 DEFAULT_HOST = "github.com"
 PUBLICATION_NAMESPACE = "knowledge"
 SCRATCH_DIRECTORY = "work"
-CONNECT_HINT = "Run `agent-knowledge-base init --repository OWNER/NAME --project NAME` in this repository"
+CONNECT_HINT = (
+    "Run `agent-knowledge-base init --repository OWNER/NAME --project NAME` in this repository, "
+    f"or set {settings.variable('repository')} and {settings.variable('project')}"
+)
 SLUG = re.compile(r"[A-Za-z0-9._-]+/[A-Za-z0-9._-]+")
 REMOTE_URL = re.compile(
     r"(?:[a-z+]+://(?:[^@/]+@)?|[^@/]+@)(?P<host>[^/:]+)(?::\d+)?[/:](?P<slug>.+?)(?:\.git)?/?"
@@ -32,12 +31,16 @@ REMOTE_URL = re.compile(
 
 @dataclass(frozen=True)
 class Connection:
-    """The content of `.knowledge.yaml`, and the working repository that holds it."""
+    """Which knowledge repository a working repository uses, and the settings of this run."""
 
     root: Path
     repository: str
     project: str
-    ref: str | None
+    settings: settings.Settings
+
+    @property
+    def ref(self) -> str | None:
+        return self.settings.ref
 
 
 @dataclass(frozen=True)
@@ -58,6 +61,7 @@ class Knowledge:
     project: str
     ref: str
     base: str
+    settings: settings.Settings
 
     @property
     def on_github(self) -> bool:
@@ -86,38 +90,45 @@ class Knowledge:
                 field="version",
                 suggestion="Run `agent-knowledge-base init` in the knowledge repository and merge the result",
             )
-        return config.parse(text, lambda path: self.git.succeeds("cat-file", "-e", f"{self.base}:{path}"))
+        rules = config.parse(text, lambda path: self.git.succeeds("cat-file", "-e", f"{self.base}:{path}"))
+        # Search preferences are the operator's to set; every other rule comes only from the repository.
+        return rules.model_copy(update={"search": rules.search.model_copy(update=self.settings.search_overrides)})
 
     def scratch(self, name: str) -> Path:
         """Return a new directory for a temporary worktree, outside every repository."""
-        parent = cache_root() / SCRATCH_DIRECTORY
+        parent = self.settings.cache_root / SCRATCH_DIRECTORY
         parent.mkdir(parents=True, exist_ok=True)
         return Path(tempfile.mkdtemp(prefix=f"{name}-", dir=parent)) / "tree"
 
 
 def read_connection(directory: Path) -> Connection:
-    """Read and validate the connection file at the root of the working repository."""
+    """Return the connection of a working repository: environment variables first, then the connection file."""
     try:
         root = Path(Git(directory).out("rev-parse", "--show-toplevel"))
     except GitError as error:
         raise ConnectionFileError(f"{directory} is not inside a Git repository", suggestion=CONNECT_HINT) from error
-    file = root / CONNECTION_FILE
-    if not file.is_file():
+    chosen = settings.load(_file_values(root / CONNECTION_FILE))
+    if chosen.repository is None or chosen.project is None:
+        missing = "repository" if chosen.repository is None else "project"
         raise ConnectionFileError(
-            f"This repository is not connected: `{CONNECTION_FILE}` is missing at {root}", suggestion=CONNECT_HINT
+            f"This repository is not connected: no `{missing}` in `{CONNECTION_FILE}` at {root} "
+            f"or in {settings.variable(missing)}",
+            field=missing,
+            suggestion=CONNECT_HINT,
         )
+    return Connection(root=root, repository=chosen.repository, project=chosen.project, settings=chosen)
+
+
+def _file_values(file: Path) -> dict[str, object]:
+    if not file.is_file():
+        return {}
     try:
         values = yamlio.plain(yamlio.load(file.read_text(encoding="utf-8")))
     except yamlio.YAMLError as error:
         raise ConnectionFileError(f"`{CONNECTION_FILE}` is not valid YAML", suggestion=CONNECT_HINT) from error
-    for error in Draft202012Validator(schema("connection")).iter_errors(values):
-        field = ".".join(str(part) for part in error.absolute_path) or "repository"
-        raise ConnectionFileError(
-            f"`{CONNECTION_FILE}`: {field}: {error.message}",
-            field=field,
-            suggestion="Give `repository` (owner/name, a Git URL, or `.`) and `project` (letters, digits, `.`, `_`, `-`)",
-        )
-    return Connection(root=root, repository=values["repository"], project=values["project"], ref=values.get("ref"))
+    if not isinstance(values, dict):
+        raise ConnectionFileError(f"`{CONNECTION_FILE}` is not a YAML mapping", suggestion=CONNECT_HINT)
+    return {str(key): value for key, value in values.items()}
 
 
 def parse_remote(url: str) -> Remote:
@@ -145,20 +156,28 @@ def remote_of(connection: Connection) -> Remote:
     return parse_remote(connection.repository)
 
 
-def clone_directory(remote: Remote) -> Path:
+def clone_directory(cache_root: Path, remote: Remote) -> Path:
     """Return where a knowledge repository's clone lives in the cache."""
     if remote.host and remote.slug:
-        return cache_root() / remote.host / remote.slug
-    return cache_root() / "local" / Path(remote.url).name.removesuffix(".git")
+        return cache_root / remote.host / remote.slug
+    return cache_root / "local" / Path(remote.url).name.removesuffix(".git")
 
 
 def connect(directory: Path) -> Knowledge:
     """Resolve the connection, fetch, and return the knowledge repository at its base commit."""
     connection = read_connection(directory)
     remote = remote_of(connection)
-    git = Git(connection.root) if connection.repository == SAME_REPOSITORY else _clone(remote)
+    same = connection.repository == SAME_REPOSITORY
+    git = Git(connection.root) if same else _clone(clone_directory(connection.settings.cache_root, remote), remote)
     ref = connection.ref or _default_branch(git, remote)
-    return Knowledge(git=git, remote=remote, project=connection.project, ref=ref, base=fetch(git, remote, ref))
+    return Knowledge(
+        git=git,
+        remote=remote,
+        project=connection.project,
+        ref=ref,
+        base=fetch(git, remote, ref),
+        settings=connection.settings,
+    )
 
 
 def fetch(git: Git, remote: Remote, ref: str) -> str:
@@ -199,9 +218,8 @@ def _default_branch(git: Git, remote: Remote) -> str:
     return found[1]
 
 
-def _clone(remote: Remote) -> Git:
+def _clone(target: Path, remote: Remote) -> Git:
     """Return the cache clone, creating it without a checkout when it does not exist."""
-    target = clone_directory(remote)
     if (target / ".git").exists():
         return Git(target)
     target.parent.mkdir(parents=True, exist_ok=True)

@@ -1,21 +1,13 @@
-"""The files the package carries: schemas, starter files, and the workflow instructions."""
+"""The files the package carries: starter files and the workflow instructions."""
 
 from __future__ import annotations
 
-import json
-from functools import cache
 from importlib import resources
 from importlib.resources.abc import Traversable
-from typing import Any
 
 PACKAGE = "agent_knowledge_base"
 STARTER_DIRECTORY = "starter"
 WORKFLOW_INSTRUCTIONS = "workflow-instructions.md"
-
-
-@cache
-def schema(name: str) -> dict[str, Any]:
-    return json.loads((resources.files(PACKAGE) / "schema" / f"{name}.json").read_text(encoding="utf-8"))
 
 
 def starter_files() -> dict[str, str]:

@@ -15,6 +15,7 @@ from tests.kit import (
     CONFIGURATION_FILE,
     HASH12,
     KNOWLEDGE_REPOSITORY,
+    PROJECT,
     REF_BRANCH,
     Workspace,
     approved_hash,
@@ -47,6 +48,7 @@ MAIN = f"refs/heads/{REF_BRANCH}"
 PLAN_HASH = approved_hash(APPROVED_PLAN)
 PLAN_ID = f"PLAN-{APPROVED_AT.replace('-', '')}-{PLAN_HASH[:6]}"
 PLAN_PATH = f"plans/{PLAN_ID}.md"
+PLAN_SLUG = re.sub(r"[^a-z0-9]+", "-", APPROVED_PLAN.splitlines()[0].lower()).strip("-")
 PLAN_BRANCH = f"knowledge/{PLAN_ID}/{PLAN_HASH[:HASH12]}"
 CUSTOMER_ID = "ADR-7"
 DIRECT_COMMIT = {"strategy": "direct_commit"}
@@ -195,6 +197,36 @@ class TestFirstPublication:
         workspace.publish(PLAN_FILE, APPROVED_PLAN, SOURCE)
 
         assert workspace.document(workspace.knowledge_remote, PLAN_BRANCH, PLAN_PATH)[0]["approved_by"] == "Dev User"
+
+
+class TestFilePath:
+    """A team chooses where a new document goes with the type's `path` pattern."""
+
+    def test_a_new_document_is_written_where_the_type_s_path_pattern_says(self, workspace: Workspace, plan: Path) -> None:
+        pattern = {"plan": {"directory": "plans", "path": "{year}/{project}/{slug}.md"}}
+        workspace.commit(
+            workspace.knowledge_remote, {CONFIGURATION_FILE: changed_configuration(documents=pattern)}, "Choose a layout"
+        )
+        path = f"plans/{APPROVED_AT[:4]}/{PROJECT}/{PLAN_SLUG}.md"
+
+        result = workspace.publish(PLAN_FILE, APPROVED_PLAN, SOURCE)
+
+        assert (result["Publication"], result["Document"]) == (PENDING, f"{PLAN_ID} ({path})")
+        assert workspace.document(workspace.knowledge_remote, PLAN_BRANCH, path) == new_document(PLAN_ID)
+
+    def test_a_path_another_document_holds_is_never_overwritten(self, workspace: Workspace, plan: Path) -> None:
+        pattern = {"plan": {"directory": "plans", "path": "the-plan.md"}}
+        workspace.commit(
+            workspace.knowledge_remote,
+            {CONFIGURATION_FILE: changed_configuration(documents=pattern), "plans/the-plan.md": NOTIFICATIONS_FILE},
+            "Choose a fixed name",
+        )
+        before = workspace.remote_state()
+
+        result = workspace.publish(PLAN_FILE, APPROVED_PLAN, SOURCE)
+
+        assert (result["Publication"], workspace.remote_state()) == (NOT_PUBLISHED, before)
+        assert "plans/the-plan.md" in result["Reason"]
 
 
 class TestRefusals:

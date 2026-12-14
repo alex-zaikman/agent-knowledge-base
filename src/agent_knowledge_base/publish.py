@@ -10,7 +10,7 @@ from typing import Any
 
 from agent_knowledge_base import document, pullrequests, sections, yamlio
 from agent_knowledge_base.collection import Collection, publication_branches
-from agent_knowledge_base.config import KNOWLEDGE_DIRECTORY, Config
+from agent_knowledge_base.config import KNOWLEDGE_DIRECTORY, Config, DocumentType
 from agent_knowledge_base.connection import Knowledge, connect, parse_remote
 from agent_knowledge_base.document import BRANCH_HASH_LENGTH, CUSTOM_ID, Document, State
 from agent_knowledge_base.errors import (
@@ -27,6 +27,7 @@ GUIDANCE_FILE = f"{KNOWLEDGE_DIRECTORY}/instructions/publish.md"
 STRATEGY_DIRECT = "direct_commit"
 MAX_PUSH_ATTEMPTS = 3
 ISSUE_URL = re.compile(r"/issues/(\d+)/?$")
+NOT_SLUG = re.compile(r"[^a-z0-9]+")
 SECTION_LEVEL = 2
 WRITE_ACCESS_HINT = "Check that your Git credentials can write to the knowledge repository"
 
@@ -190,8 +191,8 @@ def _template(knowledge: Knowledge, config: Config, document_type: str) -> str |
             field="type",
             suggestion=f"Use one of: {', '.join(config.documents)}",
         )
-    template = config.documents[document_type].template
-    return knowledge.git.show(knowledge.base, f"{KNOWLEDGE_DIRECTORY}/{template}") if template else None
+    template = config.documents[document_type].template_file
+    return knowledge.git.show(knowledge.base, template) if template else None
 
 
 def _plan(knowledge: Knowledge, collection: Collection, request: Request, text_hash: str, working: Git) -> Planned:
@@ -235,6 +236,13 @@ def _approval(request: Request, working: Git) -> dict[str, Any]:
     if not approved_by:
         raise KnowledgeError("Nobody is named as the approver", field="approved_by", suggestion="Pass --approved-by")
     return {"approved_by": approved_by, "approved_at": approved_at}
+
+
+def _new_path(document_type: DocumentType, new_id: str, title: str, approved: datetime.date, project: str) -> str:
+    """Return where a new document goes: the type's `path` pattern, filled in, under its directory."""
+    slug = NOT_SLUG.sub("-", title.lower()).strip("-") or new_id.lower()
+    name = document_type.path.format(id=new_id, slug=slug, year=f"{approved:%Y}", month=f"{approved:%m}", project=project)
+    return f"{document_type.directory}/{name}"
 
 
 def _today() -> datetime.date:
@@ -312,16 +320,19 @@ def _new_document(
     if not title:
         raise KnowledgeError("The text has no level-one heading to take a title from", field="title", suggestion="Pass --title")
     new_id = request.custom_id or document.document_id(request.type, approval["approved_at"].isoformat(), text_hash)
-    path = f"{config.documents[request.type].directory}/{new_id}{document.DOCUMENT_SUFFIX}"
+    path = _new_path(config.documents[request.type], new_id, title, approval["approved_at"], knowledge.project)
     if collection.read(path) is not None:
-        raise ConflictError(f"`{path}` already exists with another text", suggestion="Pass --revises or another --id")
+        raise ConflictError(
+            f"`{path}` already exists with another text",
+            suggestion="Pass --revises to amend it, or publish under another --id or title",
+        )
     issue = request.issue or (found[1] if (found := ISSUE_URL.search(request.source)) else None)
     frontmatter = yamlio.mapping()
     frontmatter.update(
         {
             "id": new_id,
             "title": title,
-            "status": config.default_status if config.default_status in config.current else config.current[0],
+            "status": config.lifecycle.default_status if config.lifecycle.default_status in config.lifecycle.current else config.lifecycle.current[0],
             "project": knowledge.project,
             "repository": _working_repository(working),
             "issue": yamlio.quoted(issue) if issue else None,
@@ -363,7 +374,7 @@ def _check_required(frontmatter: Any, required: tuple[str, ...]) -> None:
 def _superseded(collection: Collection, original: Document, new_id: str) -> str:
     """Return the original document marked historical and linked to its replacement, body untouched."""
     config = collection.config
-    if not config.historical:
+    if not config.lifecycle.historical:
         raise KnowledgeError(
             "`lifecycle.historical` is empty, so no status marks a replaced document",
             field="lifecycle.historical",
@@ -371,7 +382,7 @@ def _superseded(collection: Collection, original: Document, new_id: str) -> str:
         )
     block, body = document.split(collection.git.show(collection.commit, original.path))
     frontmatter = yamlio.load(block) if block else yamlio.mapping()
-    frontmatter["status"] = config.historical[0]
+    frontmatter["status"] = config.lifecycle.historical[0]
     links = frontmatter.get("superseded_by")
     if links:
         links.append(new_id)
@@ -397,7 +408,7 @@ def _deliver(knowledge: Knowledge, config: Config, planned: Planned, text_hash: 
             tree.raw("commit", "--quiet", "-m", planned.message)
         except GitError as error:
             raise KnowledgeError(f"The commit failed: {error}") from error
-        if config.strategy == STRATEGY_DIRECT:
+        if config.publish.strategy == STRATEGY_DIRECT:
             return _push_to_ref(knowledge, current, config, planned, text_hash, tree)
         return _push_branch(current, config, planned, text_hash, tree)
 

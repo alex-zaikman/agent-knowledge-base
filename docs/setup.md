@@ -201,6 +201,7 @@ Everything under `.knowledge/` is yours to edit.
 | To change | Edit |
 | --- | --- |
 | Document types, required fields, statuses, publication strategy, search defaults | `.knowledge/config.yaml` ([reference](reference.md#configuration)) |
+| Directories, sub-folders, and file names of documents | `directory` and `path` per type in `.knowledge/config.yaml` ([file layout](reference.md#file-layout)) |
 | The sections a plan or decision must have | `.knowledge/templates/` |
 | Wording, language, and emphasis | `.knowledge/instructions/publish.md` and `search.md` |
 | Who can write or merge | Your repository's permissions and branch protection |
@@ -255,6 +256,24 @@ agent-knowledge-base publish plan.md --type plan --approved-hash <hash> --source
 > you gave, that who, when, and where are recorded, and that your review
 > strategy is never bypassed.
 
+### Environment variables
+
+Every connection setting can come from the environment, which suits CI and
+containers. No `.knowledge.yaml` is needed when both of the first two are set.
+
+```sh
+export AKB_REPOSITORY=your-org/your-knowledge
+export AKB_PROJECT=your-app
+agent-knowledge-base search "why are status notifications not retried"
+```
+
+The [reference](reference.md#environment-variables) lists all of them. To see
+what is in effect and where each value comes from:
+
+```sh
+agent-knowledge-base config
+```
+
 ## Upgrade
 
 1. Install the command again with the new tag:
@@ -291,6 +310,7 @@ stops and says which versions it does.
 | `This repository is not connected: .knowledge.yaml is missing` | Run `agent-knowledge-base init --repository … --project …` at the root of the coding repository. |
 | `Configuration error: <field>: …` | Fix the named field in `.knowledge/config.yaml` on the knowledge repository's branch. The message includes a suggested correction. |
 | `… has no default branch` | The knowledge repository is empty. Push a first commit, or set `ref` in `.knowledge.yaml`. |
+| You are not sure which repository, branch, or rule is in effect | Run `agent-knowledge-base config`. It shows every value and whether it comes from a file or an environment variable. |
 | The fetch fails | Check that your Git credentials can read the knowledge repository. The command never answers from an older copy. |
 | `the text changed after it was approved` | The file no longer matches the hash that was approved. Approve the text as it is now and publish again. |
 | `The text lacks the template's sections: …` | Add the missing sections yourself and approve the text again. The agent never adds them. |

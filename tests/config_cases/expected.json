@@ -6,6 +6,8 @@
   "directory-with-parent-segment": "documents.doc.directory",
   "directory-inside-another": "documents.decision.directory",
   "template-file-missing": "documents.decision.template",
+  "path-unknown-placeholder": "documents.plan.path",
+  "path-not-markdown": "documents.plan.path",
   "required-metadata-not-a-list": "documents.decision.required_metadata",
   "statuses-repeated": "lifecycle.statuses",
   "default-status-unknown": "lifecycle.default_status",
@@ -17,5 +19,6 @@
   "max-results-zero": "search.max_results",
   "valid-starter": null,
   "valid-with-unknown-keys": null,
-  "valid-minimal": null
+  "valid-minimal": null,
+  "valid-with-path-pattern": null
 }

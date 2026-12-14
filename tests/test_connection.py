@@ -10,7 +10,17 @@ import pytest
 from agent_knowledge_base import config
 from agent_knowledge_base.errors import ConfigurationError
 from agent_knowledge_base.resources import starter_files
-from tests.kit import CACHE_HOME, CACHE_NAME, CONFIGURATION_FILE, CONNECTION_FILE, Workspace, connection
+from tests.kit import (
+    CACHE_HOME,
+    CACHE_NAME,
+    CONFIGURATION_FILE,
+    CONNECTION_FILE,
+    KNOWLEDGE_REPOSITORY,
+    PROJECT,
+    REF_BRANCH,
+    Workspace,
+    connection,
+)
 from tests.paths import CONFIG_CASES_ROOT
 from tests.plans import APPROVED_PLAN, PLAN_FILE, SOURCE
 
@@ -47,13 +57,17 @@ class TestConfigurationRules:
 
         assert (
             {name: entry.directory for name, entry in loaded.documents.items()},
-            loaded.statuses,
-            loaded.default_status,
-            loaded.strategy,
-            loaded.scope,
-            loaded.include_related,
-            loaded.max_results,
-        ) == ({"plan": "plans", "doc": "docs"}, ("active", "superseded", "deprecated"), "active", "pull_request", "project", True, 10)
+            loaded.lifecycle.statuses,
+            loaded.lifecycle.default_status,
+            loaded.publish.strategy,
+            loaded.search.model_dump(),
+        ) == (
+            {"plan": "plans", "doc": "docs"},
+            ["active", "superseded", "deprecated"],
+            "active",
+            "pull_request",
+            {"scope": "project", "include_related": True, "max_results": 10},
+        )
 
     def test_unknown_keys_are_reported_and_ignored(self) -> None:
         loaded = config.parse(case_text("valid-with-unknown-keys"), starter_has)
@@ -129,3 +143,53 @@ class TestStops:
         assert printed.returncode == 0
         assert starter["templates/plan.md"] in printed.stdout and starter["instructions/publish.md"] in printed.stdout
         assert list(workspace.refs(workspace.knowledge_remote)) == ["refs/heads/main"]
+
+
+class TestEnvironment:
+    """An operator sets the connection and search preferences per run; the team's rules stay in the repository."""
+
+    def test_a_run_connects_from_environment_variables_alone(self, workspace: Workspace) -> None:
+        (workspace.coding / CONNECTION_FILE).unlink()
+        workspace.env.update({"AKB_REPOSITORY": KNOWLEDGE_REPOSITORY, "AKB_PROJECT": PROJECT})
+
+        assert workspace.search("--term", "retry")["documents"]
+
+    def test_a_search_preference_from_the_environment_overrides_the_repository_s(self, workspace: Workspace) -> None:
+        everything = len(workspace.search("--term", "retry")["documents"])
+        workspace.env.update({"AKB_SEARCH_MAX_RESULTS": "1", "AKB_SEARCH_INCLUDE_RELATED": "false"})
+
+        assert (everything > 1, len(workspace.search("--term", "retry")["documents"])) == (True, 1)
+
+    def test_the_cache_goes_where_the_variable_says(self, workspace: Workspace) -> None:
+        cache = workspace.root / "elsewhere"
+        workspace.env.update({"AKB_CACHE_DIR": str(cache)})
+
+        workspace.search("--term", "retry")
+
+        assert (any(cache.iterdir()), (workspace.root / CACHE_HOME / CACHE_NAME).exists()) == (True, False)
+
+    def test_a_wrong_value_stops_and_names_the_variable(self, workspace: Workspace) -> None:
+        workspace.env.update({"AKB_SEARCH_MAX_RESULTS": "many"})
+
+        searched = workspace.run(*SEARCH)
+
+        assert (searched.returncode, searched.stdout) == (1, "")
+        assert searched.stderr.startswith("AKB_SEARCH_MAX_RESULTS: ")
+
+    def test_no_variable_changes_how_a_publication_is_reviewed(self, workspace: Workspace, plan: Path) -> None:
+        workspace.env.update({"AKB_PUBLISH_STRATEGY": "direct_commit", "AKB_STRATEGY": "direct_commit"})
+        ref_before = workspace.refs(workspace.knowledge_remote)[f"refs/heads/{REF_BRANCH}"]
+
+        result = workspace.publish(PLAN_FILE, APPROVED_PLAN, SOURCE)
+
+        assert result["Publication"] == "pending review"
+        assert workspace.refs(workspace.knowledge_remote)[f"refs/heads/{REF_BRANCH}"] == ref_before
+
+    def test_config_shows_each_setting_and_where_it_comes_from(self, workspace: Workspace) -> None:
+        workspace.env.update({"AKB_PROJECT": "elsewhere", "AKB_SEARCH_MAX_RESULTS": "3"})
+
+        shown = workspace.run("config").stdout
+
+        assert f"repository: {KNOWLEDGE_REPOSITORY}  ({CONNECTION_FILE})" in shown
+        assert "project: elsewhere  (AKB_PROJECT)" in shown
+        assert "max_results: 3" in shown and "search.max_results is set by AKB_SEARCH_MAX_RESULTS" in shown

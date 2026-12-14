@@ -6,12 +6,14 @@ import argparse
 import json
 import shlex
 import sys
+import textwrap
 from dataclasses import asdict
 from importlib.metadata import version
 from pathlib import Path
 from typing import Any
 
-from agent_knowledge_base import approvedtext, document, publish, scaffold, search
+from agent_knowledge_base import approvedtext, document, publish, scaffold, search, settings, yamlio
+from agent_knowledge_base.config import CONFIGURATION_FILE
 from agent_knowledge_base.collection import Collection, publication_branches
 from agent_knowledge_base.connection import connect
 from agent_knowledge_base.document import State
@@ -39,6 +41,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_show(commands)
     _add_approved_text(commands)
     _add_publish(commands)
+    _command(commands, "config", "show the settings in effect and where each one comes from")
     return parser
 
 
@@ -324,7 +327,27 @@ def _publication_text(result: publish.Publication) -> str:
     return "\n".join(lines)
 
 
+def _config(options: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
+    knowledge = connect(options.directory)
+    chosen = knowledge.settings
+    rules = knowledge.configuration()
+    print("Connection")
+    print(f"  repository: {knowledge.remote.slug or knowledge.remote.url}  ({settings.source_of('repository')})")
+    print(f"  project: {knowledge.project}  ({settings.source_of('project')})")
+    print(f"  ref: {knowledge.ref}  ({settings.source_of('ref') if chosen.ref else 'the default branch'})")
+    print(f"  cache: {chosen.cache_root}")
+    print(f"Rules from {CONFIGURATION_FILE} at {knowledge.base}")
+    print(textwrap.indent(yamlio.dump(rules.model_dump()), "  "), end="")
+    for name in chosen.search_overrides:
+        print(f"  search.{name} is set by {settings.variable(settings.SEARCH_PREFIX + name)}")
+    print("Environment variables")
+    for field in settings.Settings.model_fields:
+        print(f"  {settings.variable(field)}")
+    return 0
+
+
 COMMANDS = {
+    "config": _config,
     "init": _init,
     "search": _search,
     "show": _show,

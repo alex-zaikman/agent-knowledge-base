@@ -124,7 +124,7 @@ def _count_documents(root: Path, loaded: config.Config, summary: Summary) -> Non
     """Count the working tree's documents and those with no explicit status or no approval record."""
     summary.documents = summary.without_status = summary.without_approval = 0
     for name, document_type in loaded.documents.items():
-        for file in sorted((root / document_type.directory).rglob(f"*{document.DOCUMENT_SUFFIX}")):
+        for file in sorted((root / document_type.directory).rglob(f"*{config.DOCUMENT_SUFFIX}")):
             summary.documents += 1
             try:
                 meta = document.parse(file.name, name, file.read_text(encoding="utf-8"), loaded).meta

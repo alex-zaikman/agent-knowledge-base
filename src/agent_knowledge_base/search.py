@@ -7,9 +7,9 @@ from dataclasses import dataclass
 
 from agent_knowledge_base import pullrequests, sections
 from agent_knowledge_base.collection import Collection, publication_branches
-from agent_knowledge_base.config import KNOWLEDGE_DIRECTORY, Config
+from agent_knowledge_base.config import DOCUMENT_SUFFIX, KNOWLEDGE_DIRECTORY, Config
 from agent_knowledge_base.connection import Knowledge
-from agent_knowledge_base.document import DOCUMENT_SUFFIX, LINK_FIELDS, Document, Label
+from agent_knowledge_base.document import LINK_FIELDS, Document, Label
 from agent_knowledge_base.errors import DocumentError, KnowledgeError
 
 GUIDANCE_FILE = f"{KNOWLEDGE_DIRECTORY}/instructions/search.md"
@@ -144,7 +144,7 @@ def _matching_lines(collection: Collection, terms: tuple[str, ...]) -> dict[str,
 
 def _allowed(found: Document, query: Query, config: Config) -> bool:
     """Apply the type, path, and status filters."""
-    statuses = {*config.current, *query.statuses, *(config.historical if query.historical else ())}
+    statuses = {*config.lifecycle.current, *query.statuses, *(config.lifecycle.historical if query.historical else ())}
     return (
         (query.type is None or found.type == query.type)
         and (query.path_prefix is None or found.path.startswith(query.path_prefix))
@@ -154,7 +154,7 @@ def _allowed(found: Document, query: Query, config: Config) -> bool:
 
 def _in_project(found: Document, query: Query, knowledge: Knowledge, config: Config) -> bool:
     """A document without a project belongs to the whole collection."""
-    everywhere = query.all_projects or config.scope == SCOPE_COLLECTION
+    everywhere = query.all_projects or config.search.scope == SCOPE_COLLECTION
     return everywhere or found.meta.get("project") in (None, knowledge.project)
 
 
@@ -168,15 +168,15 @@ def _with_related(
     seen: set[str] = set()
 
     def keep(found: Document, through: str | None) -> None:
-        if found.path not in seen and len(kept) < config.max_results:
+        if found.path not in seen and len(kept) < config.search.max_results:
             seen.add(found.path)
             kept.append((found, through))
 
     for match in matches:
-        if len(kept) >= config.max_results:
+        if len(kept) >= config.search.max_results:
             break
         keep(match, None)
-        if not config.include_related:
+        if not config.search.include_related:
             continue
         for link_field in LINK_FIELDS:
             for name in match.links(link_field):

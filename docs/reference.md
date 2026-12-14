@@ -6,7 +6,7 @@ first setup, start with the [setup guide](setup.md).
 **On this page**
 
 - [Commands](#commands)
-- [Connection](#connection): `.knowledge.yaml`
+- [Connection](#connection): `.knowledge.yaml` and environment variables
 - [Configuration](#configuration): `.knowledge/config.yaml`
 - [Documents](#documents): fields, the approved hash, IDs, and branches
 - [Results](#results): search labels and publication states
@@ -19,6 +19,7 @@ first setup, start with the [setup guide](setup.md).
 | `search` | Finds published documents by the words of a question or by exact `--term`s. | No |
 | `show` | Prints one document exactly as it was committed. | No |
 | `approved-text` | Fetches an approved text from a file, an issue, or a merged pull request, and prints its hash and the `publish` command to run. | The text file you name |
+| `config` | Shows the settings in effect and where each one comes from. | No |
 | `publish` | Publishes an approved text, unchanged, as a pull request or a direct commit. | A branch and a pull request, or a commit |
 
 Run any command with `--help` for its options. A command exits with `0` when
@@ -35,6 +36,34 @@ suggests a correction.
 | `project` | Required. Letters, digits, `.`, `_`, `-`. |
 | `ref` | Optional. The branch to read. Defaults to the knowledge repository's default branch. |
 
+### Environment variables
+
+An operator can set these per machine or per run, for example in CI. A
+variable wins over the connection file.
+
+| Variable | Sets | Default |
+| --- | --- | --- |
+| `AKB_REPOSITORY` | The knowledge repository | `repository` in `.knowledge.yaml` |
+| `AKB_PROJECT` | The project | `project` in `.knowledge.yaml` |
+| `AKB_REF` | The branch to read | `ref` in `.knowledge.yaml`, else the default branch |
+| `AKB_CACHE_DIR` | Where clones and temporary worktrees are kept | `${XDG_CACHE_HOME:-$HOME/.cache}/agent-knowledge-base` |
+| `AKB_SEARCH_SCOPE` | `project` or `collection` | `search.scope` in the configuration |
+| `AKB_SEARCH_INCLUDE_RELATED` | `true` or `false` | `search.include_related` |
+| `AKB_SEARCH_MAX_RESULTS` | A whole number of 1 or more | `search.max_results` |
+
+With `AKB_REPOSITORY` and `AKB_PROJECT` set, no connection file is needed.
+A wrong value stops the command and names the variable.
+
+> [!IMPORTANT]
+> The team's rules cannot be set from the environment: document types,
+> directories, required fields, statuses, and the publication strategy come
+> only from `.knowledge/config.yaml` in the knowledge repository. Whoever runs
+> the command can choose what to search, but not how a publication is
+> reviewed.
+
+Run `agent-knowledge-base config` to see every value in effect and where it
+comes from.
+
 Every command first fetches the ref branch and the `knowledge/*` branches,
 and nothing else. It then reads everything from the fetched commit of the ref
 branch: configuration, instructions, templates, and documents.
@@ -45,16 +74,17 @@ branch: configuration, instructions, templates, and documents.
 > of an unmerged publication branch never changes a rule. If the fetch fails,
 > the command stops; it never answers from an older copy.
 
-A separate knowledge repository is cloned without a checkout to
-`${XDG_CACHE_HOME:-$HOME/.cache}/agent-knowledge-base/<host>/<owner>/<name>`.
-Temporary worktrees for a publication live under `work/` in the same cache
-and are removed when the command ends.
+A separate knowledge repository is cloned without a checkout into the cache
+directory, under `<host>/<owner>/<name>`. Temporary worktrees for a
+publication live under `work/` in the same cache and are removed when the
+command ends. The cache is disposable.
 
 ## Configuration
 
 `.knowledge/config.yaml` in the knowledge repository. This release supports
-schema version `1`. The exact schema, with every field and default, is
-[config-v1.json](../src/agent_knowledge_base/schema/config-v1.json).
+schema version `1`. The models in
+[config.py](../src/agent_knowledge_base/config.py) define every field,
+allowed value, and default.
 
 Everything except `version` is optional. A file with only `version: 1`
 behaves like this:
@@ -64,8 +94,10 @@ version: 1            # required, no default
 documents:
   plan:
     directory: plans
+    path: "{id}.md"
   doc:
     directory: docs
+    path: "{id}.md"
 lifecycle:
   statuses: [active, superseded, deprecated]
   default_status: active
@@ -88,6 +120,7 @@ that sets it gets only the types it lists. Inside `lifecycle`, `publish`, and
 | `version` | Required. An integer in the supported set. |
 | `documents.<type>` | The key matches `[a-z][a-z0-9-]*`. |
 | `documents.<type>.directory` | Required. A relative path with no `..` segment, outside `.knowledge`, and not equal to or nested in another type's directory. |
+| `documents.<type>.path` | Optional. Where a new document goes inside the directory; see [File layout](#file-layout). |
 | `documents.<type>.template` | Optional. A path under `.knowledge/` that exists on the ref branch. A text published as this type must have the template's level-two headings. |
 | `documents.<type>.required_metadata` | Optional. A list of frontmatter fields a new document of this type must carry. |
 | `lifecycle.statuses` | Not empty, no value twice. |
@@ -98,6 +131,41 @@ that sets it gets only the types it lists. Inside `lifecycle`, `publish`, and
 | `search.scope` | `project` or `collection`. |
 | `search.include_related` | `true` or `false`. |
 | `search.max_results` | An integer of 1 or more. |
+
+### File layout
+
+You choose the directory of each type and the path of new documents inside
+it. `path` is a pattern; these placeholders are filled in at publication:
+
+| Placeholder | Value | Example |
+| --- | --- | --- |
+| `{id}` | The document's ID | `PLAN-20261214-90b758` |
+| `{slug}` | The title in lower case, with hyphens | `notifications-are-delivered-at-most-once` |
+| `{year}`, `{month}` | The approval date | `2026`, `12` |
+| `{project}` | The project that publishes | `agent-mesh` |
+
+```yaml
+documents:
+  plan:
+    directory: engineering/plans
+    path: "{year}/{id}-{slug}.md"
+  adr:
+    directory: engineering/decisions
+    path: "{project}/{slug}.md"
+```
+
+A pattern must end in `.md`, stay inside the directory, and use only these
+placeholders. It applies to new documents only: a revision stays at its
+document's path, and existing files are found wherever they are under the
+directory, whatever their names. A pattern without `{id}` can produce a path
+that is already taken; the command then stops and never overwrites a file.
+
+These locations are fixed, so that the command always knows where to start:
+`.knowledge.yaml` at the root of a coding repository, and
+`.knowledge/config.yaml` and `.knowledge/instructions/` in the knowledge
+repository.
+
+### Errors
 
 A broken rule stops every command with one line per rule:
 

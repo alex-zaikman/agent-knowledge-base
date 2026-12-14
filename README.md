@@ -84,6 +84,7 @@ npx skills@1.10.1 add alex-zaikman/agent-knowledge-base@v0.1.0 --skill knowledge
 - **Your review stays in charge.** A publication is a pull request unless you configure direct commits. The command never switches strategy or bypasses a branch rule.
 - **Publishing twice is safe.** The same text always leads to the same branch and the same pull request.
 - **Answers cite a commit.** A source link points at the revision that was searched, so it still shows the same text next year.
+- **Your layout.** You choose the document types, their directories, and the path pattern of new files. Operators can set the connection and search preferences with `AKB_` environment variables.
 - **Nothing else to run.** No service, no CI job, no model download, no stored credentials.
 
 ## Further reading

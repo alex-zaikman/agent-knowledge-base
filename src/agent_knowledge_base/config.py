@@ -1,30 +1,34 @@
-"""Load and validate `.knowledge/config.yaml`. The schema file holds every field, enumeration, and default."""
+"""The team's rules in `.knowledge/config.yaml`. The models hold every field, allowed value, and default."""
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import string
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import PurePosixPath
-from typing import Any
+from typing import Annotated, Any, Literal
 
-from jsonschema import Draft202012Validator
-from jsonschema.exceptions import ValidationError
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError, ValidationInfo, field_validator
 
 from agent_knowledge_base import yamlio
 from agent_knowledge_base.errors import ConfigurationError
-from agent_knowledge_base.resources import schema
 
 KNOWLEDGE_DIRECTORY = ".knowledge"
 CONFIGURATION_FILE = f"{KNOWLEDGE_DIRECTORY}/config.yaml"
+DOCUMENT_SUFFIX = ".md"
 SUPPORTED_VERSIONS = (1,)
-SECTIONS_WITH_KEY_DEFAULTS = ("lifecycle", "publish", "search")
 UPGRADE_NOTE = "CHANGELOG.md of agent-knowledge-base lists the schema versions each release supports"
+# What a `path` pattern may name. `publish` fills them in.
+PATH_FIELDS = ("id", "slug", "year", "month", "project")
+DEFAULT_PATH = "{id}" + DOCUMENT_SUFFIX
+MISSING = "the key is missing"
 
 # Keyed by the field with the document type written as <type>.
 CORRECTIONS = {
     "version": f"Set `version: 1`, or upgrade agent-knowledge-base. {UPGRADE_NOTE}",
     "documents.<type>": "Rename the type in lower case, for example `plan`",
     "documents.<type>.directory": "Give each type its own top-level directory, for example `plans`",
+    "documents.<type>.path": "Use a pattern such as `{year}/{id}-{slug}.md`",
     "documents.<type>.template": "Add the template file, fix the path, or remove the key",
     "documents.<type>.required_metadata": "Write a YAML list, for example `[project, status]`",
     "lifecycle.statuses": "List each status once",
@@ -56,29 +60,133 @@ class Problem:
         return f"Configuration error: {self.field}: {self.message}. Suggested correction: {self.suggestion}."
 
 
-@dataclass(frozen=True)
-class DocumentType:
-    directory: str
-    template: str | None
-    required_metadata: tuple[str, ...]
+class Section(BaseModel):
+    """A part of the file. An unknown key is kept, reported, and ignored, so a later release can add keys."""
+
+    model_config = ConfigDict(strict=True, extra="allow", frozen=True, validate_default=True)
 
 
-@dataclass(frozen=True)
-class Config:
-    documents: dict[str, DocumentType]
-    statuses: tuple[str, ...]
-    default_status: str
-    current: tuple[str, ...]
-    historical: tuple[str, ...]
-    strategy: str
-    scope: str
-    include_related: bool
-    max_results: int
-    unknown_keys: tuple[str, ...]
+class DocumentType(Section):
+    directory: Annotated[str, Field(min_length=1)]
+    path: str = DEFAULT_PATH
+    template: Annotated[str, Field(min_length=1)] | None = None
+    required_metadata: list[str] = []
+
+    @field_validator("directory")
+    @classmethod
+    def _inside_the_repository(cls, value: str) -> str:
+        directory = PurePosixPath(value)
+        if directory.is_absolute() or ".." in directory.parts or directory == PurePosixPath("."):
+            raise ValueError("it must be a relative path with no `..` segment")
+        if directory.is_relative_to(KNOWLEDGE_DIRECTORY):
+            raise ValueError(f"it must be outside `{KNOWLEDGE_DIRECTORY}`")
+        return directory.as_posix()
+
+    @field_validator("path")
+    @classmethod
+    def _a_known_pattern(cls, value: str) -> str:
+        path = PurePosixPath(value)
+        if path.is_absolute() or ".." in path.parts or not value.endswith(DOCUMENT_SUFFIX):
+            raise ValueError(f"it must be a relative path with no `..` segment that ends in `{DOCUMENT_SUFFIX}`")
+        try:
+            named = [name for _, name, _, _ in string.Formatter().parse(value) if name is not None]
+        except ValueError as error:
+            raise ValueError("it has an unbalanced `{` or `}`") from error
+        unknown = [name for name in named if name not in PATH_FIELDS]
+        if unknown:
+            known = ", ".join(f"`{{{name}}}`" for name in PATH_FIELDS)
+            raise ValueError(f"`{{{unknown[0]}}}` is not a placeholder; use {known}")
+        return value
+
+    @field_validator("template")
+    @classmethod
+    def _under_the_knowledge_directory(cls, value: str | None) -> str | None:
+        if value is not None and (PurePosixPath(value).is_absolute() or ".." in PurePosixPath(value).parts):
+            raise ValueError(f"it must be a path under `{KNOWLEDGE_DIRECTORY}/`")
+        return value
+
+    @property
+    def template_file(self) -> str | None:
+        return None if self.template is None else (PurePosixPath(KNOWLEDGE_DIRECTORY) / self.template).as_posix()
+
+
+class Lifecycle(Section):
+    statuses: Annotated[list[str], Field(min_length=1)] = ["active", "superseded", "deprecated"]
+    default_status: str = "active"
+    current: Annotated[list[str], Field(min_length=1)] = ["active"]
+    historical: list[str] = ["superseded", "deprecated"]
+
+    @field_validator("statuses")
+    @classmethod
+    def _each_once(cls, value: list[str]) -> list[str]:
+        if len(set(value)) != len(value):
+            raise ValueError("a status is listed twice")
+        return value
+
+    @field_validator("default_status")
+    @classmethod
+    def _a_listed_status(cls, value: str, info: ValidationInfo) -> str:
+        _require_listed([value], info)
+        return value
+
+    @field_validator("current", "historical")
+    @classmethod
+    def _listed_statuses(cls, value: list[str], info: ValidationInfo) -> list[str]:
+        _require_listed(value, info)
+        return value
+
+    @field_validator("historical")
+    @classmethod
+    def _not_also_current(cls, value: list[str], info: ValidationInfo) -> list[str]:
+        both = [status for status in value if status in info.data.get("current", ())]
+        if both:
+            raise ValueError(f"`{both[0]}` is also in `current`")
+        return value
+
+
+def _require_listed(values: list[str], info: ValidationInfo) -> None:
+    # `statuses` is absent from the validated data when it is itself invalid; that problem is reported alone.
+    statuses = info.data.get("statuses")
+    unknown = [] if statuses is None else [status for status in values if status not in statuses]
+    if unknown:
+        raise ValueError(f"`{unknown[0]}` is not in `statuses`")
+
+
+Scope = Literal["project", "collection"]
+MaxResults = Annotated[int, Field(ge=1)]
+
+
+class Publish(Section):
+    strategy: Literal["pull_request", "direct_commit"] = "pull_request"
+
+
+class Search(Section):
+    scope: Scope = "project"
+    include_related: bool = True
+    max_results: MaxResults = 10
+
+
+TypeName = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9-]*$")]
+
+
+class Config(Section):
+    version: int
+    # Replaced as a whole: a file that sets `documents` gets only the types it lists.
+    documents: dict[TypeName, DocumentType] = {
+        "plan": DocumentType(directory="plans"),
+        "doc": DocumentType(directory="docs"),
+    }
+    lifecycle: Lifecycle = Lifecycle()
+    publish: Publish = Publish()
+    search: Search = Search()
 
     @property
     def directories(self) -> list[str]:
         return [document_type.directory for document_type in self.documents.values()]
+
+    @property
+    def unknown_keys(self) -> tuple[str, ...]:
+        return tuple(_unknown_keys(self, ""))
 
     def type_of(self, path: str) -> str | None:
         """Return the type whose directory holds a path."""
@@ -93,35 +201,36 @@ def parse(text: str, file_exists: Callable[[str], bool]) -> Config:
     try:
         raw = yamlio.plain(yamlio.load(text))
     except yamlio.YAMLError as error:
-        raise _error([Problem("version", f"the file is not valid YAML ({_one_line(error)})")]) from error
+        raise _error([Problem("version", f"the file is not valid YAML ({' '.join(str(error).split())})")]) from error
     if not isinstance(raw, dict):
         raise _error([Problem("version", "the file is not a YAML mapping")])
-    problems = _version_problems(raw) or _schema_problems(raw)
+    problems = _version_problems(raw)
     if problems:
         raise _error(problems)
-    merged = _with_defaults(raw)
-    problems = _document_problems(merged["documents"], file_exists) + _lifecycle_problems(merged["lifecycle"])
+    try:
+        config = Config.model_validate(raw)
+    except ValidationError as error:
+        raise _error(problems_of(error)) from error
+    problems = _directory_problems(config) + _template_problems(config, file_exists)
     if problems:
         raise _error(problems)
-    return Config(
-        documents={
-            name: DocumentType(
-                directory=_normal(entry["directory"]),
-                template=entry.get("template"),
-                required_metadata=tuple(entry.get("required_metadata", ())),
-            )
-            for name, entry in merged["documents"].items()
-        },
-        statuses=tuple(merged["lifecycle"]["statuses"]),
-        default_status=merged["lifecycle"]["default_status"],
-        current=tuple(merged["lifecycle"]["current"]),
-        historical=tuple(merged["lifecycle"]["historical"]),
-        strategy=merged["publish"]["strategy"],
-        scope=merged["search"]["scope"],
-        include_related=merged["search"]["include_related"],
-        max_results=merged["search"]["max_results"],
-        unknown_keys=tuple(_unknown_keys(raw, schema("config-v1"), "")),
-    )
+    return config
+
+
+def problems_of(error: ValidationError) -> list[Problem]:
+    """Turn a validation error into one problem per broken field."""
+    return [Problem(_field(issue["loc"]), _reason(issue)) for issue in error.errors()]
+
+
+def _field(location: tuple[int | str, ...]) -> str:
+    # A list index and pydantic's `[key]` marker name no field of the file.
+    return ".".join(part for part in location if isinstance(part, str) and part != "[key]")
+
+
+def _reason(issue: Any) -> str:
+    if issue["type"] == "missing":
+        return MISSING
+    return issue["msg"].removeprefix("Value error, ").rstrip(".")
 
 
 def _error(problems: list[Problem]) -> ConfigurationError:
@@ -131,111 +240,41 @@ def _error(problems: list[Problem]) -> ConfigurationError:
     )
 
 
-def _one_line(error: Exception) -> str:
-    return " ".join(str(error).split())
-
-
 def _version_problems(raw: dict[str, Any]) -> list[Problem]:
     version = raw.get("version")
     supported = ", ".join(str(version) for version in SUPPORTED_VERSIONS)
     if version is None:
-        return [Problem("version", f"the key is missing; this release supports schema version {supported}")]
+        return [Problem("version", f"{MISSING}; this release supports schema version {supported}")]
     if version not in SUPPORTED_VERSIONS or isinstance(version, bool):
         return [Problem("version", f"{version} is not supported; this release supports schema version {supported}")]
     return []
 
 
-def _schema_problems(raw: dict[str, Any]) -> list[Problem]:
-    errors = sorted(Draft202012Validator(schema("config-v1")).iter_errors(raw), key=lambda error: list(error.absolute_path))
-    return [Problem(_field(error), _reason(error)) for error in errors]
-
-
-def _field(error: ValidationError) -> str:
-    path = [str(part) for part in error.absolute_path]
-    if error.validator == "required":
-        path.append(next(name for name in error.validator_value if name not in error.instance))
-    if error.validator == "pattern" and len(path) == 1:
-        # A propertyNames failure: the instance is the offending key itself.
-        path.append(error.instance)
-    return ".".join(path[:3])
-
-
-def _reason(error: ValidationError) -> str:
-    if error.validator == "required":
-        return "the key is missing"
-    return error.message.rstrip(".")
-
-
-def _with_defaults(raw: dict[str, Any]) -> dict[str, Any]:
-    """Fill absent keys. `documents` is replaced as a whole; the other sections key by key."""
-    properties = schema("config-v1")["properties"]
-    merged = {"documents": raw.get("documents", properties["documents"]["default"])}
-    for section in SECTIONS_WITH_KEY_DEFAULTS:
-        given = raw.get(section, {})
-        merged[section] = {
-            key: given.get(key, rule["default"]) for key, rule in properties[section]["properties"].items()
-        }
-    return merged
-
-
-def _normal(directory: str) -> str:
-    return PurePosixPath(directory).as_posix()
-
-
-def _document_problems(documents: dict[str, Any], file_exists: Callable[[str], bool]) -> list[Problem]:
+def _directory_problems(config: Config) -> list[Problem]:
     problems = []
     seen: dict[str, PurePosixPath] = {}
-    for name, entry in documents.items():
-        field = f"documents.{name}"
-        directory = PurePosixPath(entry["directory"])
-        if directory.is_absolute() or ".." in directory.parts or directory == PurePosixPath("."):
-            problems.append(Problem(f"{field}.directory", "it must be a relative path with no `..` segment"))
-        elif directory.is_relative_to(KNOWLEDGE_DIRECTORY):
-            problems.append(Problem(f"{field}.directory", f"it must be outside `{KNOWLEDGE_DIRECTORY}`"))
-        else:
-            for other, taken in seen.items():
-                if directory.is_relative_to(taken) or taken.is_relative_to(directory):
-                    problems.append(Problem(f"{field}.directory", f"it overlaps the directory of `{other}`"))
-            seen[name] = directory
-        template = entry.get("template")
-        if template is not None:
-            path = PurePosixPath(KNOWLEDGE_DIRECTORY) / template
-            if PurePosixPath(template).is_absolute() or ".." in path.parts:
-                problems.append(Problem(f"{field}.template", f"it must be a path under `{KNOWLEDGE_DIRECTORY}/`"))
-            elif not file_exists(path.as_posix()):
-                problems.append(Problem(f"{field}.template", f"`{path}` does not exist"))
+    for name, document_type in config.documents.items():
+        directory = PurePosixPath(document_type.directory)
+        for other, taken in seen.items():
+            if directory.is_relative_to(taken) or taken.is_relative_to(directory):
+                problems.append(Problem(f"documents.{name}.directory", f"it overlaps the directory of `{other}`"))
+        seen[name] = directory
     return problems
 
 
-def _lifecycle_problems(lifecycle: dict[str, Any]) -> list[Problem]:
-    statuses = lifecycle["statuses"]
-    problems = []
-    if lifecycle["default_status"] not in statuses:
-        problems.append(Problem("lifecycle.default_status", f"`{lifecycle['default_status']}` is not in `statuses`"))
-    unknown = [status for status in lifecycle["current"] if status not in statuses]
-    if unknown:
-        problems.append(Problem("lifecycle.current", f"`{unknown[0]}` is not in `statuses`"))
-    unknown = [status for status in lifecycle["historical"] if status not in statuses]
-    if unknown:
-        problems.append(Problem("lifecycle.historical", f"`{unknown[0]}` is not in `statuses`"))
-    both = [status for status in lifecycle["historical"] if status in lifecycle["current"]]
-    if both:
-        problems.append(Problem("lifecycle.historical", f"`{both[0]}` is also in `current`"))
-    return problems
+def _template_problems(config: Config, file_exists: Callable[[str], bool]) -> list[Problem]:
+    return [
+        Problem(f"documents.{name}.template", f"`{document_type.template_file}` does not exist")
+        for name, document_type in config.documents.items()
+        if document_type.template_file is not None and not file_exists(document_type.template_file)
+    ]
 
 
-def _unknown_keys(value: Any, rule: dict[str, Any], prefix: str) -> list[str]:
-    """Return the keys the schema does not name. They are reported and ignored."""
-    if not isinstance(value, dict):
-        return []
-    known = rule.get("properties", {})
-    extra = rule.get("additionalProperties")
-    unknown = []
-    for key, item in value.items():
-        if key in known:
-            unknown += _unknown_keys(item, known[key], f"{prefix}{key}.")
-        elif isinstance(extra, dict):
-            unknown += _unknown_keys(item, extra, f"{prefix}{key}.")
-        else:
-            unknown.append(f"{prefix}{key}")
-    return unknown
+def _unknown_keys(section: Section, prefix: str) -> Iterator[str]:
+    yield from (f"{prefix}{key}" for key in section.model_extra or {})
+    for name in type(section).model_fields:
+        value = getattr(section, name)
+        children = value.items() if isinstance(value, dict) else [(None, value)]
+        for key, child in children:
+            if isinstance(child, Section):
+                yield from _unknown_keys(child, f"{prefix}{name}.{key}." if key else f"{prefix}{name}.")
