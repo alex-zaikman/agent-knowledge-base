@@ -157,7 +157,7 @@ def _search_json(result: search.SearchResult) -> dict[str, Any]:
 
 
 def _search_text(result: search.SearchResult) -> str:
-    listed = sum(1 for found in result.documents if found.branch is None and found.reached_through is None)
+    listed = len({found.document.name for found in result.documents if found.reached_through is None})
     cut = "; the list was cut at search.max_results, so narrow the terms to see the rest" if result.truncated else ""
     lines = [
         f"Revision searched: {result.revision} ({result.ref})",

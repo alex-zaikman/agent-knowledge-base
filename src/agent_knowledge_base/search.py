@@ -100,7 +100,7 @@ def search(knowledge: Knowledge, config: Config, query: Query) -> SearchResult:
     return SearchResult(
         revision=knowledge.base,
         ref=knowledge.ref,
-        total_matched=len(matches),
+        total_matched=len({found.name for found in matches} | {found.document.name for found in pending}),
         truncated=direct < len(matches),
         documents=tuple(
             _found(knowledge, collection, found, query, through, superseding) for found, through in kept
