@@ -1,6 +1,6 @@
 # Plan: #5 — Milestone 5: CLI, MCP adapter, and host portability
 
-> **Changed by #1.** The package, `init`, `search`, and `publish` were built in milestone 1, and the shipped skills call them. [README.md](README.md#engine-first) lists what this plan still owns. Sections 4.1 to 4.5 describe what exists; compare them with the code before relying on a detail.
+> **Changed by #1.** The package, `init`, `search`, and `publish` were built in milestone 1, and the shipped skills call them. [README.md](README.md#engine-first) lists what this plan still owns. It also has `list`, `show`, `approved-text`, and `config`, a `path` pattern per document type, and `AKB_` environment variables. Configuration is validated by pydantic models, not `jsonschema`. Sections 4.1 to 4.5 describe an earlier design of what now exists; compare them with the code before relying on a detail.
 
 Cross-plan decisions are in [README.md](README.md). Read it first: it sets the build order, the names, the shared modules, and the `just` recipes this plan's checks run through.
 

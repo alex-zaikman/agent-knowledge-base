@@ -64,8 +64,8 @@ the script.
 
 | Thing | Owner | Others |
 | --- | --- | --- |
-| Skills, the Python package with `init`, `search`, `show`, `approved-text`, `publish`, and `config`, starter files, sample collection, `docs/reference.md`, `tests/kit.py` | #1 | #5 adds the MCP adapter on the same engine; `tests/vectors/` and `tests/config_cases/` stay the shared proof |
-| Skill, schema, and release versioning; `CHANGELOG.md`; one `vX.Y.Z` tag for everything in the repository | #1 | #5 adds the package version to the same check |
+| Skills, the Python package with `init`, `search`, `list`, `show`, `approved-text`, `publish`, and `config`, starter files, sample collection, `docs/reference.md`, `tests/kit.py` | #1 | #5 adds the MCP adapter on the same engine; `tests/vectors/` and `tests/config_cases/` stay the shared proof |
+| Skill, schema, and release versioning; `CHANGELOG.md`; one `vX.Y.Z` tag for everything in the repository | #1 | The package version is in the same check from #1 |
 | `justfile` | #1 creates it | every later plan adds recipes |
 | `docs/setup.md` | #1 | #6, #5, and #7 extend it in place |
 | `docs/usage.md`, `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, README | #6 | #1, #5, and #7 each add their own short paragraph or link, in place |

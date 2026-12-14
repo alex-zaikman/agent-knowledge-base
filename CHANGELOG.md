@@ -9,9 +9,9 @@ incompatibly.
 
 Supported configuration schema versions: 1.
 
-- The `agent-knowledge-base` command: `init`, `search`, `show`,
-  `list`, `approved-text`, `publish`, and `config`. It carries every rule that must hold
-  exactly.
+- The `agent-knowledge-base` command: `init`, `search`, `list`, `show`,
+  `approved-text`, `publish`, and `config`. It carries every rule that must
+  hold exactly.
 - `knowledge-publish` and `knowledge-search` skills in the Agent Skills
   format, verified on Claude Code. They call the command and keep only the
   judgment: whether a text is approved, what it is, and how to answer.
