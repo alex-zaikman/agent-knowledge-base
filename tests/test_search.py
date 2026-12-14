@@ -82,6 +82,13 @@ class TestSearch:
         assert (found["labels"], found["revision"], found["pull_request"]) == ([PENDING], branch_commit, pull["url"])
         assert found["link"] == f"{BLOB}/{branch_commit}/{PENDING_PATH}"
 
+    def test_a_plan_that_exists_only_on_a_publication_branch_counts_as_a_match(self, workspace: Workspace) -> None:
+        pending_plan(workspace)
+
+        text = workspace.run("search", "--term", "capability manifest").stdout
+
+        assert "Matched: 1 documents, 1 listed" in text
+
     def test_a_publication_whose_pull_request_was_closed_is_left_out_and_mentioned(
         self, workspace: Workspace
     ) -> None:
