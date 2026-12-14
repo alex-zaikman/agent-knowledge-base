@@ -1,5 +1,7 @@
 # Plan: #4 — Milestone 4: Prebuilt search index with incremental CI builds
 
+> **Changed by #1.** The package exists from milestone 1, not #5: `cli`, `config`, `settings`, `connection`, `document`, `sections`, `collection`, `search`, `publish`, `git`, `yamlio`. Configuration is validated by pydantic models in `config.py`, not JSON Schema, and operator settings are `pydantic-settings` fields with the `AKB_` prefix in `settings.py`: add this milestone's two blocks as models, and any new variable as a field there. `search` and `list` already exist as commands. See [README.md](README.md#engine-first) and compare with the code before relying on a detail below.
+
 Cross-plan decisions are in [README.md](README.md). Read it first: it sets the build order, the names, the shared modules, and the `just` recipes this plan's checks run through.
 
 ## Status of this plan

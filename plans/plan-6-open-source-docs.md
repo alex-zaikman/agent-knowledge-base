@@ -1,5 +1,7 @@
 # Plan: #6 — Open source documentation: README, contributing, security, and setup and usage guides
 
+> **Changed by #1.** Milestone 1 shipped more than this plan assumed: the `agent-knowledge-base` command, a README with a "Get started" section, `docs/setup.md` with troubleshooting, `docs/reference.md`, and `CHANGELOG.md`. Part B extends those and does not write them again; `docs/usage.md` should link to the setup guide's publish, search, and "change or retire" sections. Installing needs the command as well as the skills. See [README.md](README.md#engine-first).
+
 Cross-plan decisions are in [README.md](README.md). Read it first: it sets the build order, the names, the shared modules, and the `just` recipes this plan's checks run through.
 
 ## 1. Problem
