@@ -12,19 +12,21 @@ from importlib.metadata import version
 from pathlib import Path
 from typing import Any
 
-from agent_knowledge_base import approvedtext, document, publish, scaffold, search, settings, yamlio
+from agent_knowledge_base import approvedtext, publish, scaffold, search, settings, yamlio
 from agent_knowledge_base.config import CONFIGURATION_FILE
 from agent_knowledge_base.collection import Collection, publication_branches
 from agent_knowledge_base.connection import connect
 from agent_knowledge_base.document import State
 from agent_knowledge_base.errors import KnowledgeError
-from agent_knowledge_base.resources import PACKAGE
+from agent_knowledge_base.resources import DISTRIBUTION
 
 PROGRAM = "agent-knowledge-base"
 NONE = "none"
 TYPE_PLACEHOLDER = "TYPE"
 SOURCE_PLACEHOLDER = "URL"
 EXIT_STOPPED = 1
+PUBLISH_NEEDS = {"FILE": "file", "--approved-hash": "approved_hash", "--source": "source"}
+NO_MATCH_HINT = "Nothing matched. Try other words, --all-projects, or --historical."
 
 
 DESCRIPTION = "Save approved plans in a Git knowledge repository and find them again, with the reasons."
@@ -33,11 +35,12 @@ EPILOG = "Run it in a repository that has a .knowledge.yaml file. `init` creates
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog=PROGRAM, description=DESCRIPTION, epilog=EPILOG)
-    parser.add_argument("--version", action="version", version=version(PACKAGE.replace("_", "-")))
+    parser.add_argument("--version", action="version", version=version(DISTRIBUTION))
     parser.add_argument("-C", dest="directory", type=Path, default=Path.cwd(), help="run as if started in this directory")
     commands = parser.add_subparsers(dest="command", required=True, metavar="command")
     _add_init(commands)
     _add_search(commands)
+    _add_list(commands)
     _add_show(commands)
     _add_approved_text(commands)
     _add_publish(commands)
@@ -46,7 +49,10 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def _command(commands: Any, name: str, summary: str) -> argparse.ArgumentParser:
-    return commands.add_parser(name, help=summary, description=summary[0].upper() + summary[1:] + ".")
+    command = commands.add_parser(name, help=summary, description=summary[0].upper() + summary[1:] + ".")
+    # A handler reports a usage error with the usage of its own command.
+    command.set_defaults(parser=command)
+    return command
 
 
 def _add_init(commands: Any) -> None:
@@ -60,12 +66,21 @@ def _add_search(commands: Any) -> None:
     find = _command(commands, "search", "search the published documents")
     find.add_argument("question", nargs="?", help="a question in plain words; short and common words are dropped")
     find.add_argument("--term", action="append", default=[], help="a word or phrase to match exactly; repeatable")
-    find.add_argument("--type", help="only documents of this type, such as plan")
-    find.add_argument("--status", action="append", default=[], help="also return documents with this status; repeatable")
-    find.add_argument("--historical", action="store_true", help="also return superseded and deprecated documents")
-    find.add_argument("--path-prefix", help="only documents under this path")
-    find.add_argument("--all-projects", action="store_true", help="search every project, not only this one")
-    find.add_argument("--json", action="store_true", help="print the result as JSON")
+    find.add_argument("--brief", action="store_true", help="print one line per document, without what an agent cites")
+    _add_filters(find)
+
+
+def _add_list(commands: Any) -> None:
+    _add_filters(_command(commands, "list", "list the published documents, one line each"))
+
+
+def _add_filters(command: argparse.ArgumentParser) -> None:
+    command.add_argument("--type", help="only documents of this type, such as plan")
+    command.add_argument("--status", action="append", default=[], help="also return documents with this status; repeatable")
+    command.add_argument("--historical", action="store_true", help="also return superseded and deprecated documents")
+    command.add_argument("--path-prefix", help="only documents under this path")
+    command.add_argument("--all-projects", action="store_true", help="every project, not only this one")
+    command.add_argument("--json", action="store_true", help="print the result as JSON")
 
 
 def _add_show(commands: Any) -> None:
@@ -112,15 +127,17 @@ def main(arguments: list[str] | None = None) -> int:
     parser = build_parser()
     options = parser.parse_args(arguments)
     try:
-        return COMMANDS[options.command](options, parser)
+        return COMMANDS[options.command](options, options.parser)
     except KnowledgeError as error:
         print(_error_text(error), file=sys.stderr)
         return EXIT_STOPPED
 
 
 def _error_text(error: KnowledgeError) -> str:
-    suggestion = f"\nSuggested correction: {error.suggestion}." if error.suggestion and "Suggested correction" not in str(error) else ""
-    return f"{error}{suggestion}"
+    """Return a stop as sentences: what is wrong, then the correction, when the message does not hold one."""
+    if not error.suggestion or "Suggested correction" in str(error):
+        return str(error)
+    return f"{str(error).rstrip('.')}.\nSuggested correction: {error.suggestion.rstrip('.')}."
 
 
 def _init(options: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
@@ -148,8 +165,29 @@ def _init(options: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
 
 def _search(options: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     terms = search.terms_of(options.question, options.term)
+    if not terms and options.question:
+        ignored = ", ".join(dict.fromkeys(search.ignored_words(options.question)))
+        raise KnowledgeError(
+            f"Every word of the question is too short or too common to search for: {ignored}",
+            suggestion=f"Add the subject, or pass it exactly with --term. `{PROGRAM} list` shows every document",
+        )
     if not terms:
         parser.error("give a question or at least one --term")
+    result = _run_search(options, terms)
+    if options.json:
+        print(json.dumps(_search_json(result), indent=2))
+    else:
+        print(_listing_text(result) if options.brief else _search_text(result))
+    return 0
+
+
+def _list(options: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
+    result = _run_search(options, ())
+    print(json.dumps(_search_json(result), indent=2) if options.json else _listing_text(result))
+    return 0
+
+
+def _run_search(options: argparse.Namespace, terms: tuple[str, ...]) -> search.SearchResult:
     knowledge = connect(options.directory)
     query = search.Query(
         terms=terms,
@@ -159,9 +197,23 @@ def _search(options: argparse.Namespace, parser: argparse.ArgumentParser) -> int
         path_prefix=options.path_prefix,
         all_projects=options.all_projects,
     )
-    result = search.search(knowledge, knowledge.configuration(), query)
-    print(json.dumps(_search_json(result), indent=2) if options.json else _search_text(result))
-    return 0
+    return search.search(knowledge, knowledge.configuration(), query)
+
+
+def _listing_text(result: search.SearchResult) -> str:
+    """Render one line per document, for a person."""
+    lines = [f"Revision: {result.revision} ({result.ref})", _count(len(result.documents))]
+    for found in result.documents:
+        review = f"  {found.pull_request or found.branch}" if found.branch else ""
+        lines.append(f"[{', '.join(found.labels)}] {found.document.name}  {found.document.title}  ({found.document.path}){review}")
+    lines += _notices(result)
+    if not result.documents:
+        lines.append(NO_MATCH_HINT)
+    return "\n".join(lines)
+
+
+def _count(number: int) -> str:
+    return f"{number} document" if number == 1 else f"{number} documents"
 
 
 def _search_json(result: search.SearchResult) -> dict[str, Any]:
@@ -186,7 +238,7 @@ def _search_text(result: search.SearchResult) -> str:
     cut = "; the list was cut at search.max_results, so narrow the terms to see the rest" if result.truncated else ""
     lines = [
         f"Revision searched: {result.revision} ({result.ref})",
-        f"Matched: {result.total_matched} documents, {listed} listed{cut}",
+        f"Matched: {_count(result.total_matched)}, {listed} listed{cut}",
     ]
     for number, found in enumerate(result.documents, start=1):
         labels = ", ".join(found.labels)
@@ -209,34 +261,44 @@ def _search_text(result: search.SearchResult) -> str:
             lines.append(f"   - [{labels}] {name}, \"{section.heading}\": {section.link or found.document.path}{mark}")
         if not found.sections:
             lines.append(f"   - [{labels}] {name}, \"{found.document.title}\": {found.link or found.document.path}")
-    for path, reason in result.invalid_documents:
-        lines += ["", f"Invalid document, not used as evidence: {path}: {reason}"]
-    for link in result.unresolved_links:
-        lines += ["", f"Link not followed, it names no document of this repository: {link}"]
-    for branch in result.closed_publications:
-        lines += ["", f"Left out: the pull request of {branch} was closed without merging"]
-    for key in result.unknown_keys:
-        lines += ["", f"Unknown configuration key, ignored: {key}"]
-    if result.instructions:
+    lines += _notices(result)
+    if not result.documents:
+        lines += ["", NO_MATCH_HINT]
+    elif result.instructions:
         lines += ["", "Customer guidance for answering (wording and emphasis only):", result.instructions.strip()]
     return "\n".join(lines)
 
 
+def _notices(result: search.SearchResult) -> list[str]:
+    """Return what was left out of a result and why."""
+    lines = [f"Invalid document, not used as evidence: {path}: {reason}" for path, reason in result.invalid_documents]
+    lines += [f"Link not followed, it names no document of this repository: {link}" for link in result.unresolved_links]
+    lines += [f"Left out: the pull request of {branch} was closed without merging" for branch in result.closed_publications]
+    lines += [f"Unknown configuration key, ignored: {key}" for key in result.unknown_keys]
+    return [line for notice in lines for line in ("", notice)]
+
+
 def _show(options: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     knowledge = connect(options.directory)
-    revision = options.revision or knowledge.base
-    allowed = {knowledge.base, *(branch.commit for branch in publication_branches(knowledge.git))}
-    if revision not in allowed:
+    config = knowledge.configuration()
+    branches = {branch.commit: branch for branch in publication_branches(knowledge.git)}
+    if options.revision not in (None, knowledge.base, *branches):
         raise KnowledgeError(
-            f"{revision} is neither the base commit nor a publication branch",
+            f"{options.revision} is neither the latest fetched commit nor a publication branch",
             suggestion="Use the revision a search result names",
         )
-    found = Collection(knowledge.git, revision, knowledge.configuration()).resolve(options.name)
-    if found is None:
-        raise KnowledgeError(f"No valid document `{options.name}` exists at {revision}")
-    print(f"Document: {found.name} ({found.path}) at {revision}\n")
-    print(knowledge.git.show(revision, found.path), end="")
-    return 0
+    revisions = [options.revision] if options.revision else [knowledge.base, *branches]
+    for revision in revisions:
+        found = Collection(knowledge.git, revision, config).resolve(options.name)
+        if found is not None:
+            pending = f", pending review on {branches[revision].name}" if revision in branches else ""
+            print(f"Document: {found.name} ({found.path}) at {revision}{pending}\n")
+            print(knowledge.git.show(revision, found.path), end="")
+            return 0
+    raise KnowledgeError(
+        f"No document `{options.name}` exists on `{knowledge.ref}` or on a publication branch",
+        suggestion=f"Name it by its ID or path. `{PROGRAM} list` shows every document",
+    )
 
 
 def _approved_text(options: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
@@ -273,8 +335,12 @@ def _publish(options: argparse.Namespace, parser: argparse.ArgumentParser) -> in
         print(f"Template for `{options.type}`:\n\n{template or 'none'}")
         print(f"\nCustomer guidance for publishing:\n\n{guidance or 'none'}")
         return 0
-    if not (options.file and options.approved_hash and options.source):
-        parser.error("publish needs FILE, --approved-hash, and --source")
+    missing = [name for name, value in PUBLISH_NEEDS.items() if not getattr(options, value)]
+    if missing:
+        parser.error(
+            f"the following arguments are required: {', '.join(missing)}. "
+            f"`{PROGRAM} approved-text file FILE` prints the hash and this command, filled in"
+        )
     try:
         text = options.file.read_text(encoding="utf-8")
     except OSError as error:
@@ -298,7 +364,7 @@ def _publish(options: argparse.Namespace, parser: argparse.ArgumentParser) -> in
         result = publish.publish(options.directory, request)
     except KnowledgeError as error:
         result = publish.Publication(
-            State.NOT_PUBLISHED, approved_hash=document.approved_hash(text), reason=_error_text(error).replace("\n", " ")
+            State.NOT_PUBLISHED, approved_hash=options.approved_hash, reason=_error_text(error).replace("\n", " ")
         )
     print(json.dumps(asdict(result), indent=2) if options.json else _publication_text(result))
     return EXIT_STOPPED if result.state == State.NOT_PUBLISHED else 0
@@ -350,6 +416,7 @@ COMMANDS = {
     "config": _config,
     "init": _init,
     "search": _search,
+    "list": _list,
     "show": _show,
     "approved-text": _approved_text,
     "publish": _publish,

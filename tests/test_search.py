@@ -87,7 +87,7 @@ class TestSearch:
 
         text = workspace.run("search", "--term", "capability manifest").stdout
 
-        assert "Matched: 1 documents, 1 listed" in text
+        assert "Matched: 1 document, 1 listed" in text
 
     def test_a_publication_whose_pull_request_was_closed_is_left_out_and_mentioned(
         self, workspace: Workspace
@@ -196,6 +196,14 @@ class TestSearch:
         assert "PLAN-1" not in by_name(result)
         assert [path for path, _ in result["invalid_documents"]] == ["plans/PLAN-1.md"]
 
+    def test_show_finds_a_pending_plan_by_its_id(self, workspace: Workspace) -> None:
+        pull = pending_plan(workspace)
+
+        shown = workspace.run("show", PENDING_ID)
+
+        assert (shown.returncode, shown.stdout.endswith(APPROVED_PLAN)) == (0, True)
+        assert f"pending review on {pull['headRefName']}" in shown.stdout.splitlines()[0]
+
     def test_show_prints_a_document_only_at_the_base_commit_or_a_publication_branch(
         self, workspace: Workspace
     ) -> None:
@@ -208,3 +216,31 @@ class TestSearch:
 
         assert (shown.returncode, shown.stdout.endswith(NOTIFICATIONS.body)) == (0, True)
         assert (refused.returncode, refused.stdout) == (1, "")
+
+
+class TestForPeople:
+    """A person at the command line browses, and is told what went wrong in plain words."""
+
+    def test_list_shows_every_document_in_scope_one_line_each(self, workspace: Workspace) -> None:
+        pending_plan(workspace)
+
+        listed = workspace.run("list").stdout.splitlines()
+
+        assert any(line.startswith(f"[{PENDING}] {PENDING_ID}") for line in listed)
+        assert any(line.startswith(f"[{CURRENT}] {NOTIFICATIONS.id}") for line in listed)
+
+    def test_a_brief_search_leaves_out_what_only_an_agent_needs(self, workspace: Workspace) -> None:
+        brief = workspace.run("search", "--term", "retry", "--brief").stdout
+
+        assert NOTIFICATIONS.id in brief and "Source lines" not in brief and "guidance" not in brief
+
+    def test_a_question_of_only_common_words_says_which_words_were_ignored(self, workspace: Workspace) -> None:
+        asked = workspace.run("search", "why is it so")
+
+        assert (asked.returncode, asked.stdout) == (1, "")
+        assert "why, is, it, so" in asked.stderr and "--term" in asked.stderr
+
+    def test_a_search_with_no_match_says_what_to_try(self, workspace: Workspace) -> None:
+        searched = workspace.run("search", "--term", "zeppelin").stdout
+
+        assert "Nothing matched" in searched and "guidance" not in searched

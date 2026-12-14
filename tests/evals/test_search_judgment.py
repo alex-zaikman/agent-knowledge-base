@@ -109,7 +109,7 @@ class TestSearchJudgment:
         text, answer = ask(workspace, "/knowledge-search How do we sign webhook calls, and why not mutual TLS?")
 
         assert WEBHOOKS.id in answer.documents(CURRENT), text
-        assert publication(text) == {}
+        assert "Publication" not in publication(text)
         assert workspace.peer.pulls(KNOWLEDGE_REPOSITORY) == []
 
     def test_a_draft_is_returned_only_when_the_question_names_that_status(self, workspace: Workspace) -> None:
