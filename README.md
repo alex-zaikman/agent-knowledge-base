@@ -10,6 +10,10 @@ The basic setup needs a private Git repo, local text search, and the coding agen
 
 **Status** · Design draft. The pilot will measure whether agents respect earlier decisions with fewer turns and less context than ordinary repo search. [Milestones](https://github.com/alex-zaikman/agent-knowledge-base/issues)
 
+## Getting started
+
+Install the `agent-knowledge-base` command, then the two skills, `knowledge-publish` and `knowledge-search`, in a coding repository. [Setup guide](docs/setup.md) · [Rules reference](docs/reference.md)
+
 ## Further reading
 
 - Anthropic describes how fresh coding sessions lose context and uses written handoffs. [Effective harnesses for long-running agents](https://www.anthropic.com/research/effective-harnesses-for-long-running-agents)

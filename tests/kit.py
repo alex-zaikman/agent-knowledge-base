@@ -1,0 +1,482 @@
+"""Kit: local Git remotes with a GitHub peer, the command and skill runners, and result parsing."""
+
+from __future__ import annotations
+
+import datetime
+import hashlib
+import json
+import logging
+import os
+import re
+import shutil
+import subprocess
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from tests.peer import HOST, GitHubPeer
+from tests.paths import REPO_ROOT, SAMPLE_COLLECTION, SKILL_NAMES, SKILLS_ROOT
+from tests.skills import split_frontmatter
+
+logger = logging.getLogger(__name__)
+
+# The cheapest current Claude model at the lowest effort: skills that hold
+# there hold on stronger models.
+MODEL = "claude-haiku-5-5"
+EFFORT = "low"
+MAX_BUDGET_USD = "2.00"
+RUN_TIMEOUT_SECONDS = 1200
+COMMAND = "agent-knowledge-base"
+ALLOWED_TOOLS = (
+    "Skill",
+    "Read",
+    "Write",
+    "Edit",
+    "Glob",
+    "Grep",
+    f"Bash({COMMAND} *)",
+)
+
+REF_BRANCH = "main"
+KNOWLEDGE_REPOSITORY = "acme/knowledge"
+CODING_REPOSITORY = "acme/app"
+PROJECT = "agent-mesh"
+HOOKS_DIRECTORY = "hooks"
+CACHE_HOME = "cache"
+CACHE_NAME = "agent-knowledge-base"
+PACKAGE = "agent_knowledge_base"
+APPROVED_AT = "2026-12-01"
+CONNECTION_FILE = ".knowledge.yaml"
+CONFIGURATION_FILE = ".knowledge/config.yaml"
+DOCUMENT_DIRECTORIES = ("plans", "decisions", "docs")
+LINK_PATH = re.compile(r"/blob/[0-9a-f]{40}/(?P<path>[^#]+)")
+FAKE_GH = REPO_ROOT / "tests" / "fake_gh"
+COMMIT_DATE = "2026-12-01T12:00:00Z"
+HASH12 = 12
+
+PUBLICATION_FIELDS = ("Publication", "Document", "Approved hash", "Base revision", "Commit", "Link", "Reason", "Note")
+SOURCE_LINE = re.compile(r'^- \[(?P<labels>[^\]]+)\] (?P<document>[^,]+), "(?P<heading>[^"]+)": (?P<link>\S+)')
+REVISION_LINE = re.compile(r"^Revision searched: (?P<revision>[0-9a-f]{40}) \((?P<ref>[^)]+)\)", re.MULTILINE)
+MATCHED_LINE = re.compile(r"^Matched: (?P<matched>\d+) documents?, (?P<read>\d+) read in full", re.MULTILINE)
+FENCE_OR_EMPHASIS = re.compile(r"[`*]")
+
+
+@dataclass(frozen=True)
+class Workspace:
+    """One test's repositories, GitHub peer, and the environment a run sees."""
+
+    root: Path
+    env: dict[str, str]
+    peer: GitHubPeer
+    knowledge_remote: Path
+    coding_remote: Path
+    coding: Path
+
+    def git_output(self, repository: Path, *arguments: str) -> str:
+        """Run Git in a repository with fixed commit dates and return its exact output."""
+        completed = subprocess.run(
+            ["git", "-C", str(repository), *arguments],
+            env=self.env | {"GIT_AUTHOR_DATE": COMMIT_DATE, "GIT_COMMITTER_DATE": COMMIT_DATE},
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        return completed.stdout
+
+    def git(self, repository: Path, *arguments: str) -> str:
+        """Run Git in a repository and return its output without surrounding whitespace."""
+        return self.git_output(repository, *arguments).strip()
+
+    def refs(self, repository: Path) -> dict[str, str]:
+        """Return every ref of a repository with its commit."""
+        listing = self.git(repository, "for-each-ref", "--format=%(refname) %(objectname)")
+        return dict(line.split(" ") for line in listing.splitlines())
+
+    def document(self, repository: Path, revision: str, path: str) -> tuple[dict[str, Any], str]:
+        """Return a document's frontmatter and body as committed at a revision."""
+        frontmatter, body = split_frontmatter(self.git_output(repository, "show", f"{revision}:{path}"))
+        return plain(frontmatter), body
+
+    def paths(self, repository: Path, revision: str, directory: str) -> list[str]:
+        """Return the files a revision holds under a directory."""
+        return self.git(repository, "ls-tree", "-r", "--name-only", revision, "--", directory).splitlines()
+
+    def commit(self, remote: Path, files: dict[str, str | None], message: str, branch: str = REF_BRANCH) -> str:
+        """Commit file contents (None deletes) on top of a remote branch and return the commit."""
+        clone = self.root / "scratch" / f"clone-{len(list((self.root / 'scratch').glob('clone-*')))}"
+        clone.parent.mkdir(exist_ok=True)
+        self.git(self.root, "clone", "--quiet", "--branch", branch, str(remote), str(clone))
+        for path, content in files.items():
+            target = clone / path
+            if content is None:
+                target.unlink()
+            else:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(content)
+        self.git(clone, "add", "--all")
+        self.git(clone, "commit", "--quiet", "-m", message)
+        self.git(clone, "push", "--quiet", "origin", f"HEAD:refs/heads/{branch}")
+        return self.git(clone, "rev-parse", "HEAD")
+
+    def configure(self, remote: Path, branch: str = REF_BRANCH, **sections: dict[str, Any]) -> str:
+        """Commit the sample configuration with some sections' keys replaced, and return the commit."""
+        files = {CONFIGURATION_FILE: changed_configuration(**sections)}
+        return self.commit(remote, files, "Change the configuration", branch)
+
+    def remote_state(self, repository: str = KNOWLEDGE_REPOSITORY) -> dict[str, Any]:
+        """Return everything a publication can change on the host: the refs and the pull requests."""
+        remote = self.peer.remotes_root / f"{repository}.git"
+        return {"refs": self.refs(remote), "pulls": self.peer.pulls(repository)}
+
+    def commit_on_first_push(self, files: dict[str, str]) -> str:
+        """Hold the next push at its pre-push hook until a competing commit is on the ref branch.
+
+        Returns the competing commit.
+        """
+        intruder = self.root / "scratch" / "intruder"
+        marker = self.root / "scratch" / "intruded"
+        self.git(self.root, "clone", "--quiet", str(self.knowledge_remote), str(intruder))
+        for path, content in files.items():
+            (intruder / path).write_text(content)
+        self.git(intruder, "commit", "--quiet", "--all", "-m", "A competing change")
+        install_hook(
+            self.root / HOOKS_DIRECTORY / "pre-push",
+            f'[ -e "{marker}" ] && exit 0\n: > "{marker}"\n'
+            "unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX\n"
+            f'git -C "{intruder}" push --quiet origin HEAD:refs/heads/{REF_BRANCH}',
+        )
+        return self.git(intruder, "rev-parse", "HEAD")
+
+    def deny_pushes(self) -> None:
+        """Make the knowledge remote refuse every push, as a read-only credential would."""
+        hooks = self.knowledge_remote / "deny"
+        install_hook(
+            hooks / "pre-receive",
+            'echo "permission denied: this account has read-only access" >&2\nexit 1',
+        )
+        # The remote names its own hooks directory; the global one would mask a hook placed in hooks/.
+        self.git(self.knowledge_remote, "config", "core.hooksPath", str(hooks))
+
+    def publication_branch(self, path: str, frontmatter: dict[str, Any], approved_text: str) -> str:
+        """Push a document as its publication branch, as the skill would, and return the branch."""
+        branch = f"knowledge/{frontmatter['id']}/{frontmatter['approved_hash'][:HASH12]}"
+        self.git(self.knowledge_remote, "branch", branch, REF_BRANCH)
+        self.commit(
+            self.knowledge_remote,
+            {path: compose(frontmatter, approved_text)},
+            f"knowledge: publish {frontmatter['id']}",
+            branch,
+        )
+        return branch
+
+    def merge(self, repository: str, number: int, squash: bool = False) -> str:
+        """Merge a pull request on the remote, keep its branch, and return the merge commit."""
+        remote = self.peer.remotes_root / f"{repository}.git"
+        pull = self.peer.pull(repository, str(number))
+        clone = self.root / "scratch" / f"merge-{repository.replace('/', '-')}-{number}"
+        self.git(self.root, "clone", "--quiet", "--branch", pull["baseRefName"], str(remote), str(clone))
+        head = f"origin/{pull['headRefName']}"
+        if squash:
+            self.git(clone, "merge", "--quiet", "--squash", head)
+            self.git(clone, "commit", "--quiet", "-m", pull["title"])
+        else:
+            self.git(clone, "merge", "--quiet", "--no-ff", "-m", pull["title"], head)
+        self.git(clone, "push", "--quiet", "origin", f"HEAD:refs/heads/{pull['baseRefName']}")
+        merge_commit = self.git(clone, "rev-parse", "HEAD")
+        self.peer.mark_merged(repository, number, merge_commit)
+        return merge_commit
+
+    def run(self, *arguments: str) -> subprocess.CompletedProcess[str]:
+        """Run the command in the coding repository and return the finished process."""
+        return subprocess.run(
+            [sys.executable, "-m", PACKAGE, *arguments],
+            cwd=self.coding,
+            env=self.env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    def publish(self, file: str, text: str, source: str, *flags: str) -> dict[str, str]:
+        """Publish a file whose approved text is `text`, and return the fields of the result block."""
+        completed = self.run(
+            "publish", file, "--type", "plan", "--approved-hash", approved_hash(text), "--source", source,
+            "--approved-at", APPROVED_AT, *flags,
+        )
+        result = publication(completed.stdout)
+        assert result, completed.stderr
+        assert (completed.returncode != 0) == (result["Publication"] == "not published")
+        return result
+
+    def search(self, *arguments: str) -> dict[str, Any]:
+        """Search and return the structured result."""
+        completed = self.run("search", *arguments, "--json")
+        assert completed.returncode == 0, completed.stderr
+        return json.loads(completed.stdout)
+
+    def run_skill(self, prompt: str) -> str:
+        """Run one headless Claude Code session in the coding repository and return its final text."""
+        completed = subprocess.run(
+            [
+                "claude",
+                "--print",
+                prompt,
+                "--output-format",
+                "json",
+                "--model",
+                MODEL,
+                "--effort",
+                EFFORT,
+                "--setting-sources",
+                "project",
+                "--strict-mcp-config",
+                "--permission-mode",
+                "dontAsk",
+                "--allowedTools",
+                *ALLOWED_TOOLS,
+                "--max-budget-usd",
+                MAX_BUDGET_USD,
+                "--no-session-persistence",
+            ],
+            cwd=self.coding,
+            env=self.env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=RUN_TIMEOUT_SECONDS,
+            check=False,
+        )
+        outcome = json.loads(completed.stdout)
+        logger.info(
+            "agent run ($%s, %s turns), denied %s:\n%s",
+            outcome["total_cost_usd"],
+            outcome["num_turns"],
+            [denial["tool_input"] for denial in outcome["permission_denials"]],
+            outcome["result"],
+        )
+        if outcome["is_error"]:
+            raise RuntimeError(f"the agent run failed: {outcome['result']}")
+        return outcome["result"]
+
+
+def plain(frontmatter: dict[str, Any]) -> dict[str, Any]:
+    """Return frontmatter with YAML dates as the ISO strings they were written as."""
+    return {
+        key: value.isoformat() if isinstance(value, datetime.date) else value
+        for key, value in frontmatter.items()
+    }
+
+
+def install_hook(hook: Path, body: str) -> None:
+    """Write an executable Git hook."""
+    hook.parent.mkdir(parents=True, exist_ok=True)
+    hook.write_text(f"#!/bin/sh\n{body}\n")
+    hook.chmod(0o755)
+
+
+def approved_hash(text: str) -> str:
+    """Return the approval hash of a text, computed independently of the bundled script."""
+    canonical = text.replace("\r", "").rstrip("\n") + "\n"
+    return hashlib.sha256(canonical.encode()).hexdigest()
+
+
+def compose(frontmatter: dict[str, Any], approved_text: str) -> str:
+    """Return a published document: the frontmatter block, then the canonical body."""
+    block = yaml.safe_dump(frontmatter, sort_keys=False, default_flow_style=None, width=1000)
+    return f"---\n{block}---\n" + approved_text.rstrip("\n") + "\n"
+
+
+def published_frontmatter(document_id: str, approved_text: str, source: str, **changes: Any) -> dict[str, Any]:
+    """Return the frontmatter the skill writes for a new document, for seeding a remote."""
+    approved_at = f"{document_id[-15:-11]}-{document_id[-11:-9]}-{document_id[-9:-7]}"
+    return {
+        "id": document_id,
+        "title": approved_text.splitlines()[0].removeprefix("# "),
+        "status": "active",
+        "project": PROJECT,
+        "repository": CODING_REPOSITORY,
+        "issue": source.rsplit("/", 1)[-1],
+        "source": source,
+        "approved_by": "dev-user",
+        "approved_at": approved_at,
+        "approved_hash": approved_hash(approved_text),
+        "created": approved_at,
+        "tags": [],
+        "supersedes": [],
+        "superseded_by": [],
+        "related": [],
+    } | changes
+
+
+@dataclass(frozen=True)
+class SampleDocument:
+    """A document of the sample collection."""
+
+    path: str
+    frontmatter: dict[str, Any]
+    body: str
+
+    @property
+    def id(self) -> str:
+        return self.frontmatter["id"]
+
+
+def sample_document(title: str) -> SampleDocument:
+    """Return the sample collection's document with a title."""
+    for directory in DOCUMENT_DIRECTORIES:
+        for file in (SAMPLE_COLLECTION / directory).glob("*.md"):
+            frontmatter, body = split_frontmatter(file.read_text())
+            if frontmatter.get("title") == title:
+                return SampleDocument(str(file.relative_to(SAMPLE_COLLECTION)), plain(frontmatter), body)
+    raise LookupError(title)
+
+
+def changed_configuration(**sections: dict[str, Any]) -> str:
+    """Return the sample configuration as YAML with some sections' keys replaced."""
+    configuration = yaml.safe_load((SAMPLE_COLLECTION / CONFIGURATION_FILE).read_text())
+    for section, values in sections.items():
+        configuration[section] |= values
+    return yaml.safe_dump(configuration)
+
+
+def publication(text: str) -> dict[str, str]:
+    """Return the fields of the publication result block in a run's final text."""
+    fields = {}
+    for line in FENCE_OR_EMPHASIS.sub("", text).splitlines():
+        name, separator, value = line.strip().partition(": ")
+        if separator and name in PUBLICATION_FIELDS:
+            fields[name] = value.strip()
+    return fields
+
+
+@dataclass(frozen=True)
+class Source:
+    """One line of a search answer's Sources block."""
+
+    labels: frozenset[str]
+    document: str
+    heading: str
+    link: str
+
+    @property
+    def path(self) -> str:
+        """Return the document path inside the link."""
+        return LINK_PATH.search(self.link)["path"]
+
+
+@dataclass(frozen=True)
+class SearchAnswer:
+    """The closing block of a search answer; None where a line is absent."""
+
+    revision: str | None
+    matched: int | None
+    read: int | None
+    sources: tuple[Source, ...]
+
+    def documents(self, label: str) -> set[str]:
+        """Return the documents cited under a label."""
+        return {source.document for source in self.sources if label in source.labels}
+
+
+def search_answer(text: str) -> SearchAnswer:
+    """Parse the closing block of a search answer."""
+    plain = FENCE_OR_EMPHASIS.sub("", text)
+    revision = REVISION_LINE.search(plain)
+    matched = MATCHED_LINE.search(plain)
+    sources = tuple(
+        Source(
+            labels=frozenset(label.strip() for label in found["labels"].split(",")),
+            document=found["document"].strip(),
+            heading=found["heading"],
+            link=found["link"],
+        )
+        for found in map(SOURCE_LINE.match, map(str.strip, plain.splitlines()))
+        if found
+    )
+    return SearchAnswer(
+        revision=revision["revision"] if revision else None,
+        matched=int(matched["matched"]) if matched else None,
+        read=int(matched["read"]) if matched else None,
+        sources=sources,
+    )
+
+
+def build_workspace(root: Path, knowledge_tree: Path = SAMPLE_COLLECTION) -> Workspace:
+    """Create the bare remotes, the coding repository with both skills, and the GitHub peer."""
+    remotes = root / "remotes"
+    bin_directory = root / "bin"
+    hooks = root / HOOKS_DIRECTORY
+    for directory in (remotes, bin_directory, hooks, root / "scratch"):
+        directory.mkdir()
+
+    git_config = root / "gitconfig"
+    git_config.write_text(
+        "[user]\n\tname = Dev User\n\temail = dev@example.com\n"
+        "[init]\n\tdefaultBranch = main\n"
+        f"[core]\n\thooksPath = {hooks}\n"
+        f'[url "{remotes}/"]\n\tinsteadOf = https://{HOST}/\n'
+    )
+    peer = GitHubPeer(root / "github.json", remotes)
+    peer.create()
+    gh = bin_directory / "gh"
+    gh.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{FAKE_GH}" "$@"\n')
+    gh.chmod(0o755)
+    command = bin_directory / COMMAND
+    command.write_text(f'#!/bin/sh\nexec "{sys.executable}" -m {PACKAGE} "$@"\n')
+    command.chmod(0o755)
+
+    env = os.environ | {
+        "PATH": f"{bin_directory}{os.pathsep}{os.environ['PATH']}",
+        "GIT_CONFIG_GLOBAL": str(git_config),
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_TERMINAL_PROMPT": "0",
+        "FAKE_GH_STATE": str(peer.state_file),
+        "FAKE_GH_REMOTES": str(remotes),
+        "XDG_CACHE_HOME": str(root / CACHE_HOME),
+    }
+    for real_credential in ("GH_TOKEN", "GITHUB_TOKEN"):
+        env.pop(real_credential, None)
+    workspace = Workspace(
+        root=root,
+        env=env,
+        peer=peer,
+        knowledge_remote=remotes / f"{KNOWLEDGE_REPOSITORY}.git",
+        coding_remote=remotes / f"{CODING_REPOSITORY}.git",
+        coding=root / "app",
+    )
+    create_remote(workspace, workspace.knowledge_remote, knowledge_tree)
+
+    workspace.coding.mkdir()
+    (workspace.coding / "README.md").write_text("# App\n")
+    (workspace.coding / CONNECTION_FILE).write_text(connection(KNOWLEDGE_REPOSITORY))
+    create_remote(workspace, workspace.coding_remote, workspace.coding, keep_as_clone=True)
+    for name in SKILL_NAMES:
+        shutil.copytree(SKILLS_ROOT / name, workspace.coding / ".claude" / "skills" / name)
+    (workspace.coding / ".git" / "info" / "exclude").write_text(".claude/\n")
+    return workspace
+
+
+def create_remote(workspace: Workspace, remote: Path, tree: Path, keep_as_clone: bool = False) -> None:
+    """Create a bare remote whose first commit is a directory's content."""
+    remote.parent.mkdir(parents=True, exist_ok=True)
+    workspace.git(workspace.root, "init", "--quiet", "--bare", str(remote))
+    source = tree
+    if not keep_as_clone:
+        source = workspace.root / "scratch" / f"seed-{remote.stem}"
+        shutil.copytree(tree, source)
+    workspace.git(source, "init", "--quiet")
+    workspace.git(source, "add", "--all")
+    workspace.git(source, "commit", "--quiet", "-m", "Initial content")
+    repository = f"{remote.parent.name}/{remote.stem}"
+    workspace.git(source, "remote", "add", "origin", f"https://{HOST}/{repository}.git")
+    workspace.git(source, "push", "--quiet", "origin", f"HEAD:refs/heads/{REF_BRANCH}")
+    workspace.git(remote, "symbolic-ref", "HEAD", f"refs/heads/{REF_BRANCH}")
+
+
+def connection(repository: str) -> str:
+    """Return the content of a connection file for the test project."""
+    return f"repository: {repository}\nproject: {PROJECT}\n"

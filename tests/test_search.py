@@ -1,0 +1,203 @@
+"""A search returns the right documents, labels them, and pins every link to the revision it read."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from tests.kit import (
+    HASH12,
+    KNOWLEDGE_REPOSITORY,
+    REF_BRANCH,
+    Workspace,
+    approved_hash,
+    published_frontmatter,
+    sample_document,
+)
+from tests.peer import HOST
+from tests.plans import APPROVED_PLAN, LOG_RETENTION_PATH, NOTIFICATIONS, SECOND_REVISION, SOURCE
+
+CURRENT, HISTORICAL, PENDING, NO_APPROVAL_RECORD = "current", "historical", "pending review", "no approval record"
+POLLING = sample_document("Agent transport over HTTP long polling")
+NATS = sample_document("Agent transport over NATS")
+PAYLOAD_LIMIT = sample_document("Gateway rejects payloads over one megabyte")
+GATEWAY_RETRIES = sample_document("Retry policy for upstream calls in the gateway")
+RATE_LIMIT_DRAFT = sample_document("Rate limiting per tenant")
+PENDING_ID = f"PLAN-20261201-{approved_hash(APPROVED_PLAN)[:6]}"
+PENDING_PATH = f"plans/{PENDING_ID}.md"
+BLOB = f"https://{HOST}/{KNOWLEDGE_REPOSITORY}/blob"
+RETRY = ("--term", "retry", "--term", "retries")
+
+
+def by_name(result: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Return a result's documents by ID, or by path for a document without one."""
+    return {found["id"] or found["path"]: found for found in result["documents"]}
+
+
+def search(workspace: Workspace, *arguments: str) -> dict[str, Any]:
+    """Search, proving the knowledge repository is left unchanged."""
+    before = workspace.remote_state()
+    result = workspace.search(*arguments)
+    assert workspace.remote_state() == before
+    return result
+
+
+def pending_plan(workspace: Workspace, text: str = APPROVED_PLAN) -> dict[str, Any]:
+    """Publish a plan as a branch with an open pull request and return the pull request."""
+    frontmatter = published_frontmatter(PENDING_ID, text, SOURCE)
+    branch = workspace.publication_branch(PENDING_PATH, frontmatter, text)
+    return workspace.peer.open_pull(KNOWLEDGE_REPOSITORY, branch, REF_BRANCH, "knowledge: the plan", "Publishes it.")
+
+
+class TestSearch:
+    def test_a_match_carries_its_label_sections_and_a_link_pinned_to_the_revision(self, workspace: Workspace) -> None:
+        revision = workspace.refs(workspace.knowledge_remote)[f"refs/heads/{REF_BRANCH}"]
+
+        result = search(workspace, "Why are failed status notifications not retried?")
+
+        found = by_name(result)[NOTIFICATIONS.id]
+        decision = next(section for section in found["sections"] if section["heading"] == "Decision")
+        assert (result["revision"], result["ref"], result["ranked"]) == (revision, REF_BRANCH, False)
+        assert (found["labels"], found["link"]) == ([CURRENT], f"{BLOB}/{revision}/{NOTIFICATIONS.path}")
+        assert decision["link"] == f"{BLOB}/{revision}/{NOTIFICATIONS.path}#decision"
+        assert (decision["matched"], decision["ancestry"]) == (True, [NOTIFICATIONS.frontmatter["title"]])
+        assert set(found["matched_terms"]) >= {"notifications", "retried"}
+
+    def test_a_section_s_lines_are_those_of_the_file_as_committed(self, workspace: Workspace) -> None:
+        result = search(workspace, "--term", "best effort")
+
+        found = by_name(result)[NOTIFICATIONS.id]
+        file = workspace.git_output(workspace.knowledge_remote, "show", f"{REF_BRANCH}:{NOTIFICATIONS.path}").splitlines()
+        assert {file[section["lines"][0] - 1].lstrip("# ") for section in found["sections"]} == {
+            section["heading"] for section in found["sections"]
+        }
+
+    def test_a_plan_on_an_open_publication_branch_is_labelled_pending_and_cites_the_branch_commit(
+        self, workspace: Workspace
+    ) -> None:
+        pull = pending_plan(workspace)
+        branch_commit = workspace.refs(workspace.knowledge_remote)[f"refs/heads/{pull['headRefName']}"]
+
+        found = by_name(search(workspace, "--term", "capability manifest"))[PENDING_ID]
+
+        assert (found["labels"], found["revision"], found["pull_request"]) == ([PENDING], branch_commit, pull["url"])
+        assert found["link"] == f"{BLOB}/{branch_commit}/{PENDING_PATH}"
+
+    def test_a_publication_whose_pull_request_was_closed_is_left_out_and_mentioned(
+        self, workspace: Workspace
+    ) -> None:
+        pull = pending_plan(workspace)
+        workspace.peer.close_pull(KNOWLEDGE_REPOSITORY, pull["number"])
+
+        result = search(workspace, "--term", "capability manifest")
+
+        assert (by_name(result), result["closed_publications"]) == ({}, [pull["headRefName"]])
+
+    def test_a_kept_branch_of_a_squash_merged_revision_is_not_reported_as_pending(self, workspace: Workspace) -> None:
+        for revision in (APPROVED_PLAN, SECOND_REVISION):
+            pull = pending_plan(workspace, revision)
+            workspace.merge(KNOWLEDGE_REPOSITORY, pull["number"], squash=True)
+        assert f"refs/heads/knowledge/{PENDING_ID}/{approved_hash(APPROVED_PLAN)[:HASH12]}" in workspace.refs(
+            workspace.knowledge_remote
+        )
+
+        result = search(workspace, "--term", "capability manifest")
+
+        assert [(found["id"], found["labels"]) for found in result["documents"]] == [(PENDING_ID, [CURRENT])]
+
+    def test_a_superseded_plan_is_left_out_and_its_replacement_names_it(self, workspace: Workspace) -> None:
+        found = by_name(search(workspace, "--term", "coordinator", "--term", "polling"))
+
+        assert NATS.id in found and found[NATS.id]["labels"] == [CURRENT]
+        assert found[POLLING.id]["labels"] == [HISTORICAL]
+        assert found[POLLING.id]["reached_through"] == f"supersedes of {NATS.id}"
+        assert found[POLLING.id]["superseded_by"] == [NATS.id]
+
+    def test_historical_documents_match_directly_only_when_asked_for(self, workspace: Workspace) -> None:
+        without = search(workspace, "--term", "long polling", "--type", "plan")
+        direct = [found["id"] for found in without["documents"] if found["reached_through"] is None]
+
+        asked = by_name(search(workspace, "--term", "long polling", "--historical"))
+
+        assert POLLING.id not in direct
+        assert (asked[POLLING.id]["labels"], asked[POLLING.id]["reached_through"]) == ([HISTORICAL], None)
+
+    def test_project_scope_leaves_out_other_projects(self, workspace: Workspace) -> None:
+        found = by_name(search(workspace, *RETRY))
+
+        assert found and GATEWAY_RETRIES.id not in found
+
+    def test_collection_scope_and_the_all_projects_flag_include_other_projects(self, workspace: Workspace) -> None:
+        flagged = by_name(search(workspace, *RETRY, "--all-projects"))
+        workspace.configure(workspace.knowledge_remote, search={"scope": "collection"})
+
+        configured = by_name(search(workspace, *RETRY))
+
+        assert GATEWAY_RETRIES.id in flagged and GATEWAY_RETRIES.id in configured
+
+    def test_a_document_without_frontmatter_is_current_and_has_no_approval_record(self, workspace: Workspace) -> None:
+        found = by_name(search(workspace, "--term", "transcripts"))[LOG_RETENTION_PATH]
+
+        assert found["labels"] == [CURRENT, NO_APPROVAL_RECORD]
+
+    def test_no_more_than_max_results_documents_are_returned_and_the_result_says_more_matched(
+        self, workspace: Workspace
+    ) -> None:
+        max_results = 2
+        workspace.configure(workspace.knowledge_remote, search={"max_results": max_results})
+
+        result = search(workspace, *RETRY)
+
+        assert (len(result["documents"]), result["truncated"], result["total_matched"] > max_results) == (
+            max_results,
+            True,
+            True,
+        )
+
+    def test_a_draft_is_returned_only_when_its_status_is_asked_for(self, workspace: Workspace) -> None:
+        normal = by_name(search(workspace, "--term", "rate limit"))
+
+        asked = by_name(search(workspace, "--term", "rate limit", "--status", "draft"))
+
+        assert RATE_LIMIT_DRAFT.id not in normal
+        assert asked[RATE_LIMIT_DRAFT.id]["labels"] == ["draft", NO_APPROVAL_RECORD]
+
+    def test_a_related_decision_of_another_project_is_included_and_an_outside_link_is_not_followed(
+        self, workspace: Workspace
+    ) -> None:
+        result = search(workspace, "--term", "NATS")
+
+        found = by_name(result)
+        assert found[PAYLOAD_LIMIT.id]["reached_through"] == f"related of {NATS.id}"
+        assert [link for link in result["unresolved_links"] if "example.com" in link]
+        assert all("example.com" not in (entry["link"] or "") for entry in result["documents"])
+
+    def test_a_type_or_a_path_prefix_limits_the_search_also_for_linked_documents(self, workspace: Workspace) -> None:
+        by_type = search(workspace, "--term", "keep", "--type", "doc")
+        by_prefix = search(workspace, "--term", "NATS", "--path-prefix", "plans/")
+
+        assert {found["path"].split("/")[0] for found in by_type["documents"]} == {"docs"}
+        assert {found["path"].split("/")[0] for found in by_prefix["documents"]} == {"plans"}
+
+    def test_an_invalid_document_is_reported_and_never_used_as_evidence(self, workspace: Workspace) -> None:
+        broken = (
+            "---\nid: PLAN-1\nstatus: active\napproved_hash: not-a-hash\n---\n# Retry forever\n\nAlways retry.\n"
+        )
+        workspace.commit(workspace.knowledge_remote, {"plans/PLAN-1.md": broken}, "Add a broken document")
+
+        result = search(workspace, *RETRY)
+
+        assert "PLAN-1" not in by_name(result)
+        assert [path for path, _ in result["invalid_documents"]] == ["plans/PLAN-1.md"]
+
+    def test_show_prints_a_document_only_at_the_base_commit_or_a_publication_branch(
+        self, workspace: Workspace
+    ) -> None:
+        workspace.git(workspace.knowledge_remote, "branch", "private", REF_BRANCH)
+        private = workspace.commit(workspace.knowledge_remote, {"plans/secret.md": "# Secret\n"}, "Private", "private")
+        base = workspace.refs(workspace.knowledge_remote)[f"refs/heads/{REF_BRANCH}"]
+
+        shown = workspace.run("show", NOTIFICATIONS.id, "--revision", base)
+        refused = workspace.run("show", "plans/secret.md", "--revision", private)
+
+        assert (shown.returncode, shown.stdout.endswith(NOTIFICATIONS.body)) == (0, True)
+        assert (refused.returncode, refused.stdout) == (1, "")

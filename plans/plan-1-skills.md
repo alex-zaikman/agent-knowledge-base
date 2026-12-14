@@ -1,5 +1,7 @@
 # Plan: #1 — Milestone 1: Publish and search skills with Git and text search
 
+> **Changed during implementation.** The skills no longer carry the protocol as instructions: the `agent-knowledge-base` command does, and the skills call it. [README.md](README.md#engine-first) records the decision and what it replaces in this plan (sections 4.2 to 4.9 and the test plan). The scenarios and the rules below still describe the behavior.
+
 Cross-plan decisions are in [README.md](README.md). Read it first: it sets the build order, the names, the shared modules, and the `just` recipes this plan's checks run through.
 
 ## 1. Problem

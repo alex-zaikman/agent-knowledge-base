@@ -1,0 +1,217 @@
+"""Find the knowledge repository a working repository is connected to, fetch it, and name its base commit."""
+
+from __future__ import annotations
+
+import re
+import shutil
+import tempfile
+from dataclasses import dataclass, replace
+from pathlib import Path
+from urllib.parse import quote
+
+from jsonschema import Draft202012Validator
+
+from agent_knowledge_base import config, yamlio
+from agent_knowledge_base.config import Config
+from agent_knowledge_base.errors import ConfigurationError, ConnectionFileError, FetchError
+from agent_knowledge_base.git import Git, GitError
+from agent_knowledge_base.resources import schema
+from agent_knowledge_base.settings import cache_root
+
+CONNECTION_FILE = ".knowledge.yaml"
+SAME_REPOSITORY = "."
+DEFAULT_HOST = "github.com"
+PUBLICATION_NAMESPACE = "knowledge"
+SCRATCH_DIRECTORY = "work"
+CONNECT_HINT = "Run `agent-knowledge-base init --repository OWNER/NAME --project NAME` in this repository"
+SLUG = re.compile(r"[A-Za-z0-9._-]+/[A-Za-z0-9._-]+")
+REMOTE_URL = re.compile(
+    r"(?:[a-z+]+://(?:[^@/]+@)?|[^@/]+@)(?P<host>[^/:]+)(?::\d+)?[/:](?P<slug>.+?)(?:\.git)?/?"
+)
+
+
+@dataclass(frozen=True)
+class Connection:
+    """The content of `.knowledge.yaml`, and the working repository that holds it."""
+
+    root: Path
+    repository: str
+    project: str
+    ref: str | None
+
+
+@dataclass(frozen=True)
+class Remote:
+    """A Git remote: its URL and, when the URL names them, the host and `owner/name`."""
+
+    url: str
+    host: str | None
+    slug: str | None
+
+
+@dataclass(frozen=True)
+class Knowledge:
+    """A fetched knowledge repository. Every read uses `base`, never a working tree."""
+
+    git: Git
+    remote: Remote
+    project: str
+    ref: str
+    base: str
+
+    @property
+    def on_github(self) -> bool:
+        return self.remote.host == DEFAULT_HOST and self.remote.slug is not None
+
+    def link(self, commit: str, path: str) -> str | None:
+        """Return the permanent link to a file at a commit, when the host's link format is known."""
+        if not self.on_github:
+            return None
+        return f"https://{self.remote.host}/{self.remote.slug}/blob/{commit}/{quote(path)}"
+
+    def compare_link(self, branch: str) -> str | None:
+        if not self.on_github:
+            return None
+        return f"https://{self.remote.host}/{self.remote.slug}/compare/{self.ref}...{quote(branch)}?quick_pull=1"
+
+    def fetched(self) -> Knowledge:
+        """Fetch again and return the repository at the new tip of the ref branch."""
+        return replace(self, base=fetch(self.git, self.remote, self.ref))
+
+    def configuration(self) -> Config:
+        text = self.git.show(self.base, config.CONFIGURATION_FILE)
+        if text is None:
+            raise ConfigurationError(
+                f"`{config.CONFIGURATION_FILE}` does not exist on `{self.ref}` of {self.remote.url}",
+                field="version",
+                suggestion="Run `agent-knowledge-base init` in the knowledge repository and merge the result",
+            )
+        return config.parse(text, lambda path: self.git.succeeds("cat-file", "-e", f"{self.base}:{path}"))
+
+    def scratch(self, name: str) -> Path:
+        """Return a new directory for a temporary worktree, outside every repository."""
+        parent = cache_root() / SCRATCH_DIRECTORY
+        parent.mkdir(parents=True, exist_ok=True)
+        return Path(tempfile.mkdtemp(prefix=f"{name}-", dir=parent)) / "tree"
+
+
+def read_connection(directory: Path) -> Connection:
+    """Read and validate the connection file at the root of the working repository."""
+    try:
+        root = Path(Git(directory).out("rev-parse", "--show-toplevel"))
+    except GitError as error:
+        raise ConnectionFileError(f"{directory} is not inside a Git repository", suggestion=CONNECT_HINT) from error
+    file = root / CONNECTION_FILE
+    if not file.is_file():
+        raise ConnectionFileError(
+            f"This repository is not connected: `{CONNECTION_FILE}` is missing at {root}", suggestion=CONNECT_HINT
+        )
+    try:
+        values = yamlio.plain(yamlio.load(file.read_text(encoding="utf-8")))
+    except yamlio.YAMLError as error:
+        raise ConnectionFileError(f"`{CONNECTION_FILE}` is not valid YAML", suggestion=CONNECT_HINT) from error
+    for error in Draft202012Validator(schema("connection")).iter_errors(values):
+        field = ".".join(str(part) for part in error.absolute_path) or "repository"
+        raise ConnectionFileError(
+            f"`{CONNECTION_FILE}`: {field}: {error.message}",
+            field=field,
+            suggestion="Give `repository` (owner/name, a Git URL, or `.`) and `project` (letters, digits, `.`, `_`, `-`)",
+        )
+    return Connection(root=root, repository=values["repository"], project=values["project"], ref=values.get("ref"))
+
+
+def parse_remote(url: str) -> Remote:
+    """Split a remote URL into host and `owner/name`. A local path has neither."""
+    found = REMOTE_URL.fullmatch(url)
+    if found is None:
+        return Remote(url=url, host=None, slug=None)
+    return Remote(url=url, host=found["host"], slug=found["slug"])
+
+
+def remote_of(connection: Connection) -> Remote:
+    """Return the knowledge repository's remote: the working repository's own origin, or the named one."""
+    if connection.repository == SAME_REPOSITORY:
+        try:
+            # `config --get` gives the URL as written; `remote get-url` would apply insteadOf rewriting.
+            return parse_remote(Git(connection.root).out("config", "--get", "remote.origin.url"))
+        except GitError as error:
+            raise ConnectionFileError(
+                "`repository: .` needs a remote named `origin` in this repository",
+                field="repository",
+                suggestion="Add the remote, or name the knowledge repository as owner/name",
+            ) from error
+    if SLUG.fullmatch(connection.repository):
+        return parse_remote(f"https://{DEFAULT_HOST}/{connection.repository}.git")
+    return parse_remote(connection.repository)
+
+
+def clone_directory(remote: Remote) -> Path:
+    """Return where a knowledge repository's clone lives in the cache."""
+    if remote.host and remote.slug:
+        return cache_root() / remote.host / remote.slug
+    return cache_root() / "local" / Path(remote.url).name.removesuffix(".git")
+
+
+def connect(directory: Path) -> Knowledge:
+    """Resolve the connection, fetch, and return the knowledge repository at its base commit."""
+    connection = read_connection(directory)
+    remote = remote_of(connection)
+    git = Git(connection.root) if connection.repository == SAME_REPOSITORY else _clone(remote)
+    ref = connection.ref or _default_branch(git, remote)
+    return Knowledge(git=git, remote=remote, project=connection.project, ref=ref, base=fetch(git, remote, ref))
+
+
+def fetch(git: Git, remote: Remote, ref: str) -> str:
+    """Fetch the ref branch and the publication branches, and return the ref branch's commit."""
+    tracking = f"refs/remotes/origin/{ref}"
+    try:
+        git.raw(
+            "fetch",
+            "--quiet",
+            "--prune",
+            "origin",
+            f"+refs/heads/{ref}:{tracking}",
+            f"+refs/heads/{PUBLICATION_NAMESPACE}/*:refs/remotes/origin/{PUBLICATION_NAMESPACE}/*",
+        )
+        return git.out("rev-parse", "--verify", f"{tracking}^{{commit}}")
+    except GitError as error:
+        raise _fetch_error(remote, error) from error
+
+
+def _fetch_error(remote: Remote, error: GitError) -> FetchError:
+    return FetchError(
+        f"Could not fetch {remote.slug or remote.url}: {error}",
+        suggestion="Check that the repository and branch exist and that your Git credentials can read them",
+    )
+
+
+def _default_branch(git: Git, remote: Remote) -> str:
+    try:
+        listing = git.out("ls-remote", "--symref", "origin", "HEAD")
+    except GitError as error:
+        raise _fetch_error(remote, error) from error
+    found = re.search(r"^ref: refs/heads/(\S+)\s+HEAD$", listing, re.MULTILINE)
+    if found is None:
+        raise FetchError(
+            f"{remote.slug or remote.url} has no default branch",
+            suggestion=f"Push a first commit, or set `ref` in `{CONNECTION_FILE}`",
+        )
+    return found[1]
+
+
+def _clone(remote: Remote) -> Git:
+    """Return the cache clone, creating it without a checkout when it does not exist."""
+    target = clone_directory(remote)
+    if (target / ".git").exists():
+        return Git(target)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(prefix=f"{target.name}-", dir=target.parent))
+    git = Git(staging)
+    git.raw("init", "--quiet")
+    git.raw("remote", "add", "origin", remote.url)
+    try:
+        staging.rename(target)
+    except OSError:
+        # A parallel run created the clone first; use theirs.
+        shutil.rmtree(staging, ignore_errors=True)
+    return Git(target)

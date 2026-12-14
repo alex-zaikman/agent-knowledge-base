@@ -1,0 +1,22 @@
+version: 1
+documents:
+  plan:
+    directory: plans
+    template: templates/plan.md
+    required_metadata: [project, issue, status]
+  decision:
+    directory: decisions
+    template: templates/decision.md
+    required_metadata: [project, status]
+  doc: {}
+lifecycle:
+  statuses: [active, superseded, deprecated]
+  default_status: active
+  current: [active]
+  historical: [superseded, deprecated]
+publish:
+  strategy: pull_request
+search:
+  scope: project
+  include_related: true
+  max_results: 10

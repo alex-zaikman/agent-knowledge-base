@@ -1,0 +1,21 @@
+{
+  "version-missing": "version",
+  "version-unsupported": "version",
+  "type-key-not-lower-case": "documents.Plan",
+  "directory-missing": "documents.doc.directory",
+  "directory-with-parent-segment": "documents.doc.directory",
+  "directory-inside-another": "documents.decision.directory",
+  "template-file-missing": "documents.decision.template",
+  "required-metadata-not-a-list": "documents.decision.required_metadata",
+  "statuses-repeated": "lifecycle.statuses",
+  "default-status-unknown": "lifecycle.default_status",
+  "current-empty": "lifecycle.current",
+  "historical-overlaps-current": "lifecycle.historical",
+  "strategy-unknown": "publish.strategy",
+  "scope-unknown": "search.scope",
+  "include-related-not-a-boolean": "search.include_related",
+  "max-results-zero": "search.max_results",
+  "valid-starter": null,
+  "valid-with-unknown-keys": null,
+  "valid-minimal": null
+}
