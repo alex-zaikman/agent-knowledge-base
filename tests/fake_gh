@@ -1,0 +1,127 @@
+#!/usr/bin/env python3
+"""A working `gh` for the agent-run tests, answering from the peer's state.
+
+It supports the commands the skills use and rejects every other one. Its
+output follows the help text of gh 2.102.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import sys
+from pathlib import Path
+from typing import Any
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from tests.peer import HOST, GitHubPeer, PeerError  # noqa: E402
+
+STATE_VARIABLE = "FAKE_GH_STATE"
+REMOTES_VARIABLE = "FAKE_GH_REMOTES"
+ISSUE_PATH = re.compile(r"repos/(?P<repository>[^/]+/[^/]+)/issues/(?P<number>\d+)")
+JQ_STEP = re.compile(r"\.(?:\[(\d+)\]|([A-Za-z_][A-Za-z0-9_]*))")
+STATE_FILTERS = ("open", "closed", "merged", "all")
+
+
+class Parser(argparse.ArgumentParser):
+    def error(self, message: str) -> None:
+        raise PeerError(f"fake gh: unsupported command or flag: {message}")
+
+
+def select_fields(record: dict[str, Any], fields: str) -> dict[str, Any]:
+    unknown = [field for field in fields.split(",") if field not in record]
+    if unknown:
+        raise PeerError(f"Unknown JSON field: {unknown[0]!r}")
+    return {field: record[field] for field in fields.split(",")}
+
+
+def apply_jq(value: Any, expression: str | None) -> str:
+    """Evaluate a path such as `.body` or `.[0].url`; anything richer is unsupported."""
+    if expression is None:
+        return json.dumps(value)
+    steps = JQ_STEP.findall(expression)
+    if "".join(f".[{index}]" if index else f".{key}" for index, key in steps) != expression:
+        raise PeerError(f"fake gh: unsupported jq expression: {expression}")
+    for index, key in steps:
+        value = value[int(index)] if index else value[key]
+    return value if isinstance(value, str) else json.dumps(value)
+
+
+def build_parser() -> Parser:
+    parser = Parser(prog="gh")
+    commands = parser.add_subparsers(dest="command", required=True, parser_class=Parser)
+
+    auth = commands.add_parser("auth").add_subparsers(dest="action", required=True, parser_class=Parser)
+    auth.add_parser("status").add_argument("--hostname")
+
+    api = commands.add_parser("api")
+    api.add_argument("path")
+    api.add_argument("--jq", "-q")
+
+    pr = commands.add_parser("pr").add_subparsers(dest="action", required=True, parser_class=Parser)
+    create = pr.add_parser("create")
+    create.add_argument("--repo", "-R", required=True)
+    create.add_argument("--head", "-H", required=True)
+    create.add_argument("--base", "-B", required=True)
+    create.add_argument("--title", "-t", required=True)
+    create.add_argument("--body", "-b", required=True)
+    listing = pr.add_parser("list")
+    listing.add_argument("--repo", "-R", required=True)
+    listing.add_argument("--head", "-H", required=True)
+    listing.add_argument("--state", "-s", choices=STATE_FILTERS, default="open")
+    listing.add_argument("--json", required=True)
+    listing.add_argument("--jq", "-q")
+    view = pr.add_parser("view")
+    view.add_argument("selector")
+    view.add_argument("--repo", "-R", required=True)
+    view.add_argument("--json", required=True)
+    view.add_argument("--jq", "-q")
+    return parser
+
+
+def run(peer: GitHubPeer, arguments: argparse.Namespace) -> str:
+    login = peer.login()
+    match (arguments.command, arguments.action if arguments.command != "api" else None):
+        case ("auth", "status"):
+            return f"{HOST}\n  ✓ Logged in to {HOST} account {login} (keyring)\n  - Active account: true"
+        case ("api", None):
+            if arguments.path == "user":
+                return apply_jq({"login": login}, arguments.jq)
+            issue = ISSUE_PATH.fullmatch(arguments.path)
+            if issue is None:
+                raise PeerError(f"fake gh: unsupported API path: {arguments.path}")
+            return apply_jq(peer.issue(issue["repository"], issue["number"]), arguments.jq)
+        case ("pr", "create"):
+            pull = peer.open_pull(
+                arguments.repo, arguments.head, arguments.base, arguments.title, arguments.body
+            )
+            return pull["url"]
+        case ("pr", "list"):
+            wanted = arguments.state.upper()
+            pulls = [
+                select_fields(pull, arguments.json)
+                for pull in peer.pulls(arguments.repo)
+                if pull["headRefName"] == arguments.head and wanted in ("ALL", pull["state"])
+            ]
+            return apply_jq(pulls, arguments.jq)
+        case ("pr", "view"):
+            pull = peer.pull(arguments.repo, arguments.selector)
+            return apply_jq(select_fields(pull, arguments.json), arguments.jq)
+    raise PeerError(f"fake gh: unsupported command: {arguments.command}")
+
+
+def main() -> int:
+    peer = GitHubPeer(Path(os.environ[STATE_VARIABLE]), Path(os.environ[REMOTES_VARIABLE]))
+    try:
+        print(run(peer, build_parser().parse_args()))
+    except PeerError as error:
+        print(error, file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

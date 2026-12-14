@@ -17,6 +17,35 @@ The rows above are in build order: #1, then #5, then #7. #6 part A can run at an
 
 A plan was written before the milestones it depends on were built. Every Implementation Prompt therefore starts by comparing the plan with the repository as it is, adjusting the plan, and recording what changed.
 
+## Engine first
+
+Decided while implementing #1, and it overrides plans 1 and 5 where they
+differ: the deterministic engine that plan 5 scheduled for later is built in
+#1, and the two skills call it.
+
+The first implementation of #1 followed plan 1: the skills carried the whole
+Git protocol as instructions. Over eight full runs of 68 agent scenarios, one
+to twelve failed each time, in different places, and one run rebased a direct
+commit over a competing edit of the same document. Every step moved into a
+script stopped failing. An agent follows a long exact protocol most of the
+time, not every time, so no rule that must hold exactly is left to prose.
+
+| Before | Now |
+| --- | --- |
+| Skills carry the protocol; `approved-body.sh` hashes | The `agent-knowledge-base` command carries every exact rule; the skills keep the judgment (is the text approved, what is it, how to answer) |
+| Rules are normative in `shared/*.md`, and #5 implements them a second time | One executable form: the package and its schema files. `docs/reference.md` describes it |
+| Milestone 1 works with nothing installed | The skills need the command (Python 3.11 or later) |
+| Setup is an agent run that pushes a `knowledge-setup/…` branch | `agent-knowledge-base init` writes missing files to the working tree and commits nothing |
+| About 55 paid agent scenarios | The scenarios are deterministic tests against real local Git remotes; the paid tier covers only judgment |
+
+What #5 still owns: the MCP adapter, the checks on Codex and Cursor, the
+`[mcp]` extra, CI and `just ci`, lint and format, the example custom skill
+and script, the distribution check from a public tag, and `docs/cli.md`,
+`docs/mcp.md`, `docs/hosts.md`, `docs/distribution.md`, `docs/upgrading.md`.
+What #5 no longer builds: the package itself, `init`, `search`, and `publish`,
+which exist. Its differential test against `approved-body.sh` is dropped with
+the script.
+
 ## Names
 
 `agentkb` is taken on PyPI by an unrelated project, so that name is not used.
@@ -32,12 +61,12 @@ A plan was written before the milestones it depends on were built. Every Impleme
 
 | Thing | Owner | Others |
 | --- | --- | --- |
-| Skills, `shared/*.md` rules, `approved-body.sh`, starter files, sample collection | #1 | #5 implements the same rules in code and proves agreement with `tests/vectors/` and `tests/config_cases/` |
+| Skills, the Python package with `init`, `search`, `show`, `approved-text`, and `publish`, its schema files, starter files, sample collection, `docs/reference.md`, `tests/kit.py` | #1 | #5 adds the MCP adapter on the same engine; `tests/vectors/` and `tests/config_cases/` stay the shared proof |
 | Skill, schema, and release versioning; `CHANGELOG.md`; one `vX.Y.Z` tag for everything in the repository | #1 | #5 adds the package version to the same check |
 | `justfile` | #1 creates it | every later plan adds recipes |
 | `docs/setup.md` | #1 | #6, #5, and #7 extend it in place |
 | `docs/usage.md`, `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, README | #6 | #1, #5, and #7 each add their own short paragraph or link, in place |
-| The Python package, shared modules (`cli`, `settings`, `config`, `document`, `yamlio`, `git`, `connection`, `sections`), `init`, `search`, `publish`, `mcp`, `.github/workflows/ci.yml`, `tests/kit.py` | #5 | #4 extends them and adds no base dependency |
+| `mcp`, the `[mcp]` extra, `.github/workflows/ci.yml`, lint and format, host verification, the examples | #5 | #4 extends the package and adds no base dependency |
 | `build`, `pull`, the index, the reusable workflow, ranked search, the workflow caller that `init` scaffolds | #4 | |
 | Engine, embedding model, embedding runtime, chunk size | #3 decides | #4 builds what #3 decided |
 | The PyPI release job | #7 | |

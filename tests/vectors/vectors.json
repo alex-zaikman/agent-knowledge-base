@@ -1,0 +1,27 @@
+{
+  "approved": {
+    "lf.md": "ad17beb5243b3516eddc11a3fe2bcfafd8bbb86e265a38ba347ecac930e60abc",
+    "crlf.md": "ad17beb5243b3516eddc11a3fe2bcfafd8bbb86e265a38ba347ecac930e60abc",
+    "no-final-newline.md": "ad17beb5243b3516eddc11a3fe2bcfafd8bbb86e265a38ba347ecac930e60abc",
+    "trailing-empty-lines.md": "ad17beb5243b3516eddc11a3fe2bcfafd8bbb86e265a38ba347ecac930e60abc",
+    "changed.md": "97d8cb1a9ef76c4ccda87e266c4b79a85af781bce84ae45c28d517bdbb68230e",
+    "rules.md": "ad8fdb8332a2743c198dc2c333fed3b7ab220f7dbba5674f4b5f2f7bcc6f7156",
+    "non-ascii.md": "27a6005956c6d01f33aadd82e84677e9dbfc8c34ee54c5f30c8f0bd7802c6c4f"
+  },
+  "documents": {
+    "document-lf.md": "ad17beb5243b3516eddc11a3fe2bcfafd8bbb86e265a38ba347ecac930e60abc",
+    "document-crlf.md": "ad17beb5243b3516eddc11a3fe2bcfafd8bbb86e265a38ba347ecac930e60abc",
+    "document-rules.md": "ad8fdb8332a2743c198dc2c333fed3b7ab220f7dbba5674f4b5f2f7bcc6f7156",
+    "document-without-frontmatter.md": "ad17beb5243b3516eddc11a3fe2bcfafd8bbb86e265a38ba347ecac930e60abc"
+  },
+  "rejected": {
+    "hash": [
+      "empty.md"
+    ],
+    "document-hash": [
+      "document-empty-body.md",
+      "document-unclosed.md",
+      "empty.md"
+    ]
+  }
+}
