@@ -1,8 +1,9 @@
 # Sample collection
 
-A complete knowledge repository with invented content, for trying the skills
-and for this repository's tests. It holds no real decisions. The projects
-`agent-mesh` and `gateway` and the people named in it do not exist.
+A test fixture: a complete knowledge repository with invented content. None
+of it is a plan or decision of this project; those are in [plans/](../../plans).
+The projects `agent-mesh` and `gateway` and the people named here do not
+exist.
 
 | Document | What it shows |
 | --- | --- |

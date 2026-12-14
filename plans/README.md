@@ -36,6 +36,7 @@ time, not every time, so no rule that must hold exactly is left to prose.
 | Rules are normative in `shared/*.md`, and #5 implements them a second time | One executable form: the package and its schema files. `docs/reference.md` describes it |
 | Milestone 1 works with nothing installed | The skills need the command (Python 3.11 or later) |
 | Setup is an agent run that pushes a `knowledge-setup/…` branch | `agent-knowledge-base init` writes missing files to the working tree and commits nothing |
+| The sample collection is shipped in `examples/sample-collection/` | It is a test fixture in `tests/sample_collection/`, so invented plans are not mistaken for this project's |
 | About 55 paid agent scenarios | The scenarios are deterministic tests against real local Git remotes; the paid tier covers only judgment |
 
 What #5 still owns: the MCP adapter, the checks on Codex and Cursor, the
