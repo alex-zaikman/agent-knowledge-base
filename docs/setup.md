@@ -1,61 +1,59 @@
-# Setup
+# Setup guide
 
-How to install the command and the two skills, connect a coding repository to
-a knowledge repository, and upgrade later.
+Install the command and the two skills, connect your repositories, and keep
+them up to date. A first setup takes about ten minutes.
 
-- `knowledge-publish` saves an approved plan through your Git review.
-- `knowledge-search` finds what was decided and why, and cites the approved
-  revision.
+**On this page**
 
-Both skills are thin. The `agent-knowledge-base` command does the exact work:
-fetching, validating the configuration, hashing the approved text, committing,
-pushing, and opening the pull request. The agent decides only what a program
-cannot: whether a text is approved, what it is, and how to answer a question.
+1. [Before you start](#before-you-start)
+2. [Install](#1-install)
+3. [Set up the knowledge repository](#2-set-up-the-knowledge-repository)
+4. [Connect a coding repository](#3-connect-a-coding-repository)
+5. [Publish and search](#4-publish-and-search)
+6. [Make it yours](#make-it-yours)
+7. [Permissions in Claude Code](#permissions-in-claude-code)
+8. [Use the command without an agent](#use-the-command-without-an-agent)
+9. [Upgrade](#upgrade)
+10. [Troubleshooting](#troubleshooting)
 
-## What you need
+## Before you start
 
-- Git and Python 3.11 or later. [uv](https://docs.astral.sh/uv/) is the
-  simplest way to install the command.
-- A coding agent that loads [Agent Skills](https://agentskills.io/specification).
-- A Git repository to hold the knowledge. It can be a separate private
-  repository or the coding repository itself.
-- Optional: the [GitHub CLI](https://cli.github.com/) (`gh`), signed in. It
-  opens pull requests and reads a plan from an issue. Without it, a
-  publication is pushed as a branch and you get a link to open the pull
-  request yourself.
+| You need | Why |
+| --- | --- |
+| Git | Everything is stored and reviewed in Git. |
+| Python 3.11 or later, and [uv](https://docs.astral.sh/uv/) | To install the `agent-knowledge-base` command. |
+| A coding agent that loads [Agent Skills](https://agentskills.io/specification) | To use the two skills. Verified on Claude Code. |
+| A Git repository for the knowledge | A separate private repository, or the coding repository itself. |
+| *Optional:* the [GitHub CLI](https://cli.github.com/) (`gh`), signed in | Opens the pull request and reads a plan from an issue. Without it, you get a branch and a link to open the pull request yourself. |
 
 There is no service to run, no CI job, and no model to download.
 
-macOS and Linux are tested. Windows is untested. Verified on Claude Code. The
-skills use only the frontmatter fields of the Agent Skills specification, so
-other hosts can load them, but they are not verified there yet.
+> [!NOTE]
+> macOS and Linux are tested. Windows is untested. Other agent hosts can load
+> the skills, because they use only the standard skill fields, but only Claude
+> Code is verified.
 
-## Install and pin
+## 1. Install
 
-Install the command once on each machine, pinned to a release tag:
+Install the command once on each machine:
 
 ```sh
 uv tool install "agent-knowledge-base @ git+https://github.com/alex-zaikman/agent-knowledge-base@v0.1.0"
 ```
 
-Install the skills in the coding repository, pinned to the same tag:
+Check that it works:
 
 ```sh
-DISABLE_TELEMETRY=1 npx skills@1.10.1 add alex-zaikman/agent-knowledge-base@v0.1.0 --skill knowledge-publish --skill knowledge-search -a claude-code -a universal -y
+agent-knowledge-base --version
 ```
 
-The second command writes `.agents/skills/knowledge-publish/` and
-`.agents/skills/knowledge-search/`, links them under `.claude/skills/`, and
-records the release in `skills-lock.json`. Commit all three. The lock file is
-the pin: it holds the tag, the commit, and a hash of each skill. The `skills`
-CLI version is pinned in the command because its lock file format has changed
-between versions.
+The skills are installed per coding repository, in [step 3](#3-connect-a-coding-repository).
 
-Without the `skills` CLI, copy `skills/knowledge-publish/` and
-`skills/knowledge-search/` from a checkout of the release tag into
-`.claude/skills/`.
+> [!TIP]
+> Pin the command and the skills to the same release tag. They are released
+> together and tested together.
 
-## Set up the knowledge repository
+## 2. Set up the knowledge repository
 
 In a checkout of the repository that will hold the knowledge:
 
@@ -63,91 +61,157 @@ In a checkout of the repository that will hold the knowledge:
 agent-knowledge-base init
 ```
 
-It adds `.knowledge/` with a configuration, short editorial instructions, and
-templates for a plan and a decision, and creates the document directories. It
-commits nothing: review the files and merge them through your usual review.
+This creates:
 
-Run it again at any time. It never overwrites a file. It lists each file as
-`created` or `kept`, names the ones that differ from the starter, and reports
-how many existing documents have no explicit status or no approval record.
-Search labels those as having no approval record.
+```text
+.knowledge/
+  config.yaml              rules the command checks
+  instructions/
+    publish.md             your wording and emphasis for publishing
+    search.md              your wording and emphasis for answers
+  templates/
+    plan.md                the sections a plan must have
+    decision.md            the sections a decision must have
+plans/  decisions/  docs/  where documents are stored
+```
 
-Everything under `.knowledge/` is yours to edit:
+`init` commits nothing. Review the files, commit them, and merge them the way
+you merge any change.
 
-| To change | Edit |
-| --- | --- |
-| Rules the command checks: document types, required metadata, lifecycle, publication strategy, search defaults | `.knowledge/config.yaml` ([reference](reference.md#configuration)) |
-| The sections a plan or decision must have | `.knowledge/templates/` |
-| Wording, language, and emphasis | `.knowledge/instructions/publish.md` and `search.md` |
-| Who can write or merge | Your repository's permissions and branch protection |
+You can run `init` again at any time. It never overwrites a file. It lists
+each file as `created` or `kept`, names the ones that differ from the starter,
+and counts existing documents that have no status or no approval record.
 
-Anyone who can read the knowledge repository can read all of it. Teams with
-different access needs use separate knowledge repositories. The project
-filter only narrows relevance.
+> [!IMPORTANT]
+> Anyone who can read the knowledge repository can read all of it. Teams with
+> different access needs should use separate knowledge repositories. The
+> project filter only narrows what a search returns.
 
-## Connect a coding repository
+## 3. Connect a coding repository
 
 At the root of the coding repository:
 
 ```sh
-agent-knowledge-base init --repository your-org/your-knowledge-repository --project your-project
+agent-knowledge-base init --repository your-org/your-knowledge --project your-app
 ```
 
-It writes `.knowledge.yaml`, adds a short "Knowledge base" section to
-`AGENTS.md` or `CLAUDE.md` once, and says whether the skills are installed.
-You can also ask the agent: `/knowledge-publish connect this repository`.
+```sh
+DISABLE_TELEMETRY=1 npx skills@1.10.1 add alex-zaikman/agent-knowledge-base@v0.1.0 --skill knowledge-publish --skill knowledge-search -a claude-code -a universal -y
+```
+
+Together they add:
+
+| File | Purpose |
+| --- | --- |
+| `.knowledge.yaml` | Names the knowledge repository and this project. |
+| A "Knowledge base" section in `AGENTS.md` or `CLAUDE.md` | Tells the agent when to search and when to publish. Added once. |
+| `.agents/skills/knowledge-publish/` and `knowledge-search/`, linked under `.claude/skills/` | The two skills. |
+| `skills-lock.json` | The pin: the tag, the commit, and a hash of each skill. |
+
+Commit all of them.
+
+The connection file is short:
 
 ```yaml
-repository: your-org/your-knowledge-repository
-project: your-project
+repository: your-org/your-knowledge
+project: your-app
 ref: main        # optional; defaults to the knowledge repository's default branch
 ```
 
-Many coding repositories can share one knowledge repository, each with its
-own `project`.
+Many coding repositories can share one knowledge repository, each with its own
+`project`.
 
-**Same-repository mode.** With `--repository .` the plans live in the coding
-repository itself, and `.knowledge/` sits beside `.knowledge.yaml`. The
-command still reads only fetched commits and writes through a temporary
-worktree, so your checkout, index, and current branch are never touched.
+<details>
+<summary><b>Keep the plans in the coding repository itself</b></summary>
 
-The command uses the Git credentials already in your environment and stores
-none. A sandboxed or cloud agent needs a read-scoped credential for search
-and a write-scoped one for publication.
+Use `--repository .` and run both `init` forms in the same repository.
+`.knowledge/` then sits beside `.knowledge.yaml`.
 
-For a separate knowledge repository, the command keeps a clone without
-checked out files in `${XDG_CACHE_HOME:-$HOME/.cache}/agent-knowledge-base/`.
-It is disposable.
+The command still reads only fetched commits and writes through a temporary
+worktree, so your checkout, your index, and your current branch are never
+touched.
 
-## Tell the agent when to use the skills
+</details>
 
-`init` adds these moments to the coding repository's agent instructions.
-Choose others if your workflow differs. The skills do not change.
+<details>
+<summary><b>Install the skills without the <code>skills</code> CLI</b></summary>
 
-| Moment | What to do |
-| --- | --- |
-| Before planning an issue | Search prior decisions and list the constraints that apply. |
-| After a plan is finalized and published to the tracker | Pass the approved plan and its issue URL to `knowledge-publish`. |
-| Before implementing | Retrieve the approved revision and check for a superseding decision. The plan may still be awaiting merge. |
-| During pull request review | Compare the change with the agreed design and cite the reasoning behind a disputed choice. |
+Copy `skills/knowledge-publish/` and `skills/knowledge-search/` from a checkout
+of the release tag into `.claude/skills/`.
 
-If publication must happen after an event, such as a merged planning pull
-request, name that event in the coding repository's instructions. The command
-checks the merge on the host and refuses a pull request that is not merged.
+</details>
 
-## Using the skills in Claude Code
+## 4. Publish and search
+
+Ask the agent in plain words:
+
+```text
+/knowledge-publish plan.md is final and approved, publish it for issue https://github.com/your-org/your-app/issues/42
+```
 
 ```text
 /knowledge-search why are failed status notifications not retried?
-/knowledge-publish plans/draft.md is final and approved, publish it for issue https://github.com/your-org/your-project/issues/42
 ```
 
-Claude Code also selects the skills on its own from their descriptions.
+Claude Code also picks the skills on its own from their descriptions.
 
-### Permissions
+A publication pushes a branch `knowledge/<id>/<hash>` and opens a pull request.
+Until you merge it, search labels the plan `pending review`. The result always
+names one of these states:
+
+| State | Meaning |
+| --- | --- |
+| `pending review` | The pull request is open. |
+| `branch pushed, no pull request` | The branch is pushed. Open the pull request from the link. |
+| `published` | Committed to the ref branch. Only with `publish.strategy: direct_commit`. |
+| `already published` | This exact text was published before. Nothing was created. |
+| `not published` | Nothing was written. The reason follows. |
+
+Publishing the same text again never creates a second branch or pull request.
+
+### What counts as approved
+
+The skill publishes only when one of these is true:
+
+- You said, in the same conversation, that this text is final and is to be
+  published.
+- Your project instructions name an approval event, such as a merged planning
+  pull request, and the request names that event. The command then checks the
+  merge on GitHub and refuses a pull request that is not merged.
+
+Otherwise it publishes nothing and asks you to confirm. A text marked as a
+draft, or one with open questions or placeholders, is never published.
+
+### When the agent uses the skills
+
+`init` adds these moments to the coding repository's agent instructions.
+Change them if your workflow differs.
+
+| Moment | What the agent does |
+| --- | --- |
+| Before planning an issue | Searches prior decisions and lists the constraints that apply. |
+| After a plan is final and published to the tracker | Passes the approved plan and its issue URL to `knowledge-publish`. |
+| Before implementing | Retrieves the approved revision and checks for a later decision that replaced it. |
+| During pull request review | Compares the change with the agreed design and cites the reasoning behind a disputed choice. |
+
+## Make it yours
+
+Everything under `.knowledge/` is yours to edit.
+
+| To change | Edit |
+| --- | --- |
+| Document types, required fields, statuses, publication strategy, search defaults | `.knowledge/config.yaml` ([reference](reference.md#configuration)) |
+| The sections a plan or decision must have | `.knowledge/templates/` |
+| Wording, language, and emphasis | `.knowledge/instructions/publish.md` and `search.md` |
+| Who can write or merge | Your repository's permissions and branch protection |
+
+The instruction files shape how the agent writes. They cannot relax a rule,
+define what counts as approved, or change where a publication goes.
+
+## Permissions in Claude Code
 
 The skills run one program. To let them run without a prompt for each call,
-allow it in `.claude/settings.json`:
+add this to `.claude/settings.json`:
 
 ```json
 {
@@ -159,56 +223,80 @@ allow it in `.claude/settings.json`:
 ```
 
 The skills need no general `git` or `gh` permission. The `ask` rule makes
-Claude Code prompt before every publication. Remove it for automated
-publication after an approval event.
+Claude Code prompt before every publication. Remove it if you publish
+automatically after an approval event.
 
-## Using the command directly
+The command uses the Git credentials already in your environment and stores
+none. A sandboxed or cloud agent needs a credential that can read the
+knowledge repository to search, and one that can push to publish.
 
-A script or a CI job can call the command without an agent:
+## Use the command without an agent
+
+A script or a CI job can call the command directly. Every command has
+`--help`.
 
 ```sh
-agent-knowledge-base search --term nats --json
+agent-knowledge-base search "why are status notifications not retried"
+```
+
+```sh
 agent-knowledge-base approved-text file plan.md
+```
+
+```sh
 agent-knowledge-base publish plan.md --type plan --approved-hash <hash> --source <url>
 ```
 
-The caller supplies the approval. The command guarantees that the published
-body is byte for byte the text whose hash the caller stated, that the record
-of who, when, and where is written, and that the configured strategy is never
-bypassed. Whether the approval is real rests on the caller.
+`approved-text` prints the hash and the full `publish` command to run next.
 
-## What a publication looks like
-
-A publication pushes a branch `knowledge/<id>/<hash>` and opens a pull
-request. Until you merge it, search labels the plan `pending review`. The
-result always says which state it is in:
-
-| State | Meaning |
-| --- | --- |
-| `pending review` | The pull request is open. |
-| `branch pushed, no pull request` | The branch is pushed. Open the pull request from the link. |
-| `published` | Committed to the ref branch. Only with `publish.strategy: direct_commit`. |
-| `already published` | This exact text was published before. Nothing was created. |
-| `not published` | Nothing was written. The reason follows. |
-
-Publishing the same text again never creates a second branch or pull request.
-The command never switches strategy, bypasses review, or deletes a branch.
+> [!WARNING]
+> Called directly, the command trusts the caller that the text was approved.
+> It still guarantees that the published body is exactly the text whose hash
+> you gave, that who, when, and where are recorded, and that your review
+> strategy is never bypassed.
 
 ## Upgrade
 
-1. Install the command again with the new tag (`uv tool install --force …`).
-2. Run `npx skills@1.10.1 check`. It reports a skill you edited locally. An
-   upgrade replaces the skill directories, so move such an edit into
-   `.knowledge/instructions/` or your project instructions.
-3. Run the skills install command again with the new tag. `skills update`
-   does not move a tag pin.
+1. Install the command again with the new tag:
 
-An upgrade replaces the command, the two skill directories, their links, and
-their entries in `skills-lock.json`. It touches nothing else. Your connection
-file, `.knowledge/`, your documents, and your project instructions are never
-rewritten: `init` only creates files that are missing.
+   ```sh
+   uv tool install --force "agent-knowledge-base @ git+https://github.com/alex-zaikman/agent-knowledge-base@<new tag>"
+   ```
 
-The configuration has its own version, the integer `version` in
-`.knowledge/config.yaml`. Each release lists the schema versions it supports
-in the [changelog](../CHANGELOG.md). A command that meets a version it does
-not support stops and names the versions it does.
+2. In each coding repository, check for skills you edited locally:
+
+   ```sh
+   npx skills@1.10.1 check
+   ```
+
+   An upgrade replaces the skill directories. Move any local edit into
+   `.knowledge/instructions/` or your project instructions first.
+
+3. Run the skills install command from [step 3](#3-connect-a-coding-repository)
+   with the new tag. `skills update` does not move a tag pin.
+
+An upgrade replaces the command, the two skill directories, and their entries
+in `skills-lock.json`. It never rewrites your connection file, `.knowledge/`,
+your documents, or your project instructions.
+
+The configuration has its own version, the `version` number in
+`.knowledge/config.yaml`. The [changelog](../CHANGELOG.md) lists the versions
+each release supports. A command that meets a version it does not support
+stops and says which versions it does.
+
+## Troubleshooting
+
+| You see | What to do |
+| --- | --- |
+| `This repository is not connected: .knowledge.yaml is missing` | Run `agent-knowledge-base init --repository … --project …` at the root of the coding repository. |
+| `Configuration error: <field>: …` | Fix the named field in `.knowledge/config.yaml` on the knowledge repository's branch. The message includes a suggested correction. |
+| `… has no default branch` | The knowledge repository is empty. Push a first commit, or set `ref` in `.knowledge.yaml`. |
+| The fetch fails | Check that your Git credentials can read the knowledge repository. The command never answers from an older copy. |
+| `the text changed after it was approved` | The file no longer matches the hash that was approved. Approve the text as it is now and publish again. |
+| `The text lacks the template's sections: …` | Add the missing sections yourself and approve the text again. The agent never adds them. |
+| `The source … already has … published document(s)` | Say whether the text amends one of them or replaces it. The command then needs `--revises` or `--supersedes`. |
+| `branch pushed, no pull request` | `gh` is missing or not signed in. Open the pull request from the link in the result. |
+| A plan you merged still shows as `pending review` | Check that the pull request was merged into the branch that `.knowledge.yaml` reads. |
+
+The command keeps a disposable clone of a separate knowledge repository in
+`${XDG_CACHE_HOME:-$HOME/.cache}/agent-knowledge-base/`. Deleting it is safe.

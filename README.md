@@ -8,11 +8,83 @@ There are already tools for searching project docs and managing decision records
 
 The basic setup needs a private Git repo, local text search, and the coding agent you already use. There’s no service to run or additional subscription to buy. Optional local vector search can help when the agent describes a problem in different words from the plan. Returning just the relevant passages can save input tokens compared with loading entire plans.
 
-**Status** · Design draft. The pilot will measure whether agents respect earlier decisions with fewer turns and less context than ordinary repo search. [Milestones](https://github.com/alex-zaikman/agent-knowledge-base/issues)
+> [!NOTE]
+> **Status: early.** Publishing and searching work today and are covered by tests and a live run on GitHub. Semantic search and an MCP server are planned. See the [milestones](https://github.com/alex-zaikman/agent-knowledge-base/issues).
 
-## Getting started
+## How it works
 
-Install the `agent-knowledge-base` command, then the two skills, `knowledge-publish` and `knowledge-search`, in a coding repository. [Setup guide](docs/setup.md) · [Rules reference](docs/reference.md)
+```mermaid
+flowchart LR
+    A["You approve a plan"] --> B["knowledge-publish"]
+    B --> C["Pull request in your<br/>knowledge repository"]
+    C -->|you merge| D[("Approved plans<br/>in Git")]
+    E["An agent asks why"] --> F["knowledge-search"]
+    D --> F
+    F --> G["Answer with links to<br/>the approved revision"]
+```
+
+There are three parts, and you own all of them:
+
+| Part | What it is |
+| --- | --- |
+| **Knowledge repository** | An ordinary Git repository of Markdown files. It can be a separate private repository or the coding repository itself. |
+| **`agent-knowledge-base` command** | A small program that does the exact work: it checks your configuration, saves the approved text byte for byte, opens the pull request, and searches. |
+| **Two agent skills** | `knowledge-publish` and `knowledge-search`. They let your coding agent use the command and add the judgment a program cannot: is this text approved, and what does the answer mean for the task at hand. |
+
+## What it looks like
+
+Publish a plan you approved:
+
+```text
+/knowledge-publish plan.md is final and approved, publish it for issue https://github.com/your-org/your-app/issues/42
+```
+
+```text
+Publication: pending review
+Document: PLAN-20261214-90b758 (plans/PLAN-20261214-90b758.md)
+Approved hash: 90b758619a4ac9629de54208b492038036fcee7d683ee25753ba3469193ef3be
+Link: https://github.com/your-org/your-knowledge/pull/1
+```
+
+Later, from any connected repository:
+
+```text
+/knowledge-search why are failed status notifications not retried?
+```
+
+The answer gives the decision, the reasons, and the rejected alternatives, and says whether a later plan replaced it. Every source is labelled `current`, `historical`, or `pending review` and links to the exact commit.
+
+## Get started
+
+You need Git, Python 3.11 or later, and [uv](https://docs.astral.sh/uv/). The [GitHub CLI](https://cli.github.com/) is optional and opens pull requests for you.
+
+```sh
+# 1. Install the command
+uv tool install "agent-knowledge-base @ git+https://github.com/alex-zaikman/agent-knowledge-base@v0.1.0"
+
+# 2. In the repository that will hold the knowledge
+agent-knowledge-base init
+
+# 3. In each coding repository
+agent-knowledge-base init --repository your-org/your-knowledge --project your-app
+npx skills@1.10.1 add alex-zaikman/agent-knowledge-base@v0.1.0 --skill knowledge-publish --skill knowledge-search -a claude-code -a universal -y
+```
+
+`init` only creates missing files and commits nothing, so you review what it wrote.
+
+| Read this | When you want to |
+| --- | --- |
+| [Setup guide](docs/setup.md) | Install, connect repositories, set permissions, and upgrade |
+| [Reference](docs/reference.md) | Look up a configuration field, a document field, or what a result means |
+| [Changelog](CHANGELOG.md) | See what a release contains |
+
+## What you can rely on
+
+- **The approved text is saved unchanged.** The command hashes the text you approved and refuses to publish anything that does not match.
+- **Your review stays in charge.** A publication is a pull request unless you configure direct commits. The command never switches strategy or bypasses a branch rule.
+- **Publishing twice is safe.** The same text always leads to the same branch and the same pull request.
+- **Answers cite a commit.** A source link points at the revision that was searched, so it still shows the same text next year.
+- **Nothing else to run.** No service, no CI job, no model download, no stored credentials.
 
 ## Further reading
 
@@ -20,10 +92,15 @@ Install the `agent-knowledge-base` command, then the two skills, `knowledge-publ
 - OpenAI describes keeping plans and decision logs in Git so agents can recover context from the repository. [Harness engineering](https://openai.com/index/harness-engineering/)
 - An EMNLP study measures the cost and quality trade-off between retrieving passages and loading long documents. [Retrieval versus long context](https://aclanthology.org/2024.emnlp-industry.66/)
 
+## Contributing
+
+```sh
+just check        # deterministic tests, about half a minute
+just test-agent   # paid tests that run a real agent; needs the Claude Code CLI
+```
+
+The implementation plans are in [plans/](plans/README.md). This repo uses `plan-issue`, `code-conventions`, and `test-conventions` from [alex-zaikman/skills](https://github.com/alex-zaikman/skills), pinned in [skills-lock.json](skills-lock.json). Codex and Claude Code share the same installed copies, which retain their [MIT license](.agents/skills/LICENSE).
+
 ## License
 
 Copyright © 2026 Alexander Zaikman. Licensed under the [Apache License, Version 2.0](LICENSE).
-
-## Development skills
-
-This repo uses `plan-issue`, `code-conventions`, and `test-conventions` from [alex-zaikman/skills](https://github.com/alex-zaikman/skills). The versions are pinned in [skills-lock.json](skills-lock.json). Codex and Claude Code share the same installed copies, which retain their [MIT license](.agents/skills/LICENSE).

@@ -1,8 +1,29 @@
 # Reference
 
-The rules the `agent-knowledge-base` command applies. Each rule has one
-executable form in the package and one shared proof in the tests; this page
-describes them for people.
+What the `agent-knowledge-base` command checks, stores, and reports. For a
+first setup, start with the [setup guide](setup.md).
+
+**On this page**
+
+- [Commands](#commands)
+- [Connection](#connection): `.knowledge.yaml`
+- [Configuration](#configuration): `.knowledge/config.yaml`
+- [Documents](#documents): fields, the approved hash, IDs, and branches
+- [Results](#results): search labels and publication states
+
+## Commands
+
+| Command | What it does | Writes anything? |
+| --- | --- | --- |
+| `init` | Sets up a knowledge repository, or connects a coding repository with `--repository` and `--project`. | Missing files in the working tree only. Commits nothing. |
+| `search` | Finds published documents by the words of a question or by exact `--term`s. | No |
+| `show` | Prints one document exactly as it was committed. | No |
+| `approved-text` | Fetches an approved text from a file, an issue, or a merged pull request, and prints its hash and the `publish` command to run. | The text file you name |
+| `publish` | Publishes an approved text, unchanged, as a pull request or a direct commit. | A branch and a pull request, or a commit |
+
+Run any command with `--help` for its options. A command exits with `0` when
+it did what was asked and `1` when it stopped; a stop always says why and
+suggests a correction.
 
 ## Connection
 
@@ -14,12 +35,15 @@ describes them for people.
 | `project` | Required. Letters, digits, `.`, `_`, `-`. |
 | `ref` | Optional. The branch to read. Defaults to the knowledge repository's default branch. |
 
-Every command fetches two things and nothing else: the ref branch and the
-`knowledge/*` branches. Everything is then read from the fetched commit of the
-ref branch, the **base commit**: configuration, instructions, templates, and
-documents. A working tree, uncommitted edits, and the content of a publication
-branch never influence a rule. A failed fetch stops the command; it never
-answers from an older clone.
+Every command first fetches the ref branch and the `knowledge/*` branches,
+and nothing else. It then reads everything from the fetched commit of the ref
+branch: configuration, instructions, templates, and documents.
+
+> [!NOTE]
+> Only committed, fetched content counts. A local edit to
+> `.knowledge/config.yaml` has no effect until it is merged, and the content
+> of an unmerged publication branch never changes a rule. If the fetch fails,
+> the command stops; it never answers from an older copy.
 
 A separate knowledge repository is cloned without a checkout to
 `${XDG_CACHE_HOME:-$HOME/.cache}/agent-knowledge-base/<host>/<owner>/<name>`.
@@ -28,10 +52,12 @@ and are removed when the command ends.
 
 ## Configuration
 
-`.knowledge/config.yaml`, schema version 1. Supported versions: `1`. The
-executable form is
-[config-v1.json](../src/agent_knowledge_base/schema/config-v1.json), which
-holds every field, enumeration, and default.
+`.knowledge/config.yaml` in the knowledge repository. This release supports
+schema version `1`. The exact schema, with every field and default, is
+[config-v1.json](../src/agent_knowledge_base/schema/config-v1.json).
+
+Everything except `version` is optional. A file with only `version: 1`
+behaves like this:
 
 ```yaml
 version: 1            # required, no default
@@ -53,7 +79,7 @@ search:
   max_results: 10
 ```
 
-These are the defaults. `documents` is replaced as a whole: a configuration
+`documents` is replaced as a whole: a configuration
 that sets it gets only the types it lists. Inside `lifecycle`, `publish`, and
 `search`, each absent key takes its default.
 
@@ -62,7 +88,7 @@ that sets it gets only the types it lists. Inside `lifecycle`, `publish`, and
 | `version` | Required. An integer in the supported set. |
 | `documents.<type>` | The key matches `[a-z][a-z0-9-]*`. |
 | `documents.<type>.directory` | Required. A relative path with no `..` segment, outside `.knowledge`, and not equal to or nested in another type's directory. |
-| `documents.<type>.template` | Optional. A path under `.knowledge/` that exists at the base commit. A text published as this type must have the template's level-two headings. |
+| `documents.<type>.template` | Optional. A path under `.knowledge/` that exists on the ref branch. A text published as this type must have the template's level-two headings. |
 | `documents.<type>.required_metadata` | Optional. A list of frontmatter fields a new document of this type must carry. |
 | `lifecycle.statuses` | Not empty, no value twice. |
 | `lifecycle.default_status` | One of `statuses`. |
@@ -79,8 +105,9 @@ A broken rule stops every command with one line per rule:
 Configuration error: <field>: <what is wrong>. Suggested correction: <correction>.
 ```
 
-An unknown key is not an error. It is reported and ignored, so a later
-release can add keys.
+> [!TIP]
+> An unknown key is not an error. It is reported and ignored, so a later
+> release can add keys without breaking this one.
 
 Customer guidance in `.knowledge/instructions/publish.md` and `search.md`
 shapes wording, language, and emphasis. It cannot relax a rule, define an
@@ -146,7 +173,7 @@ A publication is pushed as the branch `knowledge/<id>/<hash12>`. The push is
 made under an empty lease, so Git refuses it when the branch already exists;
 that is what makes publishing the same text twice converge on one branch.
 
-A publication branch has **landed** when the history of the base commit
+A publication branch has **landed** when the history of the ref branch
 contains its hash. The check holds after a squash merge and after later
 revisions, so a branch that is kept after its merge is never reported as
 pending.
@@ -157,8 +184,8 @@ Labels in a search result:
 
 | Label | Meaning |
 | --- | --- |
-| `current` | On the base commit with a status under `lifecycle.current`. |
-| `historical` | On the base commit with a status under `lifecycle.historical`. |
+| `current` | On the ref branch, with a status under `lifecycle.current`. |
+| `historical` | On the ref branch, with a status under `lifecycle.historical`. |
 | `pending review` | Only on an unmerged publication branch. |
 | the status itself, such as `draft` | A status under neither list. Returned only when asked for. |
 | `no approval record` | Has no `approved_hash`. Added next to one of the labels above. |

@@ -25,62 +25,84 @@ SOURCE_PLACEHOLDER = "URL"
 EXIT_STOPPED = 1
 
 
+DESCRIPTION = "Save approved plans in a Git knowledge repository and find them again, with the reasons."
+EPILOG = "Run it in a repository that has a .knowledge.yaml file. `init` creates one."
+
+
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog=PROGRAM, description=__doc__)
+    parser = argparse.ArgumentParser(prog=PROGRAM, description=DESCRIPTION, epilog=EPILOG)
     parser.add_argument("--version", action="version", version=version(PACKAGE.replace("_", "-")))
     parser.add_argument("-C", dest="directory", type=Path, default=Path.cwd(), help="run as if started in this directory")
-    commands = parser.add_subparsers(dest="command", required=True)
-
-    init = commands.add_parser("init", help="create the knowledge layout, or connect a coding repository")
-    init.add_argument("--repository", help="owner/name, a Git URL, or `.` for this repository")
-    init.add_argument("--project")
-    init.add_argument("--ref")
-
-    find = commands.add_parser("search", help="search the published documents")
-    find.add_argument("question", nargs="?")
-    find.add_argument("--term", action="append", default=[], help="a literal word or phrase; repeatable")
-    find.add_argument("--type")
-    find.add_argument("--status", action="append", default=[], help="also return documents with this status")
-    find.add_argument("--historical", action="store_true", help="also return superseded and deprecated documents")
-    find.add_argument("--path-prefix")
-    find.add_argument("--all-projects", action="store_true")
-    find.add_argument("--json", action="store_true")
-
-    show = commands.add_parser("show", help="print a document as committed")
-    show.add_argument("name", help="the document's id or path")
-    show.add_argument("--revision", help="a commit a search result named; the base commit by default")
-
-    text = commands.add_parser("approved-text", help="put an approved text in a file and print its hash")
-    sources = text.add_subparsers(dest="origin", required=True)
-    sources.add_parser("file").add_argument("file", type=Path)
-    issue = sources.add_parser("issue")
-    issue.add_argument("repository")
-    issue.add_argument("number")
-    issue.add_argument("--output", type=Path, required=True)
-    pull = sources.add_parser("pull", help="a file as a merged pull request left it")
-    pull.add_argument("repository")
-    pull.add_argument("number")
-    pull.add_argument("path")
-    pull.add_argument("--output", type=Path, required=True)
-
-    send = commands.add_parser("publish", help="publish an approved text")
-    send.add_argument("file", type=Path, nargs="?")
-    send.add_argument("--type", required=True)
-    send.add_argument("--guidance", action="store_true", help="print the template and the publishing guidance, write nothing")
-    send.add_argument("--approved-hash")
-    send.add_argument("--source")
-    send.add_argument("--approved-by")
-    send.add_argument("--approved-at")
-    send.add_argument("--title")
-    send.add_argument("--issue")
-    send.add_argument("--tag", action="append", default=[])
-    send.add_argument("--meta", action="append", default=[], metavar="KEY=VALUE")
-    send.add_argument("--id")
-    target = send.add_mutually_exclusive_group()
-    target.add_argument("--revises", metavar="ID")
-    target.add_argument("--supersedes", action="append", default=[], metavar="ID")
-    send.add_argument("--json", action="store_true")
+    commands = parser.add_subparsers(dest="command", required=True, metavar="command")
+    _add_init(commands)
+    _add_search(commands)
+    _add_show(commands)
+    _add_approved_text(commands)
+    _add_publish(commands)
     return parser
+
+
+def _command(commands: Any, name: str, summary: str) -> argparse.ArgumentParser:
+    return commands.add_parser(name, help=summary, description=summary[0].upper() + summary[1:] + ".")
+
+
+def _add_init(commands: Any) -> None:
+    init = _command(commands, "init", "set up a knowledge repository, or connect a coding repository to one")
+    init.add_argument("--repository", help="the knowledge repository: owner/name, a Git URL, or `.` for this repository")
+    init.add_argument("--project", help="the name this coding repository's documents are filed under")
+    init.add_argument("--ref", help="the branch to read; the knowledge repository's default branch when omitted")
+
+
+def _add_search(commands: Any) -> None:
+    find = _command(commands, "search", "search the published documents")
+    find.add_argument("question", nargs="?", help="a question in plain words; short and common words are dropped")
+    find.add_argument("--term", action="append", default=[], help="a word or phrase to match exactly; repeatable")
+    find.add_argument("--type", help="only documents of this type, such as plan")
+    find.add_argument("--status", action="append", default=[], help="also return documents with this status; repeatable")
+    find.add_argument("--historical", action="store_true", help="also return superseded and deprecated documents")
+    find.add_argument("--path-prefix", help="only documents under this path")
+    find.add_argument("--all-projects", action="store_true", help="search every project, not only this one")
+    find.add_argument("--json", action="store_true", help="print the result as JSON")
+
+
+def _add_show(commands: Any) -> None:
+    show = _command(commands, "show", "print a document exactly as it was committed")
+    show.add_argument("name", help="the document's ID or path")
+    show.add_argument("--revision", help="a commit from a search result; the latest fetched commit when omitted")
+
+
+def _add_approved_text(commands: Any) -> None:
+    text = _command(commands, "approved-text", "fetch an approved text and print the hash that identifies it")
+    sources = text.add_subparsers(dest="origin", required=True, metavar="origin")
+    _command(sources, "file", "a file you already have").add_argument("file", type=Path, help="the file")
+    issue = _command(sources, "issue", "the description of a GitHub issue")
+    pull = _command(sources, "pull", "a file as a merged pull request left it")
+    for origin in (issue, pull):
+        origin.add_argument("repository", help="owner/name")
+        origin.add_argument("number", help="the issue or pull request number")
+    pull.add_argument("path", help="the file's path in that repository")
+    for origin in (issue, pull):
+        origin.add_argument("--output", type=Path, required=True, help="where to write the text")
+
+
+def _add_publish(commands: Any) -> None:
+    send = _command(commands, "publish", "publish an approved text, unchanged, through the configured review")
+    send.add_argument("file", type=Path, nargs="?", help="the approved text")
+    send.add_argument("--type", required=True, help="the document type, such as plan")
+    send.add_argument("--guidance", action="store_true", help="print the type's template and guidance; publish nothing")
+    send.add_argument("--approved-hash", help="the hash `approved-text` printed; the file must still match it")
+    send.add_argument("--source", help="the URL of the approved text or of its tracker issue")
+    send.add_argument("--approved-by", help="who approved it; the signed-in GitHub account when omitted")
+    send.add_argument("--approved-at", help="the approval date, YYYY-MM-DD; today when omitted")
+    send.add_argument("--title", help="a title, for a text with no level-one heading")
+    send.add_argument("--issue", help="the tracker identifier, when the source is not an issue URL")
+    send.add_argument("--tag", action="append", default=[], help="a tag; repeatable")
+    send.add_argument("--meta", action="append", default=[], metavar="KEY=VALUE", help="another field; repeatable")
+    send.add_argument("--id", help="an ID of your own, in place of the generated one")
+    target = send.add_mutually_exclusive_group()
+    target.add_argument("--revises", metavar="ID", help="the published document this text amends")
+    target.add_argument("--supersedes", action="append", default=[], metavar="ID", help="a document this text replaces")
+    send.add_argument("--json", action="store_true", help="print the result as JSON")
 
 
 def main(arguments: list[str] | None = None) -> int:
