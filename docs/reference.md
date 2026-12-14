@@ -17,7 +17,8 @@ first setup, start with the [setup guide](setup.md).
 | --- | --- | --- |
 | `init` | Sets up a knowledge repository, or connects a coding repository with `--repository` and `--project`. | Missing files in the working tree only. Commits nothing. |
 | `search` | Finds published documents by the words of a question or by exact `--term`s. | No |
-| `show` | Prints one document exactly as it was committed. | No |
+| `list` | Lists the published documents, one line each. | No |
+| `show` | Prints one document exactly as it was committed, by ID or path. A plan that is pending review is found too. | No |
 | `approved-text` | Fetches an approved text from a file, an issue, or a merged pull request, and prints its hash and the `publish` command to run. | The text file you name |
 | `config` | Shows the settings in effect and where each one comes from. | No |
 | `publish` | Publishes an approved text, unchanged, as a pull request or a direct commit. | A branch and a pull request, or a commit |

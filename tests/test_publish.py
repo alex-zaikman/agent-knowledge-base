@@ -237,7 +237,26 @@ class TestRefusals:
         result = workspace.publish(PLAN_FILE, APPROVED_PLAN, SOURCE)
 
         assert (result["Publication"], workspace.remote_state()) == (NOT_PUBLISHED, before)
-        assert PLAN_HASH in result["Reason"]
+        assert (result["Approved hash"], PLAN_HASH in result["Reason"]) == (PLAN_HASH, True)
+        assert ". Suggested correction: " in result["Reason"]
+
+    def test_a_repeated_publication_with_an_unknown_type_is_refused(self, workspace: Workspace, plan: Path) -> None:
+        workspace.publish(PLAN_FILE, APPROVED_PLAN, SOURCE)
+        before = workspace.remote_state()
+
+        repeated = workspace.run(
+            "publish", PLAN_FILE, "--type", "rfc", "--approved-hash", PLAN_HASH, "--source", SOURCE
+        )
+
+        assert (repeated.returncode, workspace.remote_state()) == (1, before)
+        assert "`rfc` is not a configured document type" in repeated.stdout
+
+    def test_a_missing_argument_is_named_with_the_way_to_get_it(self, workspace: Workspace, plan: Path) -> None:
+        incomplete = workspace.run("publish", PLAN_FILE, "--type", "plan")
+
+        assert incomplete.returncode == 2
+        assert "--approved-hash, --source" in incomplete.stderr and "approved-text file" in incomplete.stderr
+        assert "usage: agent-knowledge-base publish" in incomplete.stderr
 
     def test_a_denied_push_is_reported_and_no_other_strategy_is_tried(self, workspace: Workspace, plan: Path) -> None:
         workspace.deny_pushes()

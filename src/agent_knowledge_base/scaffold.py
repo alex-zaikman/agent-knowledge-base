@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from importlib.metadata import version
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -14,6 +15,9 @@ from agent_knowledge_base.git import Git, GitError
 SKILL_NAMES = ("knowledge-publish", "knowledge-search")
 SKILL_DIRECTORIES = (".claude/skills", ".agents/skills")
 SKILLS_LOCK = "skills-lock.json"
+# Pinned because the lock file format has changed between versions of the CLI.
+SKILLS_CLI = "skills@1.10.1"
+SOURCE_REPOSITORY = "alex-zaikman/agent-knowledge-base"
 INSTRUCTION_FILES = ("AGENTS.md", "CLAUDE.md")
 WORKFLOW_HEADING = "## Knowledge base"
 KEEP_FILE = ".gitkeep"
@@ -105,6 +109,12 @@ def _add_workflow_instructions(root: Path, summary: Summary) -> None:
     summary.notes.append(f"Workflow instructions: added to {name}")
 
 
+def skills_install_command() -> str:
+    """Return the command that installs the skills of this release."""
+    skills = " ".join(f"--skill {name}" for name in SKILL_NAMES)
+    return f"npx {SKILLS_CLI} add {SOURCE_REPOSITORY}@v{version(resources.DISTRIBUTION)} {skills} -a claude-code -a universal -y"
+
+
 def _report_skills(root: Path, summary: Summary) -> None:
     locked = {}
     if (root / SKILLS_LOCK).is_file():
@@ -115,7 +125,7 @@ def _report_skills(root: Path, summary: Summary) -> None:
         if name not in locked and not any((root / directory / name).is_dir() for directory in SKILL_DIRECTORIES)
     ]
     if missing:
-        summary.notes.append(f"Skills: {', '.join(missing)} not installed; docs/setup.md gives the install command")
+        summary.notes.append(f"Skills: {', '.join(missing)} not installed. Install them with:\n  {skills_install_command()}")
     else:
         summary.notes.append("Skills: already installed")
 

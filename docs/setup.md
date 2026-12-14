@@ -194,6 +194,17 @@ Change them if your workflow differs.
 | Before implementing | Retrieves the approved revision and checks for a later decision that replaced it. |
 | During pull request review | Compares the change with the agreed design and cites the reasoning behind a disputed choice. |
 
+### Change or retire a published document
+
+| You want to | Do this |
+| --- | --- |
+| Amend a plan, same outcome | Publish the new text and say which plan it revises. The file keeps its path and ID. |
+| Replace a plan, new outcome | Publish the new text and say which plan it replaces. The old one becomes `superseded` and points to the new one. |
+| Retire a plan with no replacement | Edit its `status` to `deprecated` in the knowledge repository, in an ordinary pull request. Search then lists it only when asked for history. |
+
+Never edit the body of a published plan by hand: its recorded hash would no
+longer match the text.
+
 ## Make it yours
 
 Everything under `.knowledge/` is yours to edit.
@@ -236,19 +247,37 @@ knowledge repository to search, and one that can push to publish.
 A script or a CI job can call the command directly. Every command has
 `--help`.
 
+**Find and read**
+
 ```sh
-agent-knowledge-base search "why are status notifications not retried"
+agent-knowledge-base list
 ```
+
+```sh
+agent-knowledge-base search "why are status notifications not retried" --brief
+```
+
+```sh
+agent-knowledge-base show PLAN-20261214-90b758
+```
+
+`list` shows every document, one line each. `--brief` gives the same short
+form for a search; without it, the output also carries the source lines and
+guidance an agent needs to write a cited answer.
+
+**Publish**, in two steps:
 
 ```sh
 agent-knowledge-base approved-text file plan.md
 ```
 
 ```sh
-agent-knowledge-base publish plan.md --type plan --approved-hash <hash> --source <url>
+agent-knowledge-base publish plan.md --type plan --approved-hash <hash> --source https://github.com/your-org/your-app/issues/42
 ```
 
-`approved-text` prints the hash and the full `publish` command to run next.
+The first step prints the hash and the second command, filled in. The starter
+configuration requires an issue for a plan: give an issue URL as the source,
+or add `--issue`.
 
 > [!WARNING]
 > Called directly, the command trusts the caller that the text was approved.
@@ -308,6 +337,8 @@ stops and says which versions it does.
 | You see | What to do |
 | --- | --- |
 | `This repository is not connected: .knowledge.yaml is missing` | Run `agent-knowledge-base init --repository … --project …` at the root of the coding repository. |
+| `Every word of the question is too short or too common` | Add the subject of the question, or pass it exactly with `--term`. |
+| `agent-knowledge-base: command not found`, from you or the agent | Install the command ([step 1](#1-install)) and check that `~/.local/bin` is on your `PATH`. |
 | `Configuration error: <field>: …` | Fix the named field in `.knowledge/config.yaml` on the knowledge repository's branch. The message includes a suggested correction. |
 | `… has no default branch` | The knowledge repository is empty. Push a first commit, or set `ref` in `.knowledge.yaml`. |
 | You are not sure which repository, branch, or rule is in effect | Run `agent-knowledge-base config`. It shows every value and whether it comes from a file or an environment variable. |

@@ -6,6 +6,7 @@ from importlib import resources
 from importlib.resources.abc import Traversable
 
 PACKAGE = "agent_knowledge_base"
+DISTRIBUTION = "agent-knowledge-base"
 STARTER_DIRECTORY = "starter"
 WORKFLOW_INSTRUCTIONS = "workflow-instructions.md"
 

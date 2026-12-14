@@ -102,6 +102,7 @@ def publish(directory: Path, request: Request) -> Publication:
     knowledge = connect(directory)
     config = knowledge.configuration()
     collection = Collection(knowledge.git, knowledge.base, config)
+    _require_type(config, request.type)
     existing = _existing(knowledge, collection, text_hash)
     if existing is not None:
         return existing
@@ -184,13 +185,17 @@ def _open_pull(
     return Publication(State.PENDING, link=url, **found)
 
 
-def _template(knowledge: Knowledge, config: Config, document_type: str) -> str | None:
+def _require_type(config: Config, document_type: str) -> None:
     if document_type not in config.documents:
         raise KnowledgeError(
             f"`{document_type}` is not a configured document type",
             field="type",
             suggestion=f"Use one of: {', '.join(config.documents)}",
         )
+
+
+def _template(knowledge: Knowledge, config: Config, document_type: str) -> str | None:
+    _require_type(config, document_type)
     template = config.documents[document_type].template_file
     return knowledge.git.show(knowledge.base, template) if template else None
 

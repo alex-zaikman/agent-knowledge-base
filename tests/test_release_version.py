@@ -5,11 +5,13 @@ from __future__ import annotations
 import re
 from importlib.metadata import version
 
-from tests.paths import CHANGELOG, SKILL_NAMES
+from tests.paths import CHANGELOG, REPO_ROOT, SKILL_NAMES, SKILLS_ROOT
 from tests.skills import skill_frontmatter
 
 CHANGELOG_ENTRY = re.compile(r"^## (\d+\.\d+\.\d+)$", re.MULTILINE)
 DISTRIBUTION = "agent-knowledge-base"
+INSTALL_TAG = re.compile(r"agent-knowledge-base@v(\d+\.\d+\.\d+)")
+INSTALL_GUIDES = [REPO_ROOT / "README.md", REPO_ROOT / "docs" / "setup.md", *(SKILLS_ROOT / name / "SKILL.md" for name in SKILL_NAMES)]
 
 
 class TestReleaseVersion:
@@ -19,3 +21,9 @@ class TestReleaseVersion:
         versions[DISTRIBUTION] = version(DISTRIBUTION)
 
         assert versions == dict.fromkeys([*SKILL_NAMES, DISTRIBUTION], released)
+
+    def test_every_install_command_people_are_given_pins_the_release(self) -> None:
+        released = CHANGELOG_ENTRY.search(CHANGELOG.read_text()).group(1)
+        pinned = {file.name: set(INSTALL_TAG.findall(file.read_text())) for file in INSTALL_GUIDES}
+
+        assert all(tags == {released} for tags in pinned.values()), pinned

@@ -86,6 +86,12 @@ def terms_of(question: str | None, phrases: list[str]) -> tuple[str, ...]:
     return tuple(dict.fromkeys([*words, *(phrase.lower() for phrase in phrases if phrase.strip())]))
 
 
+def ignored_words(question: str | None) -> list[str]:
+    """Return the words of a question that are too short or too common to search for."""
+    words = map(str.lower, WORD.findall(question or ""))
+    return [word for word in words if len(word) < MIN_WORD_LENGTH or word in STOP_WORDS]
+
+
 def search(knowledge: Knowledge, config: Config, query: Query) -> SearchResult:
     if query.type is not None and query.type not in config.documents:
         raise KnowledgeError(
@@ -116,7 +122,7 @@ def search(knowledge: Knowledge, config: Config, query: Query) -> SearchResult:
 
 def _matches(knowledge: Knowledge, collection: Collection, query: Query) -> tuple[list[Document], list[tuple[str, str]]]:
     """Return the in-scope documents that contain a term, most matching lines first, and the invalid ones."""
-    counts = _matching_lines(collection, query.terms)
+    counts = _matching_lines(collection, query.terms) if query.terms else dict.fromkeys(collection.paths(), 0)
     matches, invalid = [], []
     for path in sorted(counts, key=lambda path: (-counts[path], path)):
         try:
@@ -161,8 +167,13 @@ def _in_project(found: Document, query: Query, knowledge: Knowledge, config: Con
 def _with_related(
     collection: Collection, matches: list[Document], query: Query
 ) -> tuple[list[tuple[Document, str | None]], list[str]]:
-    """Keep up to `max_results` documents, each match followed by the documents it links to."""
+    """Keep up to `max_results` documents, each match followed by the documents it links to.
+
+    A query without terms lists the collection: every document, and no links followed.
+    """
     config = collection.config
+    if not query.terms:
+        return [(match, None) for match in matches], []
     kept: list[tuple[Document, str | None]] = []
     unresolved: list[str] = []
     seen: set[str] = set()
@@ -246,7 +257,7 @@ def _pending(knowledge: Knowledge, collection: Collection, query: Query) -> tupl
     pending, closed = [], []
     for branch in publication_branches(knowledge.git):
         proposed = collection.unmerged(branch)
-        if proposed is None or not _matched_terms(proposed, query.terms):
+        if proposed is None or (query.terms and not _matched_terms(proposed, query.terms)):
             continue
         if not (_linkable(proposed, query) and _in_project(proposed, query, knowledge, config)):
             continue
