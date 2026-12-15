@@ -117,6 +117,13 @@ def skills_install_command() -> str:
     return f"npx {SKILLS_CLI} add {SOURCE_REPOSITORY}@v{version(resources.DISTRIBUTION)} {skills} -a claude-code -a universal -y"
 
 
+def package_install_command(extra: str | None = None) -> str:
+    """Return the command that installs this release of the package, with an optional extra."""
+    name = f"{resources.DISTRIBUTION}[{extra}]" if extra else resources.DISTRIBUTION
+    source = f"git+https://github.com/{SOURCE_REPOSITORY}@v{version(resources.DISTRIBUTION)}"
+    return f'uv tool install --force "{name} @ {source}"'
+
+
 def _report_skills(root: Path, summary: Summary) -> None:
     locked = {}
     if (root / SKILLS_LOCK).is_file():

@@ -13,14 +13,13 @@ from pathlib import Path
 from typing import Any
 
 from agent_knowledge_base import approvedtext, publish, scaffold, search, settings, yamlio
-from agent_knowledge_base.collection import Collection, publication_branches
 from agent_knowledge_base.config import CONFIGURATION_FILE
 from agent_knowledge_base.connection import connect
 from agent_knowledge_base.document import State
-from agent_knowledge_base.errors import KnowledgeError
-from agent_knowledge_base.resources import DISTRIBUTION
+from agent_knowledge_base.errors import KnowledgeError, MissingExtraError, NoSearchTermsError, error_text
+from agent_knowledge_base.resources import DISTRIBUTION, PROGRAM
 
-PROGRAM = "agent-knowledge-base"
+MCP_EXTRA = "mcp"
 NONE = "none"
 TYPE_PLACEHOLDER = "TYPE"
 SOURCE_PLACEHOLDER = "URL"
@@ -48,6 +47,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_approved_text(commands)
     _add_publish(commands)
     _command(commands, "config", "show the settings in effect and where each one comes from")
+    _command(commands, "mcp", f"serve search and retrieval to an MCP client over stdio; needs the [{MCP_EXTRA}] extra")
     return parser
 
 
@@ -99,7 +99,8 @@ def _add_show(commands: Any) -> None:
 def _add_approved_text(commands: Any) -> None:
     text = _command(commands, "approved-text", "fetch an approved text and print the hash that identifies it")
     sources = text.add_subparsers(dest="origin", required=True, metavar="origin")
-    _command(sources, "file", "a file you already have").add_argument("file", type=Path, help="the file")
+    file = _command(sources, "file", "a file you already have")
+    file.add_argument("file", type=Path, help="the file")
     issue = _command(sources, "issue", "the description of a GitHub issue")
     pull = _command(sources, "pull", "a file as a merged pull request left it")
     for origin in (issue, pull):
@@ -108,6 +109,8 @@ def _add_approved_text(commands: Any) -> None:
     pull.add_argument("path", help="the file's path in that repository")
     for origin in (issue, pull):
         origin.add_argument("--output", type=Path, required=True, help="where to write the text")
+    for origin in (file, issue, pull):
+        origin.add_argument("--json", action="store_true", help="print the result as JSON")
 
 
 def _add_publish(commands: Any) -> None:
@@ -136,15 +139,8 @@ def main(arguments: list[str] | None = None) -> int:
     try:
         return COMMANDS[options.command](options, options.parser)
     except KnowledgeError as error:
-        print(_error_text(error), file=sys.stderr)
+        print(error_text(error), file=sys.stderr)
         return EXIT_STOPPED
-
-
-def _error_text(error: KnowledgeError) -> str:
-    """Return a stop as sentences: what is wrong, then the correction, when the message does not hold one."""
-    if not error.suggestion or "Suggested correction" in str(error):
-        return str(error)
-    return f"{str(error).rstrip('.')}.\nSuggested correction: {error.suggestion.rstrip('.')}."
 
 
 def _init(options: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
@@ -171,40 +167,32 @@ def _init(options: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
 
 
 def _search(options: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
-    terms = search.terms_of(options.question, options.term)
-    if not terms and options.question:
-        ignored = ", ".join(dict.fromkeys(search.ignored_words(options.question)))
-        raise KnowledgeError(
-            f"Every word of the question is too short or too common to search for: {ignored}",
-            suggestion=f"Add the subject, or pass it exactly with --term. `{PROGRAM} list` shows every document",
-        )
-    if not terms:
-        parser.error("give a question or at least one --term")
-    result = _run_search(options, terms)
+    try:
+        query = search.Query.asked(options.question, options.term, **_filters(options))
+    except NoSearchTermsError as error:
+        parser.error(str(error))
+    result = search.run(options.directory, query)
     if options.json:
-        print(json.dumps(_search_json(result), indent=2))
+        print(json.dumps(search.result_data(result), indent=2))
     else:
         print(_listing_text(result) if options.brief else _search_text(result))
     return 0
 
 
 def _list(options: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
-    result = _run_search(options, ())
-    print(json.dumps(_search_json(result), indent=2) if options.json else _listing_text(result))
+    result = search.run(options.directory, search.Query(terms=(), **_filters(options)))
+    print(json.dumps(search.result_data(result), indent=2) if options.json else _listing_text(result))
     return 0
 
 
-def _run_search(options: argparse.Namespace, terms: tuple[str, ...]) -> search.SearchResult:
-    knowledge = connect(options.directory)
-    query = search.Query(
-        terms=terms,
-        type=options.type,
-        statuses=tuple(options.status),
-        historical=options.historical,
-        path_prefix=options.path_prefix,
-        all_projects=options.all_projects,
-    )
-    return search.search(knowledge, knowledge.configuration(), query)
+def _filters(options: argparse.Namespace) -> dict[str, Any]:
+    return {
+        "type": options.type,
+        "statuses": tuple(options.status),
+        "historical": options.historical,
+        "path_prefix": options.path_prefix,
+        "all_projects": options.all_projects,
+    }
 
 
 def _listing_text(result: search.SearchResult) -> str:
@@ -223,23 +211,6 @@ def _listing_text(result: search.SearchResult) -> str:
 
 def _count(number: int) -> str:
     return f"{number} document" if number == 1 else f"{number} documents"
-
-
-def _search_json(result: search.SearchResult) -> dict[str, Any]:
-    data = asdict(result)
-    data["documents"] = [
-        {
-            "path": found.document.path,
-            "id": found.document.id,
-            "title": found.document.title,
-            "type": found.document.type,
-            "project": found.document.meta.get("project"),
-            "metadata": found.document.meta,
-            **{key: value for key, value in asdict(found).items() if key != "document"},
-        }
-        for found in result.documents
-    ]
-    return data
 
 
 def _search_text(result: search.SearchResult) -> str:
@@ -293,26 +264,11 @@ def _notices(result: search.SearchResult) -> list[str]:
 
 
 def _show(options: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
-    knowledge = connect(options.directory)
-    config = knowledge.configuration()
-    branches = {branch.commit: branch for branch in publication_branches(knowledge.git)}
-    if options.revision not in (None, knowledge.base, *branches):
-        raise KnowledgeError(
-            f"{options.revision} is neither the latest fetched commit nor a publication branch",
-            suggestion="Use the revision a search result names",
-        )
-    revisions = [options.revision] if options.revision else [knowledge.base, *branches]
-    for revision in revisions:
-        found = Collection(knowledge.git, revision, config).resolve(options.name)
-        if found is not None:
-            pending = f", pending review on {branches[revision].name}" if revision in branches else ""
-            print(f"Document: {found.name} ({found.path}) at {revision}{pending}\n")
-            print(knowledge.git.show(revision, found.path), end="")
-            return 0
-    raise KnowledgeError(
-        f"No document `{options.name}` exists on `{knowledge.ref}` or on a publication branch",
-        suggestion=f"Name it by its ID or path. `{PROGRAM} list` shows every document",
-    )
+    found = search.retrieve(options.directory, options.name, options.revision)
+    pending = f", pending review on {found.branch}" if found.branch else ""
+    print(f"Document: {found.document.name} ({found.document.path}) at {found.revision}{pending}\n")
+    print(found.text, end="")
+    return 0
 
 
 def _approved_text(options: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
@@ -324,6 +280,9 @@ def _approved_text(options: argparse.Namespace, parser: argparse.ArgumentParser)
         text = approvedtext.from_merged_pull(
             options.directory, options.repository, options.number, options.path, options.output
         )
+    if options.json:
+        print(json.dumps(asdict(text) | {"file": str(text.file)}, indent=2))
+        return 0
     print(f"File: {text.file}")
     print(f"Approved hash: {text.approved_hash}")
     for label, value in (("Source", text.source), ("Approved by", text.approved_by), ("Approved at", text.approved_at)):
@@ -378,7 +337,7 @@ def _publish(options: argparse.Namespace, parser: argparse.ArgumentParser) -> in
         result = publish.publish(options.directory, request)
     except KnowledgeError as error:
         result = publish.Publication(
-            State.NOT_PUBLISHED, approved_hash=options.approved_hash, reason=_error_text(error).replace("\n", " ")
+            State.NOT_PUBLISHED, approved_hash=options.approved_hash, reason=error_text(error).replace("\n", " ")
         )
     print(json.dumps(asdict(result), indent=2) if options.json else _publication_text(result))
     return EXIT_STOPPED if result.state == State.NOT_PUBLISHED else 0
@@ -431,6 +390,20 @@ def _config(options: argparse.Namespace, parser: argparse.ArgumentParser) -> int
     return 0
 
 
+def _mcp(options: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
+    try:
+        from agent_knowledge_base import mcpserver
+    except ImportError as error:
+        if error.name != MCP_EXTRA:
+            raise
+        raise MissingExtraError(
+            f"`{PROGRAM} mcp` needs the optional [{MCP_EXTRA}] dependencies, which are not installed",
+            suggestion=f"Install them with: {scaffold.package_install_command(MCP_EXTRA)}",
+        ) from error
+    mcpserver.serve(options.directory)
+    return 0
+
+
 COMMANDS = {
     "config": _config,
     "init": _init,
@@ -439,4 +412,5 @@ COMMANDS = {
     "show": _show,
     "approved-text": _approved_text,
     "publish": _publish,
+    "mcp": _mcp,
 }

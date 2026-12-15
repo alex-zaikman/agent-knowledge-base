@@ -48,3 +48,24 @@ class DocumentError(KnowledgeError):
 
 class ApprovedTextError(KnowledgeError):
     kind = "approved_text"
+
+
+class NoSearchTermsError(KnowledgeError):
+    """Neither a question nor a term was given. The command line reports it as a usage error."""
+
+    kind = "usage"
+
+
+class ClosedPublicationError(KnowledgeError):
+    kind = "closed_publication"
+
+
+class MissingExtraError(KnowledgeError):
+    kind = "missing_extra"
+
+
+def error_text(error: KnowledgeError) -> str:
+    """Return a stop as sentences: what is wrong, then the correction, when the message does not hold one."""
+    if not error.suggestion or "Suggested correction" in str(error):
+        return str(error)
+    return f"{str(error).rstrip('.')}.\nSuggested correction: {error.suggestion.rstrip('.')}."

@@ -7,6 +7,8 @@ from importlib.resources.abc import Traversable
 
 PACKAGE = "agent_knowledge_base"
 DISTRIBUTION = "agent-knowledge-base"
+# The command carries the distribution's name.
+PROGRAM = DISTRIBUTION
 STARTER_DIRECTORY = "starter"
 WORKFLOW_INSTRUCTIONS = "workflow-instructions.md"
 
