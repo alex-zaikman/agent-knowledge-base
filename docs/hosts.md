@@ -103,8 +103,28 @@ A row is a record of one run, not a guarantee.
 
 | | Codex | Claude Code | Cursor |
 | --- | --- | --- | --- |
-| Version | Not yet checked | Not yet checked | Not yet checked |
-| Date | | | |
-| Requests 1 to 6 | | | |
-| MCP configuration that worked | | | |
-| Settings changed | | | |
+| Version | Not yet checked | 2.1.346, `claude -p`, model claude-opus-5-5 | Not yet checked |
+| Date | | 2026-12-15, command and skills at commit `3bef679` | |
+| Requests 1 to 6 | | 1 to 5 pass; 6 needs a second host | |
+| MCP configuration that worked | | The `claude mcp add` line above, passed as `--mcp-config .mcp.json` | |
+| Settings changed | | None | |
+
+Claude Code, in detail:
+
+1. `/knowledge-search` with the why-question: the command searched and read
+   both plans, and the answer ended with the citation block of the searched
+   revision.
+2. The same question unnamed: Claude Code called the `knowledge-search` skill
+   on its own; same citation block.
+3. `/knowledge-publish` with the issue URL: the command refused, because the
+   issue already had two plans, and the skill asked which one the text revises.
+   With the answer in the request, one pull request opened, `pending review`.
+4. The second plan unnamed, with its relation given: Claude Code called the
+   `knowledge-publish` skill on its own; one pull request opened.
+5. Skills removed: Claude Code called `search` and then `get_document` at the
+   revision it was given, cited that revision, and named the open pull request
+   of request 3 as pending. Nothing was published.
+
+A headless run never shows the approval prompt for a project `.mcp.json`, so
+the file was passed with `--mcp-config`; the interactive approval was not
+exercised. Request 6 runs between the first and second of the other two hosts.
