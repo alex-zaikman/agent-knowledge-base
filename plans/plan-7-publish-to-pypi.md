@@ -87,9 +87,9 @@ The implementer asks the owner to do each of these, because they change the owne
 
 ### 4.5 Documentation
 
-- `docs/distribution.md` (from #5): PyPI becomes the first install instruction. The Git-tag install stays, described as the way to pin an unreleased commit.
+- The install step of `docs/setup.md` (from #5, which writes no `docs/distribution.md`): PyPI becomes the first install instruction. The Git-tag install stays, described as the way to pin an unreleased commit.
 - `README.md` "Get started" and `docs/setup.md`: the install line for the command-line tool, if #6 and #5 mention one, points at PyPI. One home for the command; the others link.
-- `CONTRIBUTING.md`, if #6 created it, and otherwise `docs/distribution.md`: a "Releasing" paragraph with the steps: bump the version and changelog in one pull request, merge, tag, approve the job.
+- `CONTRIBUTING.md`, if #6 created it, and otherwise `docs/setup.md`: a "Releasing" paragraph with the steps: bump the version and changelog in one pull request, merge, tag, approve the job.
 
 ## 5. Alternatives considered
 
@@ -149,7 +149,7 @@ Every command below is a `just` recipe that this milestone adds to the root `jus
 - The first PyPI release run is linked. On a clean machine, `pip install agent-knowledge-base`, `uv tool install agent-knowledge-base`, and `uvx agent-knowledge-base --version` are shown with their output, and the version equals the tag.
 - `agent-knowledge-base init` from the installed wheel creates the starter files in an empty repository.
 - A mismatched tag is shown failing with nothing uploaded.
-- `docs/distribution.md` leads with PyPI, and each command in it was run as written.
+- The install step of `docs/setup.md` leads with PyPI, and each command in it was run as written.
 - The issue's "Done when" boxes are ticked, each with its evidence.
 
 Pull request: opened as a draft, marked ready after the author's review.
@@ -158,7 +158,7 @@ Pull request: opened as a draft, marked ready after the author's review.
 
 You are implementing issue #7, "Publish the package to PyPI as agent-knowledge-base", in `alex-zaikman/agent-knowledge-base`. The plan above is the agreed design. Read the issue, [README.md](README.md) in this directory, and the whole plan first.
 
-**Step 1. Review the plan against the repository as it is now.** Fetch `origin` and read the default branch. Confirm that the repository is public and that #5 has landed: the package exists under the names in README.md, and the `justfile` has `ci` and `build`. If either is missing, stop and say so. Read how #5 built the version check, `docs/distribution.md`, and the CI workflow. Adjust the plan where the repository differs, and write down what you changed and why in the pull request description before implementing.
+**Step 1. Review the plan against the repository as it is now.** Fetch `origin` and read the default branch. Confirm that the repository is public and that #5 has landed: the package exists under the names in README.md, and the `justfile` has `ci` and `build`. If either is missing, stop and say so. Read how #5 built the version check, the install step of `docs/setup.md`, the missing-extra message, `scripts/install-check.sh`, and the CI workflow. Adjust the plan where the repository differs, and write down what you changed and why in the pull request description before implementing.
 
 **Step 2. Re-read the current documentation** for PyPI trusted publishing and `uv publish`, since the facts in the plan date from 2026-12-14. Confirm the permission, the environment setting, the TestPyPI URL, and the `uv publish` flags you will use.
 

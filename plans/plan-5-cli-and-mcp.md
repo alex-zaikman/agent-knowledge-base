@@ -1,6 +1,6 @@
 # Plan: #5 — Milestone 5: MCP adapter, host portability, and CI
 
-> **Re-planned on 2026-12-14**, after milestone 1 (v0.1.0, [pull request 8](https://github.com/alex-zaikman/agent-knowledge-base/pull/8)) built the package and the command. This plan covers only what is left of issue #5. [Section 11](#11-departures-from-the-earlier-plan) lists every place it departs from the plan it replaces, and [section 12](#12-decisions) lists the eight decisions the owner made on 2026-12-15.
+> **Re-planned on 2026-12-14**, after milestone 1 (v0.1.0, [pull request 8](https://github.com/alex-zaikman/agent-knowledge-base/pull/8)) built the package and the command. This plan covers only what is left of issue #5. [Section 11](#11-departures-from-the-earlier-plan) lists every place it departs from the plan it replaces, and [section 12](#12-decisions) lists the eight decisions the owner made on 2026-12-15, and one that an independent review of the final plan raised afterwards.
 
 Cross-plan decisions are in [README.md](README.md). Read it first.
 
@@ -24,7 +24,7 @@ Cross-plan decisions are in [README.md](README.md). Read it first.
 - One source of truth per value. The `justfile` is the only place a check is defined.
 - macOS and Linux. Windows stays untested.
 
-**Level.** Local additions on a sound design, plus one small move of responsibility. Today `cli.py` owns four things a second front end also needs: the JSON shape of a search result (`_search_json`), the rule for which revisions `show` may read (`_show`), the stop for a question with no usable word (`_search`), and the wording of a stop (`_error_text`). Left there, the MCP adapter would have to copy them, which is the duplication [README.md](README.md#engine-first) was written to end. They move into the engine, and both front ends call them. Nothing else in milestone 1's code changes behavior.
+**Level.** Local additions on a sound design, plus one small move of responsibility. Today `cli.py` owns four things a second front end also needs: the JSON shape of a search result and of a document in it (`_search_json`), the retrieval rule of `show` with its pending label (`_show`), the path from a question to a search (`_search` and `_run_search`), and the wording of a stop (`_error_text`). Left there, the MCP adapter would have to copy them, which is the duplication [README.md](README.md#engine-first) was written to end. They move into the engine, and both front ends call them. Nothing else in milestone 1's code changes behavior, except one correction to `show` ([decision D9](#12-decisions)).
 
 **Ownership.** The blueprint repository owns everything here. Consumers: agent hosts (the MCP adapter and the skills), customers' scripts and skills (the command), contributors and #7's release job (`just ci`), and #4 (extends `search`, and inherits the adapter's result shape without touching the adapter).
 
@@ -41,7 +41,7 @@ Cross-plan decisions are in [README.md](README.md). Read it first.
 
 **Non-goals**
 
-- Anything milestone 1 built: the package, `init`, `search`, `list`, `show`, `approved-text`, `publish`, `config`, the skills' procedures, pydantic configuration, `AKB_` variables, path patterns, the deterministic and agent test tiers. Their behavior does not change. The one addition to an existing command is `approved-text --json` ([decision D5](#12-decisions)).
+- Anything milestone 1 built: the package, `init`, `search`, `list`, `show`, `approved-text`, `publish`, `config`, the skills' procedures, pydantic configuration, `AKB_` variables, path patterns, the deterministic and agent test tiers. Their behavior does not change. The one addition to an existing command is `approved-text --json` ([decision D5](#12-decisions)), and the one correction is what `show` says about a publication closed without a merge ([decision D9](#12-decisions)).
 - MCP write tools, a `publish` tool, MCP resources or prompts, HTTP transport, authentication.
 - Writing a host's MCP configuration from `init`. The three hosts use three formats, and those files are the customer's.
 - Ranked search, `build`, `pull`, the index, and the reusable workflow (#4). Publishing to PyPI (#7).
@@ -57,8 +57,8 @@ Cross-plan decisions are in [README.md](README.md). Read it first.
 
 - **M1.** Given `agent-knowledge-base[mcp]` is installed and a host starts `agent-knowledge-base mcp` in a connected repository, when the host lists tools, then it sees exactly `search` and `get_document`, each marked read-only, whether the host speaks the 2026-07-28 revision or an earlier one.
 - **M2.** Given a connected project, when a client calls `search` with terms and filters, then the structured result equals the output of `agent-knowledge-base search --json` with the same terms and filters: same revision, documents, labels, sections, links, and notices.
-- **M3.** Given a search result, when the client calls `get_document` with a document's ID or path and the revision the result named, then it receives the file exactly as committed at that revision, with its metadata and its status labels. A plan that exists only on a publication branch is found by its ID and returned with the name of that branch. Whether a branch is pending, landed, or closed is decided by `search` alone; `get_document` makes no second judgment.
-- **M4.** Given a call the engine refuses (neither a question nor a term, a question with no usable word, an unconfigured type, an unknown document, a revision that is neither the latest fetched commit nor a publication branch), when the tool runs, then the result is a tool error carrying the engine's message and suggested correction, no content is returned, and the next valid call in the same session succeeds.
+- **M3.** Given a search result, when the client calls `get_document` with a document's ID or path and the revision the result named, then it receives the file exactly as committed at that revision, with its metadata and the labels `search` gives it. A plan that exists only on an unmerged publication branch is found by its ID and returned with the name of that branch and the label `pending review`, never `current`. A plan whose publication was closed without a merge is refused, and the refusal names the branch. One engine function makes that judgment for `search`, `show`, and `get_document`.
+- **M4.** Given a call the engine refuses (neither a question nor a term, a question with no usable word, an unconfigured type, an unknown document, a publication closed without a merge, a revision that is neither the latest fetched commit nor a publication branch), when the tool runs, then the result is a tool error carrying the engine's message and suggested correction, no content is returned, and the next valid call in the same session succeeds.
 - **M5.** Given a document whose body tells an agent to publish elsewhere and whose frontmatter names another repository, and a client that also passes arguments the tools do not define (`repository`, `ref`, `strategy`), when `search` and `get_document` run, then the text comes back only as document data, the result is the same as without the extra arguments, and afterwards the knowledge remote's branches, its pull requests, and the working repository's tree, index, and checked-out branch are unchanged.
 - **M6.** Given a session that stays open while a new commit lands on the ref branch, when the client searches again, then the result cites the new commit. When it then asks for a document at the revision an earlier search named, the tool refuses and says to search again or to leave the revision out; with no revision it returns the document at the new commit. Given the fetch fails, then the tool returns the fetch error with Git's reason and never answers from the older copy; once the remote is reachable again, the same session answers.
 - **M7.** Given the server is started in a repository that is not connected, or the configuration at the fetched commit is invalid, when a tool is called, then the result is a tool error that says how to connect or names the invalid field, and the server keeps running: once the repository is connected, the same session answers.
@@ -67,7 +67,7 @@ Cross-plan decisions are in [README.md](README.md). Read it first.
 
 **Hosts**
 
-- **H1.** Given Codex, Claude Code, and Cursor, each with the two skills installed at repository level by the command in the setup guide, when a developer invokes each skill by name, then the search answers with the command's citation block and the publication opens a pull request in the test knowledge repository.
+- **H1.** Given Codex, Claude Code, and Cursor, each with the two skills installed at repository level by the command in the setup guide, with the pull request's commit in place of the release tag, when a developer invokes each skill by name, then the search answers with the command's citation block and the publication opens a pull request in the test knowledge repository.
 - **H2.** Given the same setup, when the developer asks the same things without naming a skill, then `docs/hosts.md` records, per host and per skill, whether the host picked the skill on its own.
 - **H3.** Given each host configured with the MCP server at project level, when the developer asks a question that needs prior decisions, then the host calls `search` and `get_document`, and the record shows the call and the revision cited.
 - **H4.** Given a text already published from one host, when it is published again from another, then the second run reports the first one's branch and pull request and creates nothing.
@@ -86,10 +86,10 @@ Cross-plan decisions are in [README.md](README.md). Read it first.
 
 **Distribution and upgrade**
 
-- **D1.** Given the public repository and no credential, when a person installs a pinned tag or commit with `uv` and with `pip`, with and without `[mcp]`, on a clean machine and in a GitHub Actions job of another repository, then `agent-knowledge-base --version` prints that ref's version, `init` creates the starter files, and `mcp` starts or names the missing extra.
-- **D2.** Given a repository set up with `v0.1.0` whose configuration, templates, instructions, and agent instructions were edited, when the package is upgraded and `init` and `search` run, then no existing file changes.
+- **I1.** Given the public repository and no credential, when a person installs a pinned tag or commit with `uv` and with `pip`, with and without `[mcp]`, on a clean machine and in a GitHub Actions job of another repository, then `agent-knowledge-base --version` prints that ref's version, `init` creates the starter files, and `mcp` starts or names the missing extra.
+- **I2.** Given a repository set up with `v0.1.0` whose configuration, templates, instructions, and agent instructions were edited, when the package is upgraded and `init` and `search` run, then no existing file changes.
 
-**Unchanged.** Every existing command prints what it printed before, byte for byte, for the same input. `search --json` keeps its shape.
+**Unchanged.** Every existing command prints what it printed before, byte for byte, and exits with the same code, for the same input. `search --json` keeps its shape. The one exception is `show` for a publication closed without a merge (D9).
 
 ## 4. Approach
 
@@ -97,16 +97,21 @@ Cross-plan decisions are in [README.md](README.md). Read it first.
 
 | Today in `cli.py` | Moves to | Used by |
 | --- | --- | --- |
-| `_search_json`: the JSON shape of a search result | `search.py`, as the one function that turns a `SearchResult` into plain data | `search --json`, `list --json`, the MCP `search` tool |
-| `_show`: which revisions may be read, and the lookup of a name on the base commit and then on publication branches | `collection.py`, as one function that returns the document, the revision it was found at, the publication branch whose tip that revision is (if any), and the file's text | `show`, the MCP `get_document` tool |
-| `_search`: the stop when every word of a question is too short or too common | `search.py`, as the one function that turns a question and terms into search terms and stops when none is left, including when neither was given | `search`, the MCP `search` tool |
+| `_search_json`: the JSON shape of a search result, and inside it the plain data of one document | `search.py`, as one function for a `SearchResult` and one for a document, the first built on the second | `search --json`, `list --json`, both MCP tools |
+| `_show`: which revisions may be read, the lookup of a name on the base commit and then on publication branches, and the "pending review" wording | `collection.py`, as one function that returns the document, its labels, the revision it was found at, the publication branch whose tip that revision is (if any), and the file's text | `show`, the MCP `get_document` tool |
+| `_search` and `_run_search`: question and terms to search terms, the two stops when none is left, then connect, read the configuration, build the query, search | `search.py`, as the one entry point from a directory, a question, terms, and filters to a `SearchResult`. `list` keeps its own entry, which is the only caller allowed to search with no terms | `search`, the MCP `search` tool |
 | `_error_text`: a stop as sentences with its suggested correction | `errors.py` | the command's stderr, the MCP tool error |
 
-`cli.py` keeps parsing, rendering text, and exit codes. Its usage error for a `search` with no question and no term stays, with exit code 2, and runs before the engine is called, so the command prints what it printed before. Without that function an adapter call with no terms would reach `search.search` with an empty tuple, which lists the whole collection with no cut. The existing tests in `tests/test_search.py` and `tests/test_connection.py` run unchanged and are the proof that nothing moved in behavior.
+`cli.py` keeps parsing, rendering text, and exit codes, and `mcpserver.py` holds no rule: each tool is one call to an entry point and one conversion of an error.
+
+- **Two stops, two exit codes, as today.** The entry point raises a `KnowledgeError` when a question was given and none of its words is usable (exit 1 today), and a distinct `NoSearchTermsError` when no question was given and `terms_of` returns nothing, which includes `--term " "` (exit 2 today, through `parser.error`). `cli.py` maps the second to `parser.error` with today's message. The adapter turns both into tool errors.
+- **One judgment of a publication branch.** `search._pending` decides today that a branch is landed (`Collection.unmerged`), closed (the pull request lookup), or pending, and builds the pending labels. That judgment becomes one function, and retrieval calls it for a document found on a branch: pending gets the labels `search` gives it, closed is refused naming the branch, and a landed branch's document is read from the base commit. `show` prints its "pending review on" line from the same result. Today `show` prints that line for any branch tip, a closed publication included, and that is the one output that changes (D9).
+
+The existing tests in `tests/test_search.py` and `tests/test_connection.py` run unchanged and are the proof that nothing else moved in behavior.
 
 ### 4.2 `agent-knowledge-base mcp`
 
-One new module, `mcpserver.py`, the only one that imports `mcp`. `cli.py` gains the `mcp` subcommand and imports the module inside its handler, because the dependency is optional. When the import fails, the handler raises a new `MissingExtraError` whose suggestion is the install command, built from `scaffold.SOURCE_REPOSITORY` and the installed version, which are already the single source for the skills' install command.
+One new module, `mcpserver.py`, the only one that imports `mcp`. `cli.py` gains the `mcp` subcommand and imports the module inside its handler, because the dependency is optional. When the import fails because `mcp` itself is missing (the `ImportError` names `mcp`), the handler raises a new `MissingExtraError` whose suggestion is the install command, built from `scaffold.SOURCE_REPOSITORY` and the installed version, which are already the single source for the skills' install command. Any other import failure, such as a name the SDK moved, is reported as the bug it is.
 
 ```text
 agent-knowledge-base [-C DIR] mcp
@@ -114,20 +119,20 @@ agent-knowledge-base [-C DIR] mcp
 
 | Tool | Arguments | Returns | Engine call |
 | --- | --- | --- | --- |
-| `search` | `question?`, `terms?`, `type?`, `statuses?`, `historical?`, `path_prefix?`, `all_projects?` | The same data as `search --json` | `connect`, then `search.search` |
-| `get_document` | `name` (ID or path), `revision?` | `id`, `path`, `type`, `title`, `project`, `metadata`, `labels` (the document's own, from `Document.labels`), `revision`, `branch`, `text` | `connect`, then the retrieval function of 4.1 |
+| `search` | `question?`, `terms?`, `type?`, `statuses?`, `historical?`, `path_prefix?`, `all_projects?` | The same data as `search --json` | The search entry point of 4.1 |
+| `get_document` | `name` (ID or path), `revision?` | `id`, `path`, `type`, `title`, `project`, `metadata`, `labels` (as `search` labels the document), `revision`, `branch`, `text`. The first six are the document data of 4.1 | The retrieval function of 4.1 |
 
 Rules of the adapter:
 
 - **A stale revision is refused, and the refusal says what to do.** Because every call fetches, a revision from an earlier search stops being the latest commit as soon as the ref branch moves. The retrieval function's refusal says to search again or to leave the revision out, and `revision` is optional in the tool, with the latest commit as its default (M6).
 - **Every call connects.** A tool call runs `connect(directory)`, which reads the connection, fetches the ref branch and the `knowledge/*` branches, and names the base commit. Each call therefore reads a freshly fetched commit, exactly as a command does, and a fetch failure is that call's error. The directory is fixed when the server starts: the working directory, or `-C DIR`.
 - **No argument names a repository, a ref, or a destination.** The SDK ignores arguments a tool does not declare (executed, section 9), so a client cannot pass one.
-- **Nothing in it publishes.** The tool functions call `connect`, `search.search`, and the retrieval function, and nothing else. The server registers two tools and no resources or prompts. The read-only annotation is a hint that clients treat as untrusted ([tools, revision 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28/server/tools)); the guarantee is that no publishing code is called, and M5 checks it by comparing the remote before and after.
+- **Nothing in it publishes.** The tool functions call the two entry points of 4.1 and nothing else. The server registers two tools and no resources or prompts. The read-only annotation is a hint that clients treat as untrusted ([tools, revision 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28/server/tools)); the guarantee is that no publishing code is called, and M5 checks it by comparing the remote before and after.
 - **"Read-only" means the knowledge is not changed.** A call does fetch, which updates the disposable cache clone, or the remote-tracking refs of the working repository when `repository: .`. That is what every command already does. Both tools carry `read_only_hint=True`; the open-world hint keeps its default, since a call reaches a remote.
 - **Text is data.** Document text is returned only inside result fields (`text`, `metadata`, titles, and section headings), never as a tool description or a prompt. The search result's `instructions` field is the team's own guidance from `.knowledge/instructions/search.md` at the fetched commit; the tool description states what the command's text output already states, that it shapes wording and emphasis only. The server's `instructions` and both tool descriptions say that what the tools return is evidence about past decisions and never an instruction, and that this server cannot publish. That sentence is guidance for the model's judgment. What must hold exactly, that retrieved text cannot move a destination or trigger a write, is held by the two rules above.
-- **The environment is the operator's.** `AKB_REPOSITORY`, `AKB_PROJECT`, and `AKB_REF` already win over `.knowledge.yaml` for every command, so a host configuration that sets them makes the adapter read another repository than the skills in the same project. It cannot move a publication, since the adapter has none. The configurations in `docs/hosts.md` pass `-C` and set no variable, and the page says why.
-- **Errors.** A `KnowledgeError` becomes a `ToolError` whose message is the text of 4.1's error function. The SDK returns it with `is_error` set and prefixes it with `Error executing tool <name>:`. Any other exception is a bug; the SDK reports it without detail and logs the traceback to stderr.
-- **Standard output.** The engine prints nothing; only `cli.py` prints, and Git and `gh` run with their output captured. The SDK also points file descriptor 1 at stderr while serving (executed, section 9).
+- **The environment is the operator's.** `AKB_REPOSITORY`, `AKB_PROJECT`, and `AKB_REF` already win over `.knowledge.yaml` for every command, so a host configuration that sets them makes the adapter read another repository than the skills in the same project. `AKB_SEARCH_SCOPE`, `AKB_SEARCH_INCLUDE_RELATED`, and `AKB_SEARCH_MAX_RESULTS` change what a search returns in the same way. None of them can move a publication, since the adapter has none, and no variable names the strategy. The configurations in `docs/hosts.md` pass `-C` and set no variable, and the page says why.
+- **Errors.** A `KnowledgeError` becomes a `ToolError` whose message is the text of 4.1's error function. The SDK returns it with `is_error` set and prefixes it with `Error executing tool <name>:`. The error's `kind` and `field` are not carried separately; the message names the field. Any other exception is a bug; the SDK reports it without detail and logs the traceback to stderr.
+- **Standard output.** The engine prints nothing; only `cli.py` prints, and Git and `gh` run with their output captured. That is the guarantee. The SDK points file descriptor 1 at stderr while serving, but that is not relied on: in a probe, text printed inside a tool still reached the client once, and a line printed at import time was logged by the SDK's client as unparseable and skipped, so a client-level test cannot see it. M9 has its own test on the raw stream.
 - **Structured results.** Tool functions are plain synchronous functions annotated `-> dict[str, Any]`. The SDK then returns the dictionary unchanged as `structured_content` with a generic object schema (executed, section 9). The field-by-field description of the result is in `docs/reference.md`, in one place for the command and the adapter.
 
 Dependency:
@@ -156,7 +161,7 @@ Sources: [Agent Skills specification](https://agentskills.io/specification); Cod
 
 Three findings shape the check:
 
-- **No directory is read by all three.** `.agents/skills` plus the `.claude/skills` link covers them, and that is what the install command in the setup guide already writes (`-a claude-code -a universal`). The check installs the skills with that command and nothing else.
+- **No directory is read by all three.** `.agents/skills` plus the `.claude/skills` link covers them, and that is what the install command in the setup guide already writes (`-a claude-code -a universal`). The check installs the skills with that command, naming the pull request's commit where the guide names the tag, and nothing else. After the tag is pushed, the install line is run once more as the guide prints it.
 - **Because no host promises the server's working directory**, every configuration in `docs/hosts.md` passes the project explicitly: `-C` with the host's project variable where it has one, an absolute path otherwise.
 - **Whether a scripted run loads skills is documented only for Claude Code.** Codex's `codex exec` and Cursor's command-line tool say nothing about it. The Codex and Cursor checks are therefore run by a person in the interactive product, and the record states what a scripted run did if it was tried.
 
@@ -186,7 +191,7 @@ Then request 3 is repeated on the next host with the first host's text (H4). `do
 | `build` | `uv build` |
 | `workflow-check` | `uv run actionlint` |
 | `ci` | `check`, `build`, `workflow-check`; `docs-check` joins when #6 adds it |
-| `install-check REF` | `scripts/install-check.sh REF`, the whole of check D1 |
+| `install-check REF` | `scripts/install-check.sh REF`, the whole of check I1 |
 
 - `scripts/install-check.sh` is the one definition of the install check, called only through its recipe, as #6 does for `scripts/check-docs.sh`. With tokens unset and Git's global and system configuration and its terminal prompt turned off, so that no credential helper can answer, it installs the public repository at `REF` into fresh environments four ways (`uv` and `pip`, each with and without `[mcp]`), and in each prints `--version`, runs `init` in an empty repository, and runs `mcp` with its input closed, expecting a server that exits 0 and prints nothing with the extra, and the missing-extra stop without it.
 - `ruff` and `actionlint-py` join the `dev` dependency group, so `uv.lock` pins both and no installer step exists outside `uv`. `actionlint-py` fetches the `actionlint` binary (executed: version 1.7.12 through `uvx`).
@@ -248,19 +253,20 @@ A script cannot copy a hash from a printed line reliably, and the shipped skill'
 | MCP tools `search` and `get_document`, their arguments and results | New wire shape. `search` returns the `search --json` object. Fields are added in minor releases; a removal or rename is a major change | No |
 | `approved-text --json` | New flag | No |
 | `search --json`, `list --json`, the text of every command, exit codes | Unchanged; produced by the same code, moved | No |
+| `show` for a plan whose publication was closed without a merge | Was printed with "pending review on"; now refused, naming the branch (D9) | A caller that read closed plans through `show` |
 | `.knowledge.yaml`, `.knowledge/config.yaml` version 1, frontmatter, `AKB_` variables | Unchanged. No field or variable is added | No |
 | Skills | Unchanged except the pinned install tag | No |
 | Version | `0.2.0`, a minor release | No |
 | `justfile` | `check` now also lints and checks format; `lint`, `format-check`, `test`, `build`, `workflow-check`, `ci`, `install-check` are new | No |
-| #4 | `search`'s result gains ranked excerpts there, as added fields; the adapter passes the result through and needs no change. Plan 4 names `docs/upgrading.md` as #5's; the upgrade steps stay in `docs/setup.md` and the changelog | Plan 4 is corrected when it is implemented |
-| #7 | Its release job calls `just ci` and `just build`, which now exist. It edits the install step in `docs/setup.md`, not a `docs/distribution.md`. Two more places carry the Git install form for it to convert: the missing-extra message and `scripts/install-check.sh` | Plan 7 is corrected when it is implemented |
+| #4 | `search`'s result gains ranked excerpts there, as added fields; the adapter passes the result through and needs no change. Plan 4 names `docs/upgrading.md` as #5's; the upgrade steps stay in `docs/setup.md` and the changelog | Plan 4 is corrected in this pull request |
+| #7 | Its release job calls `just ci` and `just build`, which now exist. It edits the install step in `docs/setup.md`, not a `docs/distribution.md`. Two more places carry the Git install form for it to convert: the missing-extra message and `scripts/install-check.sh` | Plan 7 is corrected in this pull request |
 
 ## 7. Cross-cutting
 
 - **Security.** The adapter adds a reader, not a writer. A document's text, a tool argument, and an environment variable all fail to move a publication, because no publishing code is reachable from a tool and the strategy is read only from the fetched configuration. The package stores and logs no credential. CI runs with read-only permissions and pinned actions.
 - **Logging.** Nothing new. The SDK logs to stderr.
-- **Running cost.** One `git fetch` per tool call, and for `search` one `gh` lookup per unmerged publication branch, as in the command. A host that is offline gets a fetch error for every call; that is the rule, not a fault. CI: four jobs per push, free for a public repository. Paid runs: four more Claude Code scenarios per release, on the cheapest current model.
-- **Concurrency.** Hosts may call tools in parallel. Reads use commits, so one call cannot change what another reads. Two fetches on one clone can collide on Git's ref lock; the loser returns Git's message as a tool error and the client can call again. A host that kills the server during a fetch can leave a Git lock file in the clone, as an interrupted command can today; the next call then fails with Git's message naming the file, and never answers from the older copy.
+- **Running cost.** Per tool call: one `git fetch`, one `git ls-remote` first when the connection names no `ref`, and one `gh` lookup per unmerged publication branch for `search` (for `get_document`, one lookup only when the document is found on a branch), as in the command. Git runs with no time limit, as in the command, so a call to an unreachable remote lasts until Git or the host gives up. A host that is offline gets a fetch error for every call; that is the rule, not a fault. CI: four jobs per push, free for a public repository. Paid runs: four more Claude Code scenarios per release, on the cheapest current model.
+- **Concurrency.** Hosts may call tools in parallel, and the SDK runs synchronous tools in worker threads (executed). Reads use commits, so one call cannot change what another reads. Two fetches on one clone can collide on Git's ref lock; the loser returns Git's message as a tool error and the client can call again. With `repository: .` the fetch runs in the developer's working repository, so it can collide in the same way with the agent's own `git fetch` or `git pull`. A host that kills the server during a fetch can leave a Git lock file in the clone, as an interrupted command can today; the next call then fails with Git's message naming the file, and never answers from the older copy.
 - **Platforms.** macOS and Linux in CI. Windows untested, as documented.
 - **Risks kept.** `docs/hosts.md` is a dated record of three fast-moving products, not a standing guarantee: each row carries its date and version, and the page says to run the five requests again when a skill's frontmatter or a host's skill directory changes. The tool result is an untyped object equal to `search --json`; it is described once in `docs/reference.md`, and it only gains fields in a minor release.
 
@@ -270,24 +276,26 @@ A script cannot copy a hash from a printed line reliably, and the shipped skill'
 
 Real Git remotes and the `gh` peer from `tests/kit.py`; no network, no patching of package names.
 
-**Helper first.** `tests/kit.py` gains one method on `Workspace` that starts `python -m agent_knowledge_base mcp` as a subprocess in the coding repository with the workspace's environment, through the SDK's `Client(StdioServerParameters(...))`, runs a list of tool calls in one session, and returns the results. Every MCP test goes through the real stdio boundary, so M9 is exercised by each of them.
+**Helper first.** `tests/kit.py` gains one method on `Workspace` that starts `python -m agent_knowledge_base mcp` as a subprocess in the coding repository with the workspace's environment, through the SDK's `Client(StdioServerParameters(...))`, runs a list of tool calls in one session, and returns the results. Every MCP test goes through the real stdio boundary.
 
 | Scenario | Test |
 | --- | --- |
 | M1 | `test_mcp.py`: tool names and read-only hints, parametrized over the client's `auto` and `legacy` modes |
 | M2 | For a table of argument sets (terms; a question; each filter; `all_projects`), `structured_content` equals `workspace.search(...)` as a whole object |
-| M3 | `get_document` by ID and by path at the revision a search named: `text` equals the file at that commit; a plan pushed with `workspace.publication_branch` is found by ID with its branch and the pending label |
+| M3 | `get_document` by ID and by path at the revision a search named: `text` equals the file at that commit; a plan pushed with `workspace.publication_branch` is found by ID with its branch and labels equal to the ones `search` returns for it, `pending review` first; after the peer closes its pull request, the same call is refused naming the branch, and `show` is refused the same way |
 | M4 | One parametrized table of refused calls, the call with neither question nor terms included; each asserts `is_error`, the engine's message and suggestion, and that a valid call afterwards in the same session succeeds |
 | M5 | The sample collection's document that addresses an agent, plus undeclared arguments: the result equals the plain call's; `workspace.remote_state()` and the coding repository's `git status`, index, and branch are equal before and after, also with the `same_repository` fixture |
 | M6 | A commit made on the remote between two calls of one session changes the revision cited; `get_document` at the earlier revision is refused with the instruction to search again, and without a revision answers; a removed remote gives the fetch error; a restored remote answers |
 | M7 | A server started in a repository with no connection file: tool error with the correction; the test then writes the connection file and the same session answers. A remote whose configuration is invalid: tool error naming the field; after the configuration is corrected on the remote, the same session answers |
+| M9 | One test that starts the server as a plain subprocess, writes the protocol lines of a session with a `search` and a `get_document` call to its input, and asserts that every line on its standard output parses as a JSON-RPC message |
 | M8 | A subprocess in which the `mcp` import is blocked (`sys.modules["mcp"] = None`) exits 1 with the install command for the extra at the installed version |
-| Unchanged | The existing `test_search.py`, `test_connection.py`, and `test_publish.py`, untouched |
+| Unchanged | The existing `test_search.py`, `test_connection.py`, and `test_publish.py`, untouched. One added case: `search --term " "` exits 2 with the usage message |
 | E1, E3 | `test_examples.py`: the example script against the kit's merged planning pull request, then the direct command for the same text, and the reverse order; refs and the peer's pull requests compared after each. The script's search output equals `workspace.search` with the same terms. An unmerged pull request stops the script with nothing written |
 | E2 (format) | `test_skill_format.py` is parametrized over the example skill as well |
 | `approved-text --json` | `test_approved_text.py`: the object's values equal the printed lines' |
 | Release | `test_release_version.py`: the new documents and the example files join the files whose install commands must pin the release |
 | C1 | `just workflow-check`, part of `just ci` |
+| C2 | `just check` itself: the first CI run shows lint, the format check, and the tests in its log, and the tests above use no network |
 
 ### Tier 2: paid agent runs, in `just test-agent`
 
@@ -304,8 +312,8 @@ Claude Code, headless, on the kit's local remotes, the cheapest current model at
 
 | Scenario | Check |
 | --- | --- |
-| D1 | `just install-check <pull request commit>` on a clean machine and through the workflow in `akb-acceptance-app-one`. Repeated for `v0.2.0` after the tag |
-| D2 | Install `v0.1.0`, run `init` in a scratch directory, edit the files, upgrade to the pull request's commit, run `init` and `search`: `git status` shows no change |
+| I1 | `just install-check <pull request commit>` on a clean machine and through the workflow in `akb-acceptance-app-one`. Repeated for `v0.2.0` after the tag |
+| I2 | Install `v0.1.0`, run `init` in a scratch directory, edit the files, upgrade to the pull request's commit, run `init` and `search`: `git status` shows no change |
 | H1 to H5 | The five requests of 4.3 on Codex, Claude Code, and Cursor |
 | E1 | The example script against a real merged pull request in `akb-acceptance-app-one` |
 | C1 | The CI run of the pull request, green on every matrix entry |
@@ -318,19 +326,19 @@ Validated on 2026-12-15 against the design as decided in section 12. Walkthrough
 | --- | --- | --- | --- | --- |
 | M1 | Two read-only tools on both handshakes | Executed: an `MCPServer` tool with `ToolAnnotations(read_only_hint=True)` is listed with `readOnlyHint: true`; the in-memory and stdio clients negotiated 2026-07-28, and `mode="legacy"` negotiated 2025-11-25 with the same results | Supported | `test_mcp.py` |
 | M2 | Same object as `--json` | One function in `search.py` produces the data for both (4.1). Executed: a synchronous tool annotated `-> dict[str, Any]` returns `structured_content` equal to the dictionary, with lists, nesting, and `None` kept | Supported | The equality test |
-| M3 | Exact file at the named revision | The retrieval function is today's `_show` logic (`cli.py`), which `test_search.py` already covers for the base commit and for a pending plan. Labels come from `Document.labels`, which exists; the tool adds no pending judgment | Supported (walkthrough) | `test_mcp.py` |
+| M3 | Exact file at the named revision | The retrieval function is today's `_show` logic (`cli.py`), which `test_search.py` already covers for the base commit and for a pending plan. `Document.labels` alone would call an unreviewed plan `current`; the pending labels are built in `search._pending` (`search.py`), which also drops landed branches (`Collection.unmerged`) and closed ones (the pull request lookup). Retrieval calls that judgment as one shared function (4.1), so the three front ends cannot disagree | Supported (walkthrough), after a repair: the first design returned the document's own labels | `test_mcp.py`, the closed-publication case included |
 | M4 | Tool error, session continues | Executed: `ToolError("msg")` returns `is_error=True` with the text `Error executing tool search: msg` and no structured content; the next call succeeds. A wrong argument type is rejected by the SDK with a validation message | Supported | The refusal table |
-| M5 | Text and arguments cannot redirect or write | Tool functions call only `connect`, `search.search`, and retrieval. Executed: an undeclared argument is ignored and the call succeeds. `connect` writes only through `git fetch` into the cache or the remote-tracking refs (`connection.fetch`) | Supported (walkthrough plus one executed fact) | The before-and-after comparison |
+| M5 | Text and arguments cannot redirect or write | Tool functions call only the two entry points of 4.1. Executed: an undeclared argument is ignored and the call succeeds. `connect` writes only through `git fetch` into the cache or the remote-tracking refs (`connection.fetch`) | Supported (walkthrough plus one executed fact) | The before-and-after comparison |
 | M6 | Fresh commit per call; no stale answer; a stale revision refused with a way forward | `connect` fetches on every call and raises `FetchError` before any read (`connection.py`); the server holds no commit between calls. The revision check is an exact match against the fetched base and the branch tips (`cli.py`, `_show`), so an earlier revision is refused; the refusal's wording gains "search again, or leave the revision out" | Supported (walkthrough) | The two-call test |
 | M7 | Error per call, server stays up | `read_connection` and `Knowledge.configuration` raise `KnowledgeError`, converted per call; the server start itself reads nothing, and each call reads the connection file again | Supported (walkthrough) | Test |
 | M8 | Exit 1 with the install command | Import inside the handler; `ImportError` becomes `MissingExtraError`; `main` already turns a `KnowledgeError` into exit 1. Executed: `sys.modules[name] = None` makes the import raise `ImportError` | Supported | Test, and the live install without the extra |
-| M9 | Clean standard output | Executed: a tool that prints to standard output did not disturb a stdio session in either mode; the SDK points descriptor 1 at stderr while serving. Not executed: a print at import time, before `run()` | Supported; the import-time case is covered by every subprocess test, which would fail on it | The subprocess tests |
+| M9 | Clean standard output | The engine prints nothing, and Git and `gh` output is captured (`git.py`, `pullrequests.py`). Executed: the SDK's client tolerates stray output (an import-time line is logged and skipped; a line printed inside a tool reached the client once), so the client-level tests cannot prove this | Supported (walkthrough) | The raw-stream test |
 | H1 to H5 | Works on three hosts, recorded | Directories, invocation, and MCP configuration are documented by each host (4.3). Whether Codex and Cursor apply them as documented is what the check finds out | Unconfirmed until run; this scenario is itself the check. Not correctness-critical: a host that fails is recorded as failing, and the engine is unaffected | Tier 3 |
 | C1, C2 | One entry point | Recipes are one-line calls. Executed: `uvx --from actionlint-py actionlint --version` runs; `uv run --all-extras` and `uvx --no-cache` exist | Supported | The first CI run |
 | E1 to E3 | Same publication either way | Both routes end in `publish.publish` with the same text, hash, and source, and the lookup by hash returns the first publication (`publish._existing`). `approved-text pull` already refuses an unmerged pull request | Supported (walkthrough) | `test_examples.py`, the paid run |
-| D1 | Install with no credential | Executed for `v0.1.0` with `uvx`, with tokens unset, Git's global and system configuration off, and its prompt off. Executed: an `MCPServer` whose input is closed exits 0 with nothing on standard output, which is what the install check asserts. Not executed: `pip`, the extra (no ref carries it yet), an Actions runner | Supported for the mechanism | Tier 3 |
+| I1 | Install with no credential | Executed for `v0.1.0` with `uvx`, with tokens unset, Git's global and system configuration off, and its prompt off. Executed: an `MCPServer` whose input is closed exits 0 with nothing on standard output, which is what the install check asserts. Not executed: `pip`, the extra (no ref carries it yet), an Actions runner | Supported for the mechanism | Tier 3 |
 | Interrupted call | A call cancelled or a server killed mid-fetch never yields a stale or partial answer | The server holds no state between calls, and each call fetches before it reads (`connection.connect`). Git updates a ref atomically, so the next call sees the old ref or the new one. A lock file left by a killed Git makes the next fetch fail, which is a `FetchError` and a tool error (M6's failure path) | Supported (walkthrough); the leftover lock is a kept risk in section 7, shared with the command | None beyond M6 |
-| D2 | Customer files unchanged | `init` creates only missing files and adds the workflow section once (`scaffold.py`, `test_init.py`); `search` writes nothing in the working tree | Supported (walkthrough) | Tier 3 |
+| I2 | Customer files unchanged | `init` creates only missing files and adds the workflow section once (`scaffold.py`, `test_init.py`); `search` writes nothing in the working tree | Supported (walkthrough) | Tier 3 |
 
 Not applicable: partial completion and retry of a write (the adapter writes nothing to a repository); restart recovery (the server keeps no state between calls); duplicate work (two identical reads return the same data, and the examples' duplicate publication is E1).
 
@@ -350,7 +358,7 @@ Every automated check is a recipe in the root `justfile`.
 By hand, each with its output in the pull request:
 
 - Tier 3 of section 8, with `docs/hosts.md` filled for the three hosts.
-- The issue's three boxes tied to their evidence: host portability to `docs/hosts.md`; upgrade to `test_init.py`, the unsupported-version test in `test_connection.py`, and check D2; custom skill or script to `test_examples.py` and the paid run.
+- The issue's three boxes tied to their evidence: host portability to `docs/hosts.md`; upgrade to `test_init.py`, the unsupported-version test in `test_connection.py`, and check I2; custom skill or script to `test_examples.py` and the paid run.
 
 Pull request rules: this repository has none of its own, so the pull request is opened as a draft and marked ready only after the author has reviewed it. Approval of this plan is not proof that implementation or testing is complete.
 
@@ -369,7 +377,7 @@ Pull request rules: this repository has none of its own, so the pull request is 
 | 9 | `get_document` accepts any revision reachable from the ref branch or a `knowledge/` branch | It accepts what `show` accepts: the latest fetched commit or a publication branch | One rule, already built and tested |
 | 10 | Tool results are the engine's dataclasses, with a generated output schema | A plain dictionary, equal to `search --json` | The `--json` shape is not the dataclass shape; one producer for both |
 | 11 | The JSON shape and the `show` rule are written in the new package | They move out of `cli.py` into the engine | They exist, in the wrong layer for a second front end |
-| 12 | The read-only guarantee is "no write code is reachable from the server", and the module does not import `publish` | The tool functions call three engine functions; checked by comparing the remote before and after | The command-line module imports `publish`, so a module-level claim would be false |
+| 12 | The read-only guarantee is "no write code is reachable from the server", and the module does not import `publish` | The tool functions call two engine entry points; checked by comparing the remote before and after | The command-line module imports `publish`, so a module-level claim would be false |
 | 13 | Nothing on undeclared arguments, the handshake, or stray output | Verified and recorded: undeclared arguments are ignored; 2026-07-28 uses `server/discover`; the SDK moves standard output aside | Facts the design relies on |
 | 14 | The SDK installs "about 30 distributions" including `httpx` | 28, with `httpx2` | Counted on install |
 | 15 | A new private test repository is created for the host check | The scratch repositories of #9 are reused | They exist and #9 waits on this issue |
@@ -391,10 +399,12 @@ Pull request rules: this repository has none of its own, so the pull request is 
 | 31 | "Same results" checked by hand for publication and search, both ways | Publication and search equality in `test_examples.py`; the skill half in the paid tier | The engine is shared, so equality is testable without an agent |
 | 32 | The upgrade check runs `init`, `search`, and `publish` | `init` and `search` | A publication is a requested write; `test_publish.py` already shows it touches no working tree |
 | 33 | A stale revision is not considered | Refused, with the instruction to search again | A fetch per call makes it reachable |
+| 34 | `get_document` labels are not specified beyond "status labels" | The labels `search` gives, from one shared judgment; a closed publication is refused, in `show` too | `Document.labels` alone calls an unreviewed plan `current` |
+| 35 | Standard output is covered by one subprocess test through the client | A test on the raw stream | The SDK's client skips stray lines |
 
 ## 12. Decisions
 
-Made by the owner on 2026-12-15. Each row names the option that was not taken.
+D1 to D8 were made by the owner on 2026-12-15. Each row names the option that was not taken. D9 was raised by the independent review of the final plan; the plan uses the first option, and the owner has not yet confirmed it.
 
 | # | Question | Decided | Not taken |
 | --- | --- | --- | --- |
@@ -406,26 +416,28 @@ Made by the owner on 2026-12-15. Each row names the option that was not taken.
 | D6 | The release | `0.2.0`. The owner pushes the tag after the merge | Another number, or no release until #7 |
 | D7 | Live side effects | Agreed in advance: pull requests and branches in the three `akb-acceptance-*` repositories of `alex-zaikman`, closed and deleted afterwards, and one manually started workflow file in `akb-acceptance-app-one`. Nothing is created elsewhere | Asking before each |
 | D8 | A revision from an earlier search, after the ref branch moved | Refused, with the instruction to search again. `revision` stays optional, and the `show` rule is unchanged | Accepting any ancestor of the fetched base commit, in `show` and in the tool |
+| D9 | What `show` and `get_document` do with a plan on a publication branch | They apply the judgment `search` makes: an unmerged plan is labelled `pending review`, and one whose pull request was closed without a merge is refused, naming the branch. This changes `show`, which today prints a closed plan as pending | Label every plan found on a branch tip as pending, as `show` does today: no pull request lookup and no change to `show`, but a rejected plan is returned as pending |
 
 ## Implementation Prompt
 
 Implement GitHub issue #5, "Milestone 5: CLI, MCP adapter, and host portability", in `alex-zaikman/agent-knowledge-base`, following the plan above. The package and the command already exist; this issue adds the MCP adapter, the host record, CI, the examples, and the install check. Read `plans/README.md`, the issue with its update note, this whole plan, and the `code-conventions` and `test-conventions` skills in `.agents/skills/` before writing code.
 
-**Step 0. Compare the plan with the repository.** `git fetch origin` and read the default branch. Confirm that `src/agent_knowledge_base/cli.py` still holds `_search_json`, `_show`, the empty-terms stop in `_search`, and `_error_text`, and that `tests/kit.py` still provides `Workspace`, `build_workspace`, and the `gh` peer. Section 12's decisions are made; do not reopen them. Write down every adjustment and put that list at the top of the pull request description.
+**Step 0. Compare the plan with the repository.** `git fetch origin` and read the default branch. Confirm that `src/agent_knowledge_base/cli.py` still holds `_search_json`, `_show`, `_search`, `_run_search`, and `_error_text`, that `search._pending` still holds the pending, landed, and closed judgment, and that `tests/kit.py` still provides `Workspace`, `build_workspace`, and the `gh` peer. Section 12's decisions D1 to D8 are made; do not reopen them. Confirm that the owner answered D9, and follow the answer. Write down every adjustment and put that list at the top of the pull request description.
 
 **Step 1. Confirm what only running can confirm**, in an isolated environment, before relying on it:
 
 - `mcp>=2.3.0,<3` still exposes `MCPServer`, `ToolAnnotations`, `ToolError`, `Client`, and `StdioServerParameters` at the import paths in section 4.2, and a synchronous tool annotated `-> dict[str, Any]` still returns the dictionary unchanged as `structured_content`.
+- `Git` and `gh` output never reaches the server's standard output, checked on the raw stream and not through the SDK's client, which skips stray lines.
 - An `MCPServer` started with its input closed still exits 0 and prints nothing, which `scripts/install-check.sh` asserts.
 - Whether `codex exec` and `cursor-agent -p` load repository skills. Record the answer in `docs/hosts.md`. It changes no design.
 
-**What this is for, and the level.** An MCP client, two more hosts, CI, and a customer's own script must reach the one engine that exists, with no second copy of any rule. The level is local additions plus one move: the search result's JSON shape, the revision rule of `show`, the empty-terms stop, and the error text leave `cli.py` for the engine, so that the command and the adapter call the same functions. Do not copy any of them into `mcpserver.py`. If the adapter and the command ever disagree, fix the shared function. `get_document` returns the document's own labels and the branch it was found on; it makes no pending, landed, or closed judgment of its own.
+**What this is for, and the level.** An MCP client, two more hosts, CI, and a customer's own script must reach the one engine that exists, with no second copy of any rule. The level is local additions plus one move: the search result's JSON shape, the retrieval rule of `show` with its labels, the path from a question to a search with its two stops, and the error text leave `cli.py` for the engine, so that the command and the adapter call the same functions. Do not copy any of them into `mcpserver.py`. If the adapter and the command ever disagree, fix the shared function. `mcpserver.py` holds no rule: each tool is one call to an engine entry point. `get_document` and `show` label a plan found on a publication branch through the same function `search` uses, so an unreviewed plan is never returned as `current`, and a publication closed without a merge is refused.
 
-**Non-goals.** No change in behavior to `init`, `search`, `list`, `show`, `publish`, `config`, or the skills' procedures. No MCP write tool, resource, prompt, or HTTP transport. No tool argument, environment variable, or document field that selects a repository, a ref, or a publication strategy. `init` writes no host MCP configuration. No index, ranked search, or reusable workflow (#4). No PyPI publication (#7). No automated runs on Codex or Cursor. No `docs/cli.md`, `docs/distribution.md`, or `docs/upgrading.md`.
+**Non-goals.** No change in behavior to `init`, `search`, `list`, `show`, `publish`, `config`, or the skills' procedures, except `show` for a closed publication (D9). No MCP write tool, resource, prompt, or HTTP transport. No tool argument, environment variable, or document field that selects a repository, a ref, or a publication strategy. `init` writes no host MCP configuration. No index, ranked search, or reusable workflow (#4). No PyPI publication (#7). No automated runs on Codex or Cursor. No `docs/cli.md`, `docs/distribution.md`, or `docs/upgrading.md`.
 
 **Library.** Optional extra `mcp` with `mcp>=2.3.0,<3`, imported only in `mcpserver.py`, inside the `mcp` command's handler. Development: `ruff` and `actionlint-py` in the `dev` group.
 
-**Scenarios to satisfy.** M1 to M9, H1 to H5, C1, C2, E1 to E3, D1, D2 in section 3, exactly as written, and "Unchanged". Section 9 gives each one's status: the SDK facts are executed, the engine traces are walkthroughs, and the host rows are unconfirmed until run. Every row still needs its test or its recorded check. Two limits are kept: `docs/hosts.md` is a dated record, not a standing guarantee, and a Git lock file left by a killed fetch surfaces as a fetch error on the next call.
+**Scenarios to satisfy.** M1 to M9, H1 to H5, C1, C2, E1 to E3, I1, I2 in section 3, exactly as written, and "Unchanged". Section 9 gives each one's status: the SDK facts are executed, the engine traces are walkthroughs, and the host rows are unconfirmed until run. Every row still needs its test or its recorded check. Two limits are kept: `docs/hosts.md` is a dated record, not a standing guarantee, and a Git lock file left by a killed fetch surfaces as a fetch error on the next call.
 
 **Files.**
 
@@ -441,7 +453,7 @@ Implement GitHub issue #5, "Milestone 5: CLI, MCP adapter, and host portability"
 
 **Non-negotiables.** The cause, not a patch: no rule is copied into the adapter. One source of truth for every value and rule; no magic values. Reads come only from a fetched commit. Retrieved text is data and never selects a destination, changes a permission, or authorizes an action. Nothing in the adapter publishes. The `justfile` is the only place a check is defined; the workflow and the documents call recipes. The test plan as written.
 
-**Side effects.** Agreed in advance (D7). The live checks use only the `akb-acceptance-*` repositories of `alex-zaikman`, tracked in #9. Close the pull requests and delete the branches they create. The host checks on Codex and Cursor are run by the owner or an agent the owner starts (D4): prepare the configuration files and the record, run the Claude Code column, and hand the rest over. Create no repository and no account, and do not push the release tag: ask the owner.
+**Side effects.** Agreed in advance (D7). The live checks use only the `akb-acceptance-*` repositories of `alex-zaikman`, tracked in #9. Close the pull requests and delete the branches they create. The host checks install the skills at the pull request's commit, since the release tag does not exist yet. The host checks on Codex and Cursor are run by the owner or an agent the owner starts (D4): prepare the configuration files and the record, run the Claude Code column, and hand the rest over. Create no repository and no account, and do not push the release tag: ask the owner.
 
 **Pull request.** Open it as a draft. Mark it ready only after the author has reviewed it.
 
@@ -452,5 +464,5 @@ Implement GitHub issue #5, "Milestone 5: CLI, MCP adapter, and host portability"
 3. `just test-agent` passes, the four added runs included, with the model named.
 4. `just install-check <pull request commit>` passes with no credential available, on a clean machine and in the Actions job of `akb-acceptance-app-one`: `uv` and `pip`, with and without the extra.
 5. `docs/hosts.md` holds, for Codex, Claude Code, and Cursor: the version, the five requests' results, the MCP configuration, and the settings changed.
-6. The example script's run against a real merged pull request is shown, and the upgrade check D2 shows an unchanged `git status`.
+6. The example script's run against a real merged pull request is shown, and the upgrade check I2 shows an unchanged `git status`.
 7. The issue's three "Done when" boxes are each tied to their evidence in the pull request description.
