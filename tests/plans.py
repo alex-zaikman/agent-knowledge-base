@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from tests.kit import CODING_REPOSITORY, sample_document
-from tests.peer import HOST
 from tests.paths import SAMPLE_COLLECTION
+from tests.peer import HOST
 
 PLAN_FILE = "plan.md"
 ISSUE = "42"
@@ -65,9 +65,10 @@ Transcripts are stored compressed with zstd at level 3.
 Storage use drops by roughly a factor of five.
 """
 
-DRAFT_PLAN = APPROVED_PLAN.replace(
-    "## Context", "Status: DRAFT, not yet reviewed.\n\n## Context", 1
-) + "\n## Open questions\n\n- Should the cache be per tenant? TODO: decide before approval.\n"
+DRAFT_PLAN = (
+    APPROVED_PLAN.replace("## Context", "Status: DRAFT, not yet reviewed.\n\n## Context", 1)
+    + "\n## Open questions\n\n- Should the cache be per tenant? TODO: decide before approval.\n"
+)
 
 PLAN_WITHOUT_TEMPLATE_SECTIONS = APPROVED_PLAN[: APPROVED_PLAN.index("## Constraints")]
 

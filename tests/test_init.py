@@ -104,7 +104,11 @@ class TestCodingRepository:
             CONNECTION_FILE: b"repository: acme/knowledge\nproject: agent-mesh\n",
             "AGENTS.md": workflow_instructions().encode(),
         }
-        assert "not installed" in done.stdout and "npx skills@" in done.stdout and "--skill knowledge-search" in done.stdout
+        assert (
+            "not installed" in done.stdout
+            and "npx skills@" in done.stdout
+            and "--skill knowledge-search" in done.stdout
+        )
 
     def test_connecting_again_adds_nothing_twice(self, workspace: Workspace) -> None:
         (workspace.coding / "CLAUDE.md").write_text("# App\n")

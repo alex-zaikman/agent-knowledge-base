@@ -52,7 +52,9 @@ class Settings(BaseSettings):
     def search_overrides(self) -> dict[str, Any]:
         """Return the search preferences that were set, keyed as `search` in the configuration keys them."""
         chosen = self.model_dump(exclude_none=True)
-        return {name.removeprefix(SEARCH_PREFIX): value for name, value in chosen.items() if name.startswith(SEARCH_PREFIX)}
+        return {
+            name.removeprefix(SEARCH_PREFIX): value for name, value in chosen.items() if name.startswith(SEARCH_PREFIX)
+        }
 
     @property
     def cache_root(self) -> Path:

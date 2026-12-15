@@ -13,8 +13,8 @@ from pathlib import Path
 from typing import Any
 
 from agent_knowledge_base import approvedtext, publish, scaffold, search, settings, yamlio
-from agent_knowledge_base.config import CONFIGURATION_FILE
 from agent_knowledge_base.collection import Collection, publication_branches
+from agent_knowledge_base.config import CONFIGURATION_FILE
 from agent_knowledge_base.connection import connect
 from agent_knowledge_base.document import State
 from agent_knowledge_base.errors import KnowledgeError
@@ -37,7 +37,9 @@ EPILOG = "Run it in a repository that has a .knowledge.yaml file. `init` creates
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog=PROGRAM, description=DESCRIPTION, epilog=EPILOG)
     parser.add_argument("--version", action="version", version=version(DISTRIBUTION))
-    parser.add_argument("-C", dest="directory", type=Path, default=Path.cwd(), help="run as if started in this directory")
+    parser.add_argument(
+        "-C", dest="directory", type=Path, default=Path.cwd(), help="run as if started in this directory"
+    )
     commands = parser.add_subparsers(dest="command", required=True, metavar="command")
     _add_init(commands)
     _add_search(commands)
@@ -58,7 +60,9 @@ def _command(commands: Any, name: str, summary: str) -> argparse.ArgumentParser:
 
 def _add_init(commands: Any) -> None:
     init = _command(commands, "init", "set up a knowledge repository, or connect a coding repository to one")
-    init.add_argument("--repository", help="the knowledge repository: owner/name, a Git URL, or `.` for this repository")
+    init.add_argument(
+        "--repository", help="the knowledge repository: owner/name, a Git URL, or `.` for this repository"
+    )
     init.add_argument("--project", help="the name this coding repository's documents are filed under")
     init.add_argument("--ref", help="the branch to read; the knowledge repository's default branch when omitted")
 
@@ -77,7 +81,9 @@ def _add_list(commands: Any) -> None:
 
 def _add_filters(command: argparse.ArgumentParser) -> None:
     command.add_argument("--type", help="only documents of this type, such as plan")
-    command.add_argument("--status", action="append", default=[], help="also return documents with this status; repeatable")
+    command.add_argument(
+        "--status", action="append", default=[], help="also return documents with this status; repeatable"
+    )
     command.add_argument("--historical", action="store_true", help="also return superseded and deprecated documents")
     command.add_argument("--path-prefix", help="only documents under this path")
     command.add_argument("--all-projects", action="store_true", help="every project, not only this one")
@@ -206,7 +212,9 @@ def _listing_text(result: search.SearchResult) -> str:
     lines = [f"Revision: {result.revision} ({result.ref})", _count(len(result.documents))]
     for found in result.documents:
         review = f"  {found.pull_request or found.branch}" if found.branch else ""
-        lines.append(f"[{', '.join(found.labels)}] {found.document.name}  {found.document.title}  ({found.document.path}){review}")
+        lines.append(
+            f"[{', '.join(found.labels)}] {found.document.name}  {found.document.title}  ({found.document.path}){review}"
+        )
     lines += _notices(result)
     if not result.documents:
         lines.append(NO_MATCH_HINT)
@@ -244,7 +252,7 @@ def _search_text(result: search.SearchResult) -> str:
     for number, found in enumerate(result.documents, start=1):
         labels = ", ".join(found.labels)
         name = found.document.name
-        lines += ["", f"{number}. [{labels}] {name} \"{found.document.title}\" ({found.document.path})"]
+        lines += ["", f'{number}. [{labels}] {name} "{found.document.title}" ({found.document.path})']
         if found.document.meta.get("project"):
             lines.append(f"   Project: {found.document.meta['project']}")
         if found.matched_terms:
@@ -254,14 +262,17 @@ def _search_text(result: search.SearchResult) -> str:
         if found.superseded_by:
             lines.append(f"   Superseded by: {', '.join(found.superseded_by)}")
         if found.branch:
-            lines.append(f"   Awaiting review on branch {found.branch}" + (f": {found.pull_request}" if found.pull_request else ""))
+            lines.append(
+                f"   Awaiting review on branch {found.branch}"
+                + (f": {found.pull_request}" if found.pull_request else "")
+            )
         lines.append(f"   Read it: {PROGRAM} show {found.document.path} --revision {found.revision}")
         lines.append("   Source lines, one per section; copy the ones you use:")
         for section in found.sections:
             mark = "  (matches)" if section.matched else ""
-            lines.append(f"   - [{labels}] {name}, \"{section.heading}\": {section.link or found.document.path}{mark}")
+            lines.append(f'   - [{labels}] {name}, "{section.heading}": {section.link or found.document.path}{mark}')
         if not found.sections:
-            lines.append(f"   - [{labels}] {name}, \"{found.document.title}\": {found.link or found.document.path}")
+            lines.append(f'   - [{labels}] {name}, "{found.document.title}": {found.link or found.document.path}')
     lines += _notices(result)
     if not result.documents:
         lines += ["", NO_MATCH_HINT]
@@ -274,7 +285,9 @@ def _notices(result: search.SearchResult) -> list[str]:
     """Return what was left out of a result and why."""
     lines = [f"Invalid document, not used as evidence: {path}: {reason}" for path, reason in result.invalid_documents]
     lines += [f"Link not followed, it names no document of this repository: {link}" for link in result.unresolved_links]
-    lines += [f"Left out: the pull request of {branch} was closed without merging" for branch in result.closed_publications]
+    lines += [
+        f"Left out: the pull request of {branch} was closed without merging" for branch in result.closed_publications
+    ]
     lines += [f"Unknown configuration key, ignored: {key}" for key in result.unknown_keys]
     return [line for notice in lines for line in ("", notice)]
 

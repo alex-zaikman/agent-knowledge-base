@@ -11,7 +11,11 @@ from tests.skills import skill_frontmatter
 CHANGELOG_ENTRY = re.compile(r"^## (\d+\.\d+\.\d+)$", re.MULTILINE)
 DISTRIBUTION = "agent-knowledge-base"
 INSTALL_TAG = re.compile(r"agent-knowledge-base@v(\d+\.\d+\.\d+)")
-INSTALL_GUIDES = [REPO_ROOT / "README.md", REPO_ROOT / "docs" / "setup.md", *(SKILLS_ROOT / name / "SKILL.md" for name in SKILL_NAMES)]
+INSTALL_GUIDES = [
+    REPO_ROOT / "README.md",
+    REPO_ROOT / "docs" / "setup.md",
+    *(SKILLS_ROOT / name / "SKILL.md" for name in SKILL_NAMES),
+]
 
 
 class TestReleaseVersion:

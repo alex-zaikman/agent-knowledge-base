@@ -61,7 +61,9 @@ class TestSources:
 
         done = workspace.run("approved-text", "issue", CODING_REPOSITORY, ISSUE, "--output", OUTPUT)
 
-        assert (workspace.coding / OUTPUT).read_bytes().decode().replace("\r", "").rstrip("\n") == APPROVED_PLAN.rstrip("\n")
+        assert (workspace.coding / OUTPUT).read_bytes().decode().replace("\r", "").rstrip("\n") == APPROVED_PLAN.rstrip(
+            "\n"
+        )
         source = f"https://{HOST}/{CODING_REPOSITORY}/issues/{ISSUE}"
         assert printed(done.stdout) == {
             "File": OUTPUT,
@@ -91,7 +93,9 @@ class TestSources:
             f"--source {source} --approved-by {DEFAULT_LOGIN} --approved-at {MERGED_AT[:10]}",
         }
 
-    def test_an_unmerged_pull_request_is_not_an_approval(self, workspace: Workspace, planning_pull_request: int) -> None:
+    def test_an_unmerged_pull_request_is_not_an_approval(
+        self, workspace: Workspace, planning_pull_request: int
+    ) -> None:
         done = workspace.run(
             "approved-text", "pull", CODING_REPOSITORY, str(planning_pull_request), PLANNING_FILE, "--output", OUTPUT
         )

@@ -17,8 +17,8 @@ from typing import Any
 
 import yaml
 
-from tests.peer import HOST, GitHubPeer
 from tests.paths import REPO_ROOT, SAMPLE_COLLECTION, SKILL_NAMES, SKILLS_ROOT
+from tests.peer import HOST, GitHubPeer
 from tests.skills import split_frontmatter
 
 logger = logging.getLogger(__name__)
@@ -204,8 +204,17 @@ class Workspace:
     def publish(self, file: str, text: str, source: str, *flags: str) -> dict[str, str]:
         """Publish a file whose approved text is `text`, and return the fields of the result block."""
         completed = self.run(
-            "publish", file, "--type", "plan", "--approved-hash", approved_hash(text), "--source", source,
-            "--approved-at", APPROVED_AT, *flags,
+            "publish",
+            file,
+            "--type",
+            "plan",
+            "--approved-hash",
+            approved_hash(text),
+            "--source",
+            source,
+            "--approved-at",
+            APPROVED_AT,
+            *flags,
         )
         result = publication(completed.stdout)
         assert result, completed.stderr
@@ -265,10 +274,7 @@ class Workspace:
 
 def plain(frontmatter: dict[str, Any]) -> dict[str, Any]:
     """Return frontmatter with YAML dates as the ISO strings they were written as."""
-    return {
-        key: value.isoformat() if isinstance(value, datetime.date) else value
-        for key, value in frontmatter.items()
-    }
+    return {key: value.isoformat() if isinstance(value, datetime.date) else value for key, value in frontmatter.items()}
 
 
 def install_hook(hook: Path, body: str) -> None:

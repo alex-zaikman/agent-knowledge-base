@@ -44,7 +44,9 @@ def same_repository(workspace: Workspace) -> Workspace:
 def planning_pull_request(workspace: Workspace) -> int:
     """An open pull request in the coding repository that adds a plan."""
     workspace.git(workspace.coding_remote, "branch", PLANNING_BRANCH, REF_BRANCH)
-    workspace.commit(workspace.coding_remote, {PLANNING_FILE: APPROVED_PLAN}, "Plan the manifest cache", PLANNING_BRANCH)
+    workspace.commit(
+        workspace.coding_remote, {PLANNING_FILE: APPROVED_PLAN}, "Plan the manifest cache", PLANNING_BRANCH
+    )
     pull = workspace.peer.open_pull(
         CODING_REPOSITORY, PLANNING_BRANCH, REF_BRANCH, "Plan the manifest cache", "Adds the plan."
     )

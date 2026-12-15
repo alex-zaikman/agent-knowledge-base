@@ -66,7 +66,9 @@ class TestSearch:
         result = search(workspace, "--term", "best effort")
 
         found = by_name(result)[NOTIFICATIONS.id]
-        file = workspace.git_output(workspace.knowledge_remote, "show", f"{REF_BRANCH}:{NOTIFICATIONS.path}").splitlines()
+        file = workspace.git_output(
+            workspace.knowledge_remote, "show", f"{REF_BRANCH}:{NOTIFICATIONS.path}"
+        ).splitlines()
         assert {file[section["lines"][0] - 1].lstrip("# ") for section in found["sections"]} == {
             section["heading"] for section in found["sections"]
         }
@@ -89,9 +91,7 @@ class TestSearch:
 
         assert "Matched: 1 document, 1 listed" in text
 
-    def test_a_publication_whose_pull_request_was_closed_is_left_out_and_mentioned(
-        self, workspace: Workspace
-    ) -> None:
+    def test_a_publication_whose_pull_request_was_closed_is_left_out_and_mentioned(self, workspace: Workspace) -> None:
         pull = pending_plan(workspace)
         workspace.peer.close_pull(KNOWLEDGE_REPOSITORY, pull["number"])
 
@@ -186,9 +186,7 @@ class TestSearch:
         assert {found["path"].split("/")[0] for found in by_prefix["documents"]} == {"plans"}
 
     def test_an_invalid_document_is_reported_and_never_used_as_evidence(self, workspace: Workspace) -> None:
-        broken = (
-            "---\nid: PLAN-1\nstatus: active\napproved_hash: not-a-hash\n---\n# Retry forever\n\nAlways retry.\n"
-        )
+        broken = "---\nid: PLAN-1\nstatus: active\napproved_hash: not-a-hash\n---\n# Retry forever\n\nAlways retry.\n"
         workspace.commit(workspace.knowledge_remote, {"plans/PLAN-1.md": broken}, "Add a broken document")
 
         result = search(workspace, *RETRY)
@@ -204,9 +202,7 @@ class TestSearch:
         assert (shown.returncode, shown.stdout.endswith(APPROVED_PLAN)) == (0, True)
         assert f"pending review on {pull['headRefName']}" in shown.stdout.splitlines()[0]
 
-    def test_show_prints_a_document_only_at_the_base_commit_or_a_publication_branch(
-        self, workspace: Workspace
-    ) -> None:
+    def test_show_prints_a_document_only_at_the_base_commit_or_a_publication_branch(self, workspace: Workspace) -> None:
         workspace.git(workspace.knowledge_remote, "branch", "private", REF_BRANCH)
         private = workspace.commit(workspace.knowledge_remote, {"plans/secret.md": "# Secret\n"}, "Private", "private")
         base = workspace.refs(workspace.knowledge_remote)[f"refs/heads/{REF_BRANCH}"]

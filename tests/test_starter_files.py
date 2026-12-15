@@ -7,8 +7,8 @@ from pathlib import Path
 import pytest
 import yaml
 
-from tests.paths import SAMPLE_COLLECTION, STARTER_ROOT
 from agent_knowledge_base import document
+from tests.paths import SAMPLE_COLLECTION, STARTER_ROOT
 from tests.skills import split_frontmatter
 
 SAMPLE_KNOWLEDGE = SAMPLE_COLLECTION / ".knowledge"
@@ -18,13 +18,9 @@ SAMPLE_DOCUMENTS = sorted(
     for path in (SAMPLE_COLLECTION / directory).glob("*.md")
 )
 APPROVED_SAMPLE_DOCUMENTS = [
-    path
-    for path in SAMPLE_DOCUMENTS
-    if "approved_hash" in split_frontmatter((SAMPLE_COLLECTION / path).read_text())[0]
+    path for path in SAMPLE_DOCUMENTS if "approved_hash" in split_frontmatter((SAMPLE_COLLECTION / path).read_text())[0]
 ]
-GUIDANCE_AND_TEMPLATES = sorted(
-    path.relative_to(STARTER_ROOT) for path in STARTER_ROOT.rglob("*.md")
-)
+GUIDANCE_AND_TEMPLATES = sorted(path.relative_to(STARTER_ROOT) for path in STARTER_ROOT.rglob("*.md"))
 ISSUE_EXAMPLE_CONFIGURATION = {
     "version": 1,
     "documents": {

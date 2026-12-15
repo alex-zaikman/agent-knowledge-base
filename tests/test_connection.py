@@ -127,12 +127,17 @@ class TestStops:
 
     def test_a_named_ref_is_the_branch_that_is_read(self, workspace: Workspace) -> None:
         workspace.git(workspace.knowledge_remote, "branch", "release", "main")
-        release = workspace.commit(workspace.knowledge_remote, {"plans/only-here.md": "# Retry on release\n"}, "Release", "release")
+        release = workspace.commit(
+            workspace.knowledge_remote, {"plans/only-here.md": "# Retry on release\n"}, "Release", "release"
+        )
         (workspace.coding / CONNECTION_FILE).write_text(connection("acme/knowledge") + "ref: release\n")
 
         result = workspace.search("--term", "release")
 
-        assert (result["revision"], [found["path"] for found in result["documents"]]) == (release, ["plans/only-here.md"])
+        assert (result["revision"], [found["path"] for found in result["documents"]]) == (
+            release,
+            ["plans/only-here.md"],
+        )
 
     def test_publish_guidance_prints_the_template_and_instructions_from_the_base_commit(
         self, workspace: Workspace

@@ -53,7 +53,9 @@ def from_merged_pull(directory: Path, repository: str, number: str, path: str, o
     git = Git(directory)
     commit = pull["mergeCommit"]["oid"]
     try:
-        git.raw("fetch", "--quiet", "origin", f"+refs/heads/{pull['baseRefName']}:refs/remotes/origin/{pull['baseRefName']}")
+        git.raw(
+            "fetch", "--quiet", "origin", f"+refs/heads/{pull['baseRefName']}:refs/remotes/origin/{pull['baseRefName']}"
+        )
     except GitError as error:
         raise ApprovedTextError(f"Could not fetch the merge commit: {error}") from error
     text = git.show(commit, path)
