@@ -361,10 +361,10 @@ Not yet exercised: LanceDB's `create_index(config=FTS())` form (the probed `crea
 
 - **Configuration.** Adds optional `embedding.model` and `chunking.max_characters` to `.knowledge/config.yaml` schema version 1. Existing configurations are unaffected. `embedding.model` is required only by `agent-knowledge-base build`.
 - **CLI.** Adds `agent-knowledge-base build`, `agent-knowledge-base pull`, and the indexed path of `agent-knowledge-base search`, plus the global `--cache-dir`. New surface; nothing is renamed.
-- **Index format.** `INDEX_FORMAT` starts at 1. The manifest fields and the row schema are a wire shape between a builder and a reader of possibly different toolkit versions; a reader rejects a format, engine version, or model it cannot read and reports the toolkit version to install. Upgrade order: readers first, then the workflow pin, whenever a release changes any of the three. Release notes must say when one does, in `CHANGELOG.md` (#1) and `docs/upgrading.md` (#5).
+- **Index format.** `INDEX_FORMAT` starts at 1. The manifest fields and the row schema are a wire shape between a builder and a reader of possibly different toolkit versions; a reader rejects a format, engine version, or model it cannot read and reports the toolkit version to install. Upgrade order: readers first, then the workflow pin, whenever a release changes any of the three. Release notes must say when one does, in `CHANGELOG.md` (#1) and the upgrade section of `docs/setup.md`.
 - **Workflow.** New public entry point `knowledge-index.yml` with no secrets and no inputs. Callers must grant `contents: read` and `actions: write`. Consumers pin a commit SHA.
 - **Skill.** `knowledge-search` gains an optional reference. Behaviour without `agent-knowledge-base` is unchanged.
-- **Versioning.** One Git commit of the blueprint carries the workflow and the package it installs, so they cannot drift. #1 owns release numbering and `CHANGELOG.md`; #5 owns `docs/upgrading.md`.
+- **Versioning.** One Git commit of the blueprint carries the workflow and the package it installs, so they cannot drift. #1 owns release numbering and `CHANGELOG.md`; `docs/setup.md` owns the upgrade steps; #5 writes no `docs/upgrading.md`.
 
 ## 7. Cross-cutting
 
