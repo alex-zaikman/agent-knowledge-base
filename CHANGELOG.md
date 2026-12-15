@@ -5,6 +5,23 @@ One version covers everything in this repository. Releases are Git tags
 supported configuration schema version or changes a documented behavior
 incompatibly.
 
+## 0.2.0
+
+Supported configuration schema versions: 1.
+
+- `agent-knowledge-base mcp`: a local, read-only MCP server with two tools,
+  `search` and `get_document`, installed with the `mcp` extra. It calls the
+  same engine as the command, fetches on every call, and cannot publish.
+- `approved-text --json`.
+- `show` refuses a plan whose pull request was closed without a merge, as
+  `search` already left it out. It used to print it as pending review.
+- A revision from an earlier search, refused once the branch has moved, now
+  says to search again.
+- Examples of a team's own skill and script in `examples/`.
+- CI on Linux and macOS, through `just ci`; lint and format checks in
+  `just check`; `just install-check` for an install with no credential.
+- The hosts record for Codex, Claude Code, and Cursor in `docs/hosts.md`.
+
 ## 0.1.0
 
 Supported configuration schema versions: 1.

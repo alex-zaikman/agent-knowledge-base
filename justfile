@@ -1,9 +1,32 @@
 # Every check in this repository is defined here. Documents and CI call these recipes.
 
-# Deterministic tests.
-check:
-    uv run pytest
+# Lint, format check, and the deterministic tests. No paid run.
+check: lint format-check test
+
+lint:
+    uv run ruff check .
+
+format-check:
+    uv run ruff format --check .
+
+# Deterministic tests, the MCP adapter's included, in parallel. Pass pytest arguments to narrow them.
+test *args:
+    uv run --all-extras pytest -n auto {{args}}
 
 # Paid agent-run tests. Pass pytest arguments to narrow or parallelize, e.g. `just test-agent -n 4`.
 test-agent *args:
-    uv run pytest -m agent_eval {{args}}
+    uv run --all-extras pytest -m agent_eval {{args}}
+
+# The wheel and the source distribution.
+build:
+    uv build
+
+workflow-check:
+    uv run actionlint
+
+# What CI runs.
+ci: check build workflow-check
+
+# Install a public tag or commit with no credential, four ways, and check each install.
+install-check ref:
+    scripts/install-check.sh {{ref}}

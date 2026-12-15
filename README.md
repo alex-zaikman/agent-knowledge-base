@@ -9,7 +9,7 @@ There are already tools for searching project docs and managing decision records
 The basic setup needs a private Git repo, local text search, and the coding agent you already use. There’s no service to run or additional subscription to buy. Optional local vector search can help when the agent describes a problem in different words from the plan. Returning just the relevant passages can save input tokens compared with loading entire plans.
 
 > [!NOTE]
-> **Status: early.** Publishing and searching work today and are covered by tests and a live run on GitHub. Semantic search and an MCP server are planned. See the [milestones](https://github.com/alex-zaikman/agent-knowledge-base/issues).
+> **Status: early.** Publishing and searching work today and are covered by tests and a live run on GitHub, and an optional MCP server serves search to agents that do not load skills. Semantic search is planned. See the [milestones](https://github.com/alex-zaikman/agent-knowledge-base/issues).
 
 ## How it works
 
@@ -60,14 +60,14 @@ You need Git, Python 3.11 or later, and [uv](https://docs.astral.sh/uv/). The [G
 
 ```sh
 # 1. Install the command
-uv tool install "agent-knowledge-base @ git+https://github.com/alex-zaikman/agent-knowledge-base@v0.1.0"
+uv tool install "agent-knowledge-base @ git+https://github.com/alex-zaikman/agent-knowledge-base@v0.2.0"
 
 # 2. In the repository that will hold the knowledge
 agent-knowledge-base init
 
 # 3. In each coding repository
 agent-knowledge-base init --repository your-org/your-knowledge --project your-app
-npx skills@1.10.1 add alex-zaikman/agent-knowledge-base@v0.1.0 --skill knowledge-publish --skill knowledge-search -a claude-code -a universal -y
+npx skills@1.10.1 add alex-zaikman/agent-knowledge-base@v0.2.0 --skill knowledge-publish --skill knowledge-search -a claude-code -a universal -y
 ```
 
 `init` only creates missing files and commits nothing, so you review what it wrote.
@@ -76,6 +76,9 @@ npx skills@1.10.1 add alex-zaikman/agent-knowledge-base@v0.1.0 --skill knowledge
 | --- | --- |
 | [Setup guide](docs/setup.md) | Install, connect repositories, set permissions, and upgrade |
 | [Reference](docs/reference.md) | Look up a configuration field, a document field, or what a result means |
+| [MCP server](docs/mcp.md) | Search from an agent that speaks MCP |
+| [Hosts](docs/hosts.md) | Configure Codex, Claude Code, or Cursor, and see what was checked on each |
+| [Examples](examples/README.md) | Publish from your own skill or a CI job |
 | [Changelog](CHANGELOG.md) | See what a release contains |
 
 ## What you can rely on
@@ -85,6 +88,7 @@ npx skills@1.10.1 add alex-zaikman/agent-knowledge-base@v0.1.0 --skill knowledge
 - **Publishing twice is safe.** The same text always leads to the same branch and the same pull request.
 - **Answers cite a commit.** A source link points at the revision that was searched, so it still shows the same text next year.
 - **Your layout.** You choose the document types, their directories, and the path pattern of new files. Operators can set the connection and search preferences with `AKB_` environment variables.
+- **Searching never changes anything.** The skills, the command, and the MCP server read only from a freshly fetched commit, and the MCP server has no way to publish.
 - **Nothing else to run.** No service, no CI job, no model download, no stored credentials.
 
 ## Further reading
@@ -96,7 +100,8 @@ npx skills@1.10.1 add alex-zaikman/agent-knowledge-base@v0.1.0 --skill knowledge
 ## Contributing
 
 ```sh
-just check        # deterministic tests, about half a minute
+just check        # lint, format check, and deterministic tests, under a minute
+just ci           # what CI runs: check, then build and lint the workflow
 just test-agent   # paid tests that run a real agent; needs the Claude Code CLI
 ```
 
