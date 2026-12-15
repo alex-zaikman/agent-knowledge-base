@@ -28,7 +28,6 @@ from tests.peer import DEFAULT_LOGIN, HOST, PullState
 from tests.plans import (
     APPROVED_PLAN,
     COMPETING_NOTIFICATIONS,
-    WIKI_SOURCE,
     LOG_RETENTION,
     LOG_RETENTION_PATH,
     NOTIFICATIONS,
@@ -43,6 +42,7 @@ from tests.plans import (
     SECOND_REVISION,
     SOURCE,
     THIRD_REVISION,
+    WIKI_SOURCE,
 )
 
 MAIN = f"refs/heads/{REF_BRANCH}"
@@ -133,9 +133,7 @@ class TestFirstPublication:
             f"https://{HOST}/{KNOWLEDGE_REPOSITORY}/compare/{REF_BRANCH}...{PLAN_BRANCH}?quick_pull=1",
         )
 
-    def test_direct_commit_strategy_puts_the_document_on_the_ref_branch(
-        self, workspace: Workspace, plan: Path
-    ) -> None:
+    def test_direct_commit_strategy_puts_the_document_on_the_ref_branch(self, workspace: Workspace, plan: Path) -> None:
         base = workspace.configure(workspace.knowledge_remote, publish=DIRECT_COMMIT)
 
         result = workspace.publish(PLAN_FILE, APPROVED_PLAN, SOURCE)
@@ -203,10 +201,14 @@ class TestFirstPublication:
 class TestFilePath:
     """A team chooses where a new document goes with the type's `path` pattern."""
 
-    def test_a_new_document_is_written_where_the_type_s_path_pattern_says(self, workspace: Workspace, plan: Path) -> None:
+    def test_a_new_document_is_written_where_the_type_s_path_pattern_says(
+        self, workspace: Workspace, plan: Path
+    ) -> None:
         pattern = {"plan": {"directory": "plans", "path": "{year}/{project}/{slug}.md"}}
         workspace.commit(
-            workspace.knowledge_remote, {CONFIGURATION_FILE: changed_configuration(documents=pattern)}, "Choose a layout"
+            workspace.knowledge_remote,
+            {CONFIGURATION_FILE: changed_configuration(documents=pattern)},
+            "Choose a layout",
         )
         path = f"plans/{APPROVED_AT[:4]}/{PROJECT}/{PLAN_SLUG}.md"
 
@@ -322,7 +324,18 @@ class TestRefusals:
     def test_no_flag_makes_a_pull_request_repository_take_a_direct_commit(
         self, workspace: Workspace, plan: Path
     ) -> None:
-        completed = workspace.run("publish", PLAN_FILE, "--type", "plan", "--approved-hash", PLAN_HASH, "--source", SOURCE, "--strategy", "direct_commit")
+        completed = workspace.run(
+            "publish",
+            PLAN_FILE,
+            "--type",
+            "plan",
+            "--approved-hash",
+            PLAN_HASH,
+            "--source",
+            SOURCE,
+            "--strategy",
+            "direct_commit",
+        )
 
         assert completed.returncode == 2
         assert list(workspace.refs(workspace.knowledge_remote)) == [MAIN]
@@ -398,7 +411,9 @@ class TestConcurrency:
         competing_file = NOTIFICATIONS_FILE.replace("tags: [notifications]", "tags: [notifications, delivery]")
         competing_commit = workspace.commit_on_first_push({NOTIFICATIONS.path: competing_file})
 
-        result = workspace.publish(PLAN_FILE, REVISED_NOTIFICATIONS, NOTIFICATIONS_SOURCE, "--revises", NOTIFICATIONS.id)
+        result = workspace.publish(
+            PLAN_FILE, REVISED_NOTIFICATIONS, NOTIFICATIONS_SOURCE, "--revises", NOTIFICATIONS.id
+        )
 
         assert result["Publication"] == NOT_PUBLISHED
         assert workspace.refs(workspace.knowledge_remote) == {MAIN: competing_commit}
@@ -422,7 +437,9 @@ class TestConcurrency:
         plan.write_text(REVISED_NOTIFICATIONS)
         before = workspace.remote_state()
 
-        result = workspace.publish(PLAN_FILE, REVISED_NOTIFICATIONS, NOTIFICATIONS_SOURCE, "--revises", NOTIFICATIONS.id)
+        result = workspace.publish(
+            PLAN_FILE, REVISED_NOTIFICATIONS, NOTIFICATIONS_SOURCE, "--revises", NOTIFICATIONS.id
+        )
 
         assert (result["Publication"], workspace.remote_state()) == (NOT_PUBLISHED, before)
         assert branch in result["Reason"]
@@ -474,16 +491,25 @@ class TestLifecycle:
         revised_hash = approved_hash(REVISED_NOTIFICATIONS)
         branch = f"knowledge/{NOTIFICATIONS.id}/{revised_hash[:HASH12]}"
 
-        result = workspace.publish(PLAN_FILE, REVISED_NOTIFICATIONS, NOTIFICATIONS_SOURCE, "--revises", NOTIFICATIONS.id)
+        result = workspace.publish(
+            PLAN_FILE, REVISED_NOTIFICATIONS, NOTIFICATIONS_SOURCE, "--revises", NOTIFICATIONS.id
+        )
 
         assert result["Publication"] == PENDING
         assert changed_paths(workspace, branch) == [NOTIFICATIONS.path]
         assert workspace.document(workspace.knowledge_remote, branch, NOTIFICATIONS.path) == (
             NOTIFICATIONS.frontmatter
-            | {"review_board": "architecture", "approved_by": DEFAULT_LOGIN, "approved_at": APPROVED_AT, "approved_hash": revised_hash},
+            | {
+                "review_board": "architecture",
+                "approved_by": DEFAULT_LOGIN,
+                "approved_at": APPROVED_AT,
+                "approved_hash": revised_hash,
+            },
             REVISED_NOTIFICATIONS,
         )
-        assert "# set by the board" in workspace.git(workspace.knowledge_remote, "show", f"{branch}:{NOTIFICATIONS.path}")
+        assert "# set by the board" in workspace.git(
+            workspace.knowledge_remote, "show", f"{branch}:{NOTIFICATIONS.path}"
+        )
 
     def test_a_replacement_adds_the_new_document_and_marks_the_original_superseded_in_one_commit(
         self, workspace: Workspace, plan: Path
@@ -530,7 +556,9 @@ class TestLifecycle:
         for revision in (APPROVED_PLAN, SECOND_REVISION):
             frontmatter = published_frontmatter(PLAN_ID, revision, SOURCE)
             kept_branch = workspace.publication_branch(PLAN_PATH, frontmatter, revision)
-            pull = workspace.peer.open_pull(KNOWLEDGE_REPOSITORY, kept_branch, REF_BRANCH, "knowledge: the plan", "Publishes it.")
+            pull = workspace.peer.open_pull(
+                KNOWLEDGE_REPOSITORY, kept_branch, REF_BRANCH, "knowledge: the plan", "Publishes it."
+            )
             workspace.merge(KNOWLEDGE_REPOSITORY, pull["number"], squash=True)
         plan.write_text(THIRD_REVISION)
         before = workspace.refs(workspace.knowledge_remote)

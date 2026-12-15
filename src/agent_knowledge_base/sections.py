@@ -40,7 +40,14 @@ def split(body: str) -> list[Section]:
             parent = heading
         ancestry = (parent,) if tag == "h2" and parent else ()
         sections.append(
-            Section(level=int(tag[1]), heading=heading, ancestry=ancestry, start=first + 1, end=following, anchor=_anchor(heading, used))
+            Section(
+                level=int(tag[1]),
+                heading=heading,
+                ancestry=ancestry,
+                start=first + 1,
+                end=following,
+                anchor=_anchor(heading, used),
+            )
         )
     return sections
 

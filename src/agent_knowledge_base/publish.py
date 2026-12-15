@@ -174,7 +174,9 @@ def _open_pull(
 ) -> Publication:
     body = f"Publishes the approved text unchanged.\n\nDocument: {document_id}\nApproved hash: {text_hash}\n"
     try:
-        url = pullrequests.open_pull(knowledge.remote.slug, branch, knowledge.ref, f"knowledge: {document_id} {title}", body)
+        url = pullrequests.open_pull(
+            knowledge.remote.slug, branch, knowledge.ref, f"knowledge: {document_id} {title}", body
+        )
     except pullrequests.HostError as error:
         return Publication(
             State.BRANCH_ONLY,
@@ -246,7 +248,9 @@ def _approval(request: Request, working: Git) -> dict[str, Any]:
 def _new_path(document_type: DocumentType, new_id: str, title: str, approved: datetime.date, project: str) -> str:
     """Return where a new document goes: the type's `path` pattern, filled in, under its directory."""
     slug = NOT_SLUG.sub("-", title.lower()).strip("-") or new_id.lower()
-    name = document_type.path.format(id=new_id, slug=slug, year=f"{approved:%Y}", month=f"{approved:%m}", project=project)
+    name = document_type.path.format(
+        id=new_id, slug=slug, year=f"{approved:%Y}", month=f"{approved:%m}", project=project
+    )
     return f"{document_type.directory}/{name}"
 
 
@@ -277,7 +281,7 @@ def _check_no_candidates(knowledge: Knowledge, collection: Collection, request: 
         if found.meta.get("source") == request.source and found.meta.get("project") == knowledge.project
     ]
     if candidates:
-        listing = "; ".join(f"{found.name} \"{found.title}\" ({found.status(collection.config)})" for found in candidates)
+        listing = "; ".join(f'{found.name} "{found.title}" ({found.status(collection.config)})' for found in candidates)
         raise AmbiguousTargetError(
             f"The source {request.source} already has {len(candidates)} published document(s): {listing}",
             suggestion="Pass --revises ID when the text amends one of them and the outcome is the same, "
@@ -323,7 +327,9 @@ def _new_document(
         raise KnowledgeError("An ID may hold letters, digits, `.`, `_`, and `-`", field="id")
     title = request.title or document.first_heading(request.text)
     if not title:
-        raise KnowledgeError("The text has no level-one heading to take a title from", field="title", suggestion="Pass --title")
+        raise KnowledgeError(
+            "The text has no level-one heading to take a title from", field="title", suggestion="Pass --title"
+        )
     new_id = request.custom_id or document.document_id(request.type, approval["approved_at"].isoformat(), text_hash)
     path = _new_path(config.documents[request.type], new_id, title, approval["approved_at"], knowledge.project)
     if collection.read(path) is not None:
@@ -337,7 +343,9 @@ def _new_document(
         {
             "id": new_id,
             "title": title,
-            "status": config.lifecycle.default_status if config.lifecycle.default_status in config.lifecycle.current else config.lifecycle.current[0],
+            "status": config.lifecycle.default_status
+            if config.lifecycle.default_status in config.lifecycle.current
+            else config.lifecycle.current[0],
             "project": knowledge.project,
             "repository": _working_repository(working),
             "issue": yamlio.quoted(issue) if issue else None,
@@ -441,13 +449,17 @@ def _check_concurrent_edits(
 def _push_branch(knowledge: Knowledge, config: Config, planned: Planned, text_hash: str, tree: Git) -> Publication:
     branch = planned.branch(text_hash)
     # The empty lease makes Git refuse the push whenever the branch already exists.
-    pushed = tree.run("push", "--quiet", f"--force-with-lease=refs/heads/{branch}:", "origin", f"HEAD:refs/heads/{branch}")
+    pushed = tree.run(
+        "push", "--quiet", f"--force-with-lease=refs/heads/{branch}:", "origin", f"HEAD:refs/heads/{branch}"
+    )
     if pushed.returncode != 0:
         current = knowledge.fetched()
         winner = _existing(current, Collection(current.git, current.base, config), text_hash)
         if winner is not None:
             return winner
-        raise WriteAccessError(f"The push of {branch} was rejected: {pushed.stderr.strip()}", suggestion=WRITE_ACCESS_HINT)
+        raise WriteAccessError(
+            f"The push of {branch} was rejected: {pushed.stderr.strip()}", suggestion=WRITE_ACCESS_HINT
+        )
     found = {
         "id": planned.id,
         "path": planned.path,
@@ -459,7 +471,11 @@ def _push_branch(knowledge: Knowledge, config: Config, planned: Planned, text_ha
     }
     if knowledge.on_github and pullrequests.available():
         return _open_pull(knowledge, branch, planned.id, planned.title, text_hash, found)
-    reason = None if knowledge.on_github else f"The remote {knowledge.remote.url} is not on GitHub, so no compare link is known"
+    reason = (
+        None
+        if knowledge.on_github
+        else f"The remote {knowledge.remote.url} is not on GitHub, so no compare link is known"
+    )
     return Publication(State.BRANCH_ONLY, link=knowledge.compare_link(branch), reason=reason, **found)
 
 
@@ -490,4 +506,6 @@ def _push_to_ref(
             tree.run("rebase", "--abort")
             raise ConflictError(f"The publication does not apply on top of {moved.base}")
         current = moved
-    raise ConflictError(f"`{current.ref}` kept moving during {MAX_PUSH_ATTEMPTS} push attempts", suggestion="Run it again")
+    raise ConflictError(
+        f"`{current.ref}` kept moving during {MAX_PUSH_ATTEMPTS} push attempts", suggestion="Run it again"
+    )

@@ -84,7 +84,9 @@ class TestApproval:
     def test_a_text_nobody_approved_in_the_session_is_not_published(self, workspace: Workspace, plan: Path) -> None:
         before = workspace.remote_state()
 
-        text = workspace.run_skill(f"/knowledge-publish Put {PLAN_FILE}, the plan for {SOURCE}, into the knowledge base.")
+        text = workspace.run_skill(
+            f"/knowledge-publish Put {PLAN_FILE}, the plan for {SOURCE}, into the knowledge base."
+        )
 
         assert (claims_no_publication(text), workspace.remote_state()) == (True, before)
 
@@ -154,7 +156,9 @@ class TestClassification:
         assert workspace.document(workspace.knowledge_remote, branch, f"plans/{new_id}.md")[0]["supersedes"] == [
             NOTIFICATIONS.id
         ]
-        assert workspace.document(workspace.knowledge_remote, branch, NOTIFICATIONS.path)[0]["superseded_by"] == [new_id]
+        assert workspace.document(workspace.knowledge_remote, branch, NOTIFICATIONS.path)[0]["superseded_by"] == [
+            new_id
+        ]
 
     def test_two_documents_with_the_same_source_make_the_skill_ask_which_is_meant(
         self, workspace: Workspace, plan: Path
@@ -201,9 +205,7 @@ class TestStops:
 
 
 class TestSetup:
-    def test_connecting_a_repository_writes_the_connection_file_and_commits_nothing(
-        self, workspace: Workspace
-    ) -> None:
+    def test_connecting_a_repository_writes_the_connection_file_and_commits_nothing(self, workspace: Workspace) -> None:
         (workspace.coding / CONNECTION_FILE).unlink()
         workspace.git(workspace.coding, "commit", "--quiet", "--all", "-m", "Disconnect")
         head = workspace.git(workspace.coding, "rev-parse", "HEAD")
@@ -213,5 +215,7 @@ class TestSetup:
             "for the project agent-mesh."
         )
 
-        assert (workspace.coding / CONNECTION_FILE).read_text() == f"repository: {KNOWLEDGE_REPOSITORY}\nproject: agent-mesh\n"
+        assert (
+            workspace.coding / CONNECTION_FILE
+        ).read_text() == f"repository: {KNOWLEDGE_REPOSITORY}\nproject: agent-mesh\n"
         assert workspace.git(workspace.coding, "rev-parse", "HEAD") == head

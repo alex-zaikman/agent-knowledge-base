@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import json
-from importlib.metadata import version
 from dataclasses import dataclass, field
+from importlib.metadata import version
 from pathlib import Path
 
 from agent_knowledge_base import config, document, resources, yamlio
@@ -40,7 +40,9 @@ def root_of(directory: Path) -> Path:
     try:
         return Path(Git(directory).out("rev-parse", "--show-toplevel"))
     except GitError as error:
-        raise KnowledgeError(f"{directory} is not inside a Git repository", suggestion="Run `git init` first") from error
+        raise KnowledgeError(
+            f"{directory} is not inside a Git repository", suggestion="Run `git init` first"
+        ) from error
 
 
 def scaffold(root: Path, summary: Summary) -> None:
@@ -125,7 +127,9 @@ def _report_skills(root: Path, summary: Summary) -> None:
         if name not in locked and not any((root / directory / name).is_dir() for directory in SKILL_DIRECTORIES)
     ]
     if missing:
-        summary.notes.append(f"Skills: {', '.join(missing)} not installed. Install them with:\n  {skills_install_command()}")
+        summary.notes.append(
+            f"Skills: {', '.join(missing)} not installed. Install them with:\n  {skills_install_command()}"
+        )
     else:
         summary.notes.append("Skills: already installed")
 

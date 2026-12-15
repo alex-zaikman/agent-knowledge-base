@@ -24,9 +24,7 @@ CONNECT_HINT = (
     f"or set {settings.variable('repository')} and {settings.variable('project')}"
 )
 SLUG = re.compile(r"[A-Za-z0-9._-]+/[A-Za-z0-9._-]+")
-REMOTE_URL = re.compile(
-    r"(?:[a-z+]+://(?:[^@/]+@)?|[^@/]+@)(?P<host>[^/:]+)(?::\d+)?[/:](?P<slug>.+?)(?:\.git)?/?"
-)
+REMOTE_URL = re.compile(r"(?:[a-z+]+://(?:[^@/]+@)?|[^@/]+@)(?P<host>[^/:]+)(?::\d+)?[/:](?P<slug>.+?)(?:\.git)?/?")
 
 
 @dataclass(frozen=True)

@@ -96,14 +96,16 @@ class Collection:
     def landed(self, text_hash: str) -> str | None:
         """Return the newest commit in this commit's history that added or removed a hash, if any."""
         needle = f"{HASH_FIELD}{text_hash[:BRANCH_HASH_LENGTH]}"
-        return self.git.out("log", "-1", "--format=%H", f"-S{needle}", self.commit, "--", *self.config.directories) or None
+        return (
+            self.git.out("log", "-1", "--format=%H", f"-S{needle}", self.commit, "--", *self.config.directories) or None
+        )
 
     def unmerged(self, branch: PublicationBranch) -> Document | None:
         """Return the document a publication branch proposes, or None when the branch has landed."""
         if self.landed(branch.hash_prefix):
             return None
-        changed = self.git.lines("diff", "--name-only", f"{self.commit}...{branch.commit}", "--", *self.config.directories)
-        proposed = Collection(self.git, branch.commit, self.config).valid(changed)
-        return next(
-            (found for found in proposed if (found.approved_hash or "").startswith(branch.hash_prefix)), None
+        changed = self.git.lines(
+            "diff", "--name-only", f"{self.commit}...{branch.commit}", "--", *self.config.directories
         )
+        proposed = Collection(self.git, branch.commit, self.config).valid(changed)
+        return next((found for found in proposed if (found.approved_hash or "").startswith(branch.hash_prefix)), None)

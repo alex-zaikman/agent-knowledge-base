@@ -39,9 +39,7 @@ class GitHubPeer:
     remotes_root: Path
 
     def create(self) -> None:
-        self.state_file.write_text(
-            json.dumps({"signed_in": True, "login": DEFAULT_LOGIN, "pulls": {}, "issues": {}})
-        )
+        self.state_file.write_text(json.dumps({"signed_in": True, "login": DEFAULT_LOGIN, "pulls": {}, "issues": {}}))
 
     @contextmanager
     def _state(self) -> Iterator[dict[str, Any]]:

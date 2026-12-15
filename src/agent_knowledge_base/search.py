@@ -18,9 +18,58 @@ SCOPE_COLLECTION = "collection"
 MIN_WORD_LENGTH = 3
 # Words of a question that say nothing about its subject. A `--term` is always kept as given.
 STOP_WORDS = frozenset(
-    "about after all also and any are because been before but can did does for from had has have how into its "
-    "not our out over should than that the their them then there these they this was were what when where which "
-    "who why will with would you your".split()
+    [
+        "about",
+        "after",
+        "all",
+        "also",
+        "and",
+        "any",
+        "are",
+        "because",
+        "been",
+        "before",
+        "but",
+        "can",
+        "did",
+        "does",
+        "for",
+        "from",
+        "had",
+        "has",
+        "have",
+        "how",
+        "into",
+        "its",
+        "not",
+        "our",
+        "out",
+        "over",
+        "should",
+        "than",
+        "that",
+        "the",
+        "their",
+        "them",
+        "then",
+        "there",
+        "these",
+        "they",
+        "this",
+        "was",
+        "were",
+        "what",
+        "when",
+        "where",
+        "which",
+        "who",
+        "why",
+        "will",
+        "with",
+        "would",
+        "you",
+        "your",
+    ]
 )
 
 
@@ -108,9 +157,7 @@ def search(knowledge: Knowledge, config: Config, query: Query) -> SearchResult:
         ref=knowledge.ref,
         total_matched=len({found.name for found in matches} | {found.document.name for found in pending}),
         truncated=direct < len(matches),
-        documents=tuple(
-            _found(knowledge, collection, found, query, through, superseding) for found, through in kept
-        )
+        documents=tuple(_found(knowledge, collection, found, query, through, superseding) for found, through in kept)
         + tuple(pending),
         invalid_documents=tuple(invalid),
         unresolved_links=tuple(unresolved),
@@ -120,7 +167,9 @@ def search(knowledge: Knowledge, config: Config, query: Query) -> SearchResult:
     )
 
 
-def _matches(knowledge: Knowledge, collection: Collection, query: Query) -> tuple[list[Document], list[tuple[str, str]]]:
+def _matches(
+    knowledge: Knowledge, collection: Collection, query: Query
+) -> tuple[list[Document], list[tuple[str, str]]]:
     """Return the in-scope documents that contain a term, most matching lines first, and the invalid ones."""
     counts = _matching_lines(collection, query.terms) if query.terms else dict.fromkeys(collection.paths(), 0)
     matches, invalid = [], []
@@ -130,7 +179,11 @@ def _matches(knowledge: Knowledge, collection: Collection, query: Query) -> tupl
         except DocumentError as error:
             invalid.append((path, str(error)))
             continue
-        if found and _allowed(found, query, collection.config) and _in_project(found, query, knowledge, collection.config):
+        if (
+            found
+            and _allowed(found, query, collection.config)
+            and _in_project(found, query, knowledge, collection.config)
+        ):
             matches.append(found)
     return matches, invalid
 
