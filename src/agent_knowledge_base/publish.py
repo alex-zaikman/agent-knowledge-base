@@ -178,6 +178,10 @@ def _open_pull(
             knowledge.remote.slug, branch, knowledge.ref, f"knowledge: {document_id} {title}", body
         )
     except pullrequests.HostError as error:
+        # A concurrent run of the same publication may have opened it between our lookup and our request.
+        opened = _open_pull_of(knowledge, branch)
+        if opened is not None:
+            return Publication(State.PENDING, link=opened.url, **found)
         return Publication(
             State.BRANCH_ONLY,
             link=knowledge.compare_link(branch),
@@ -185,6 +189,14 @@ def _open_pull(
             **found,
         )
     return Publication(State.PENDING, link=url, **found)
+
+
+def _open_pull_of(knowledge: Knowledge, branch: str) -> pullrequests.PullRequest | None:
+    try:
+        pull = pullrequests.find(knowledge.remote.slug, branch)
+    except pullrequests.HostError:
+        return None
+    return pull if pull is not None and pull.state == pullrequests.OPEN else None
 
 
 def _require_type(config: Config, document_type: str) -> None:

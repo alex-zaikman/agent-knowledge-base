@@ -17,6 +17,8 @@ Supported configuration schema versions: 1.
   `search` already left it out. It used to print it as pending review.
 - A revision from an earlier search, refused once the branch has moved, now
   says to search again.
+- Two runs that publish the same text at once both report its pull request.
+  The slower one used to report a pushed branch without one.
 - Examples of a team's own skill and script in `examples/`.
 - CI on Linux and macOS, through `just ci`; lint and format checks in
   `just check`; `just install-check` for an install with no credential.
