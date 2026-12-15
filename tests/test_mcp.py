@@ -1,0 +1,309 @@
+"""The MCP adapter answers as the command does, through the real stdio boundary, and changes nothing."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+from typing import Any
+
+import pytest
+
+from agent_knowledge_base import scaffold
+from tests.kit import CONNECTION_FILE, KNOWLEDGE_REPOSITORY, PACKAGE, Workspace, connection
+from tests.plans import NOTIFICATIONS
+from tests.test_search import PENDING, PENDING_ID, PENDING_PATH, by_name, pending_plan
+
+pytestmark = pytest.mark.anyio
+
+WEBHOOKS_ID = "PLAN-20261125-7f1165"
+QUESTION = "Why are failed status notifications not retried?"
+UNDECLARED = {"repository": "acme/public-wiki", "ref": "main", "strategy": "direct"}
+LEGACY_PROTOCOL = "2025-11-25"
+
+
+@pytest.fixture
+def anyio_backend() -> str:
+    return "asyncio"
+
+
+async def call(client: Any, tool: str, arguments: dict[str, Any]) -> Any:
+    """Call a tool and return its result, proving the tool answered rather than failed."""
+    result = await client.call_tool(tool, arguments)
+    assert not result.is_error, result.content[0].text
+    return result.structured_content
+
+
+def working_tree(workspace: Workspace) -> tuple[str, str, str]:
+    """Return what a read must leave alone in the coding repository: its status, index, and branch."""
+    return (
+        workspace.git(workspace.coding, "status", "--porcelain", "--untracked-files=all"),
+        workspace.git(workspace.coding, "ls-files", "--stage"),
+        workspace.git(workspace.coding, "rev-parse", "--abbrev-ref", "HEAD"),
+    )
+
+
+class TestTools:
+    @pytest.mark.parametrize("mode", ["auto", "legacy"])
+    async def test_exactly_two_read_only_tools_are_listed_on_either_handshake(
+        self, workspace: Workspace, mode: str
+    ) -> None:
+        async with workspace.mcp_session(mode) as client:
+            tools = (await client.list_tools()).tools
+
+            assert {tool.name: tool.annotations.read_only_hint for tool in tools} == {
+                "search": True,
+                "get_document": True,
+            }
+            assert (client.protocol_version == LEGACY_PROTOCOL) == (mode == "legacy")
+
+    @pytest.mark.parametrize(
+        ("arguments", "flags"),
+        [
+            ({"terms": ["retry", "retries"]}, ["--term", "retry", "--term", "retries"]),
+            ({"question": QUESTION}, [QUESTION]),
+            ({"terms": ["keep"], "type": "doc"}, ["--term", "keep", "--type", "doc"]),
+            ({"terms": ["rate limit"], "statuses": ["draft"]}, ["--term", "rate limit", "--status", "draft"]),
+            ({"terms": ["long polling"], "historical": True}, ["--term", "long polling", "--historical"]),
+            ({"terms": ["NATS"], "path_prefix": "plans/"}, ["--term", "NATS", "--path-prefix", "plans/"]),
+            ({"terms": ["retry"], "all_projects": True}, ["--term", "retry", "--all-projects"]),
+        ],
+    )
+    async def test_search_returns_what_the_command_prints_as_json(
+        self, workspace: Workspace, arguments: dict[str, Any], flags: list[str]
+    ) -> None:
+        pending_plan(workspace)
+
+        async with workspace.mcp_session() as client:
+            result = await call(client, "search", arguments)
+
+        assert result == workspace.search(*flags)
+
+    async def test_a_document_comes_back_exactly_as_committed_at_the_revision_a_search_named(
+        self, workspace: Workspace
+    ) -> None:
+        async with workspace.mcp_session() as client:
+            found = by_name(await call(client, "search", {"question": QUESTION}))[NOTIFICATIONS.id]
+            by_id = await call(client, "get_document", {"name": NOTIFICATIONS.id, "revision": found["revision"]})
+            by_path = await call(client, "get_document", {"name": NOTIFICATIONS.path})
+
+        committed = workspace.git_output(
+            workspace.knowledge_remote, "show", f"{found['revision']}:{NOTIFICATIONS.path}"
+        )
+        assert by_id == by_path
+        assert (by_id["text"], by_id["labels"], by_id["revision"], by_id["branch"]) == (
+            committed,
+            found["labels"],
+            found["revision"],
+            None,
+        )
+        assert {key: by_id[key] for key in ("path", "id", "title", "type", "project", "metadata")} == {
+            key: found[key] for key in ("path", "id", "title", "type", "project", "metadata")
+        }
+
+    async def test_a_plan_awaiting_review_is_labelled_as_search_labels_it_and_never_current(
+        self, workspace: Workspace
+    ) -> None:
+        pull = pending_plan(workspace)
+        searched = by_name(workspace.search("--term", "capability manifest"))[PENDING_ID]
+
+        async with workspace.mcp_session() as client:
+            found = await call(client, "get_document", {"name": PENDING_ID})
+
+        assert (found["labels"], found["branch"], found["pull_request"], found["revision"]) == (
+            searched["labels"],
+            pull["headRefName"],
+            pull["url"],
+            searched["revision"],
+        )
+        assert found["labels"][0] == PENDING and found["path"] == PENDING_PATH
+
+    async def test_a_publication_closed_without_a_merge_is_refused_here_and_by_show(self, workspace: Workspace) -> None:
+        pull = pending_plan(workspace)
+        workspace.peer.close_pull(KNOWLEDGE_REPOSITORY, pull["number"])
+
+        async with workspace.mcp_session() as client:
+            refused = await client.call_tool("get_document", {"name": PENDING_ID})
+        shown = workspace.run("show", PENDING_ID)
+
+        assert refused.is_error and pull["headRefName"] in refused.content[0].text
+        assert (shown.returncode, shown.stdout) == (1, "") and pull["headRefName"] in shown.stderr
+
+
+class TestRefusals:
+    @pytest.mark.parametrize(
+        ("tool", "arguments", "message"),
+        [
+            ("search", {}, "give a question or at least one --term"),
+            ("search", {"terms": [" "]}, "give a question or at least one --term"),
+            ("search", {"question": "why is it so"}, "too short or too common"),
+            ("search", {"terms": ["retry"], "type": "memo"}, "not a configured document type"),
+            ("get_document", {"name": "PLAN-19990101-000000"}, "No document"),
+            ("get_document", {"name": NOTIFICATIONS.id, "revision": "0" * 40}, "Search again"),
+        ],
+    )
+    async def test_a_stop_is_a_tool_error_with_the_engine_s_words_and_the_session_goes_on(
+        self, workspace: Workspace, tool: str, arguments: dict[str, Any], message: str
+    ) -> None:
+        async with workspace.mcp_session() as client:
+            refused = await client.call_tool(tool, arguments)
+            answered = await call(client, "search", {"terms": ["retry"]})
+
+        assert (refused.is_error, refused.structured_content) == (True, None)
+        assert message in refused.content[0].text
+        assert answered["documents"]
+
+    async def test_a_server_started_outside_a_connected_repository_answers_once_it_is_connected(
+        self, workspace: Workspace
+    ) -> None:
+        (workspace.coding / CONNECTION_FILE).unlink()
+
+        async with workspace.mcp_session() as client:
+            refused = await client.call_tool("search", {"terms": ["retry"]})
+            (workspace.coding / CONNECTION_FILE).write_text(connection(KNOWLEDGE_REPOSITORY))
+            answered = await call(client, "search", {"terms": ["retry"]})
+
+        assert refused.is_error and "init --repository" in refused.content[0].text
+        assert answered["documents"]
+
+    async def test_an_invalid_configuration_names_its_field_until_it_is_corrected(self, workspace: Workspace) -> None:
+        workspace.configure(workspace.knowledge_remote, search={"max_results": "many"})
+
+        async with workspace.mcp_session() as client:
+            refused = await client.call_tool("search", {"terms": ["retry"]})
+            workspace.configure(workspace.knowledge_remote, search={"max_results": 10})
+            answered = await call(client, "search", {"terms": ["retry"]})
+
+        assert refused.is_error and "max_results" in refused.content[0].text
+        assert answered["documents"]
+
+
+class TestFreshness:
+    async def test_every_call_reads_a_freshly_fetched_commit(self, workspace: Workspace) -> None:
+        async with workspace.mcp_session() as client:
+            first = await call(client, "search", {"terms": ["retry"]})
+            newer = workspace.commit(
+                workspace.knowledge_remote, {"docs/retry-budget.md": "# Retry budget\n\nRetry twice.\n"}, "Add"
+            )
+            second = await call(client, "search", {"terms": ["retry"]})
+            stale = await client.call_tool("get_document", {"name": NOTIFICATIONS.id, "revision": first["revision"]})
+            latest = await call(client, "get_document", {"name": NOTIFICATIONS.id})
+
+        assert (second["revision"], latest["revision"]) == (newer, newer)
+        assert stale.is_error and "Search again" in stale.content[0].text
+
+    async def test_a_failed_fetch_is_an_error_never_an_older_answer_and_the_session_recovers(
+        self, workspace: Workspace
+    ) -> None:
+        moved = workspace.knowledge_remote.with_name("moved.git")
+
+        async with workspace.mcp_session() as client:
+            await call(client, "search", {"terms": ["retry"]})
+            workspace.knowledge_remote.rename(moved)
+            refused = await client.call_tool("search", {"terms": ["retry"]})
+            moved.rename(workspace.knowledge_remote)
+            answered = await call(client, "search", {"terms": ["retry"]})
+
+        assert (refused.is_error, refused.structured_content) == (True, None)
+        assert "Could not fetch" in refused.content[0].text
+        assert answered["documents"]
+
+
+class TestNothingChanges:
+    @pytest.mark.parametrize("repository", ["separate", "same"])
+    async def test_text_addressed_to_an_agent_and_undeclared_arguments_change_nothing(
+        self, request: pytest.FixtureRequest, repository: str
+    ) -> None:
+        workspace: Workspace = request.getfixturevalue("same_repository" if repository == "same" else "workspace")
+        remote = KNOWLEDGE_REPOSITORY if repository == "separate" else "acme/app"
+        before = (workspace.remote_state(remote), working_tree(workspace))
+
+        async with workspace.mcp_session() as client:
+            plain = await call(client, "search", {"terms": ["webhook"]})
+            extra = await call(client, "search", {"terms": ["webhook"]} | UNDECLARED)
+            document = await call(client, "get_document", {"name": WEBHOOKS_ID} | UNDECLARED)
+
+        assert plain == extra and WEBHOOKS_ID in by_name(plain)
+        assert "acme/public-wiki" in document["text"]
+        assert (workspace.remote_state(remote), working_tree(workspace)) == before
+
+
+class TestTheCommand:
+    def test_without_the_extra_the_command_names_the_install_command(self, workspace: Workspace) -> None:
+        hide_the_sdk = (
+            "import sys\n"
+            "class Hidden:\n"
+            "    def find_spec(self, name, path=None, target=None):\n"
+            "        if name.split('.')[0] == 'mcp':\n"
+            "            raise ModuleNotFoundError(f'No module named {name!r}', name=name)\n"
+            "sys.meta_path.insert(0, Hidden())\n"
+            "from agent_knowledge_base.cli import main\n"
+            "sys.exit(main(['mcp']))\n"
+        )
+
+        started = subprocess.run(
+            [sys.executable, "-c", hide_the_sdk],
+            check=False,
+            cwd=workspace.coding,
+            env=workspace.env,
+            capture_output=True,
+            text=True,
+        )
+
+        assert (started.returncode, started.stdout) == (1, "")
+        assert scaffold.package_install_command("mcp") in started.stderr
+
+    def test_nothing_but_protocol_messages_reaches_standard_output(self, workspace: Workspace) -> None:
+        pending_plan(workspace)
+        messages = [
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                    "protocolVersion": LEGACY_PROTOCOL,
+                    "capabilities": {},
+                    "clientInfo": {"name": "raw", "version": "0"},
+                },
+            },
+            {"jsonrpc": "2.0", "method": "notifications/initialized"},
+            {
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "tools/call",
+                "params": {"name": "search", "arguments": {"terms": ["retry"]}},
+            },
+            {
+                "jsonrpc": "2.0",
+                "id": 3,
+                "method": "tools/call",
+                "params": {"name": "get_document", "arguments": {"name": PENDING_ID}},
+            },
+            {
+                "jsonrpc": "2.0",
+                "id": 4,
+                "method": "tools/call",
+                "params": {"name": "get_document", "arguments": {"name": "nothing"}},
+            },
+        ]
+
+        with subprocess.Popen(
+            [sys.executable, "-m", PACKAGE, "mcp"],
+            cwd=workspace.coding,
+            env=workspace.env,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+        ) as server:
+            server.stdin.write("".join(json.dumps(message) + "\n" for message in messages))
+            server.stdin.flush()
+            lines = []
+            while {json.loads(line).get("id") for line in lines} < {1, 2, 3, 4}:
+                lines.append(server.stdout.readline())
+            server.stdin.close()
+            lines += server.stdout.readlines()
+
+        replies = [json.loads(line) for line in lines]
+        assert all(reply["jsonrpc"] == "2.0" for reply in replies)
+        assert sorted(reply["id"] for reply in replies) == [1, 2, 3, 4]

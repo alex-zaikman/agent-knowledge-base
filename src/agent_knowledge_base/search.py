@@ -1,16 +1,19 @@
-"""Text search over the documents at the fetched commit, with filters, links, and pending publications."""
+"""Text search and retrieval over the documents at the fetched commit, with filters, links, and pending publications."""
 
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Any
 
 from agent_knowledge_base import pullrequests, sections
 from agent_knowledge_base.collection import Collection, publication_branches
 from agent_knowledge_base.config import DOCUMENT_SUFFIX, KNOWLEDGE_DIRECTORY, Config
-from agent_knowledge_base.connection import Knowledge
+from agent_knowledge_base.connection import Knowledge, connect
 from agent_knowledge_base.document import LINK_FIELDS, Document, Label
-from agent_knowledge_base.errors import DocumentError, KnowledgeError
+from agent_knowledge_base.errors import ClosedPublicationError, DocumentError, KnowledgeError, NoSearchTermsError
+from agent_knowledge_base.resources import PROGRAM
 
 GUIDANCE_FILE = f"{KNOWLEDGE_DIRECTORY}/instructions/search.md"
 WORD = re.compile(r"\w[\w'-]*")
@@ -84,6 +87,20 @@ class Query:
     path_prefix: str | None = None
     all_projects: bool = False
 
+    @classmethod
+    def asked(cls, question: str | None, phrases: list[str], **filters: Any) -> Query:
+        """Return the query for a question and exact phrases. Stop when neither leaves a term to search for."""
+        terms = terms_of(question, phrases)
+        if not terms and question:
+            ignored = ", ".join(dict.fromkeys(ignored_words(question)))
+            raise KnowledgeError(
+                f"Every word of the question is too short or too common to search for: {ignored}",
+                suggestion=f"Add the subject, or pass it exactly with --term. `{PROGRAM} list` shows every document",
+            )
+        if not terms:
+            raise NoSearchTermsError("give a question or at least one --term")
+        return cls(terms=terms, **filters)
+
 
 @dataclass(frozen=True)
 class FoundSection:
@@ -125,6 +142,18 @@ class SearchResult:
     ranked: bool = False
 
 
+@dataclass(frozen=True)
+class Retrieved:
+    """One document as committed at `revision`, labelled as a search labels it."""
+
+    document: Document
+    labels: tuple[str, ...]
+    revision: str
+    text: str
+    branch: str | None = None
+    pull_request: str | None = None
+
+
 def terms_of(question: str | None, phrases: list[str]) -> tuple[str, ...]:
     """Return the search terms: each word of the question, and each phrase as given."""
     words = [
@@ -139,6 +168,12 @@ def ignored_words(question: str | None) -> list[str]:
     """Return the words of a question that are too short or too common to search for."""
     words = map(str.lower, WORD.findall(question or ""))
     return [word for word in words if len(word) < MIN_WORD_LENGTH or word in STOP_WORDS]
+
+
+def run(directory: Path, query: Query) -> SearchResult:
+    """Connect, fetch, and search the fetched commit."""
+    knowledge = connect(directory)
+    return search(knowledge, knowledge.configuration(), query)
 
 
 def search(knowledge: Knowledge, config: Config, query: Query) -> SearchResult:
@@ -306,7 +341,7 @@ def _sections(knowledge: Knowledge, commit: str, found: Document, terms: tuple[s
 def _pending(knowledge: Knowledge, collection: Collection, query: Query) -> tuple[list[Found], list[str]]:
     """Return the matching documents on unmerged publication branches, and the branches closed without a merge."""
     config = collection.config
-    look_up_pulls = knowledge.on_github and pullrequests.available()
+    look_up = _can_look_up(knowledge)
     pending, closed = [], []
     for branch in publication_branches(knowledge.git):
         proposed = collection.unmerged(branch)
@@ -314,15 +349,14 @@ def _pending(knowledge: Knowledge, collection: Collection, query: Query) -> tupl
             continue
         if not (_linkable(proposed, query) and _in_project(proposed, query, knowledge, config)):
             continue
-        pull = _pull(knowledge, branch.name) if look_up_pulls else None
-        if pull is not None and pull.state == pullrequests.CLOSED:
+        pull = _pull(knowledge, branch.name) if look_up else None
+        if _closed(pull):
             closed.append(branch.name)
             continue
-        labels = [str(Label.PENDING), *proposed.labels(config)[1:]]
         pending.append(
             Found(
                 document=proposed,
-                labels=tuple(labels),
+                labels=pending_labels(proposed, config),
                 revision=branch.commit,
                 link=knowledge.link(branch.commit, proposed.path),
                 matched_terms=_matched_terms(proposed, query.terms),
@@ -334,8 +368,93 @@ def _pending(knowledge: Knowledge, collection: Collection, query: Query) -> tupl
     return pending, closed
 
 
+def pending_labels(proposed: Document, config: Config) -> tuple[str, ...]:
+    """Return the labels of a document an unmerged publication branch proposes: pending review, never current."""
+    return (str(Label.PENDING), *proposed.labels(config)[1:])
+
+
+def _can_look_up(knowledge: Knowledge) -> bool:
+    return knowledge.on_github and pullrequests.available()
+
+
+def _closed(pull: pullrequests.PullRequest | None) -> bool:
+    return pull is not None and pull.state == pullrequests.CLOSED
+
+
 def _pull(knowledge: Knowledge, branch: str) -> pullrequests.PullRequest | None:
     try:
         return pullrequests.find(knowledge.remote.slug, branch)
     except pullrequests.HostError:
         return None
+
+
+def retrieve(directory: Path, name: str, revision: str | None = None) -> Retrieved:
+    """Return a document by ID or path at the latest fetched commit or a publication branch, labelled as search does.
+
+    Without a revision, the latest commit is read first, then each publication branch. A plan whose publication
+    was closed without a merge is refused: it is not knowledge.
+    """
+    knowledge = connect(directory)
+    config = knowledge.configuration()
+    branches = {branch.commit: branch for branch in publication_branches(knowledge.git)}
+    if revision not in (None, knowledge.base, *branches):
+        raise KnowledgeError(
+            f"{revision} is neither the latest fetched commit nor a publication branch",
+            suggestion="Search again and use the revision it names, or leave the revision out to read the latest commit",
+        )
+    base = Collection(knowledge.git, knowledge.base, config)
+    closed = None
+    for commit in [revision] if revision else [knowledge.base, *branches]:
+        found = Collection(knowledge.git, commit, config).resolve(name)
+        if found is None:
+            continue
+        text = knowledge.git.show(commit, found.path) or ""
+        branch = branches.get(commit)
+        proposed = base.unmerged(branch) if branch else None
+        if proposed is None or proposed.path != found.path:
+            return Retrieved(found, tuple(found.labels(config)), commit, text)
+        pull = _pull(knowledge, branch.name) if _can_look_up(knowledge) else None
+        if _closed(pull):
+            closed = branch.name
+            continue
+        return Retrieved(found, pending_labels(found, config), commit, text, branch.name, pull.url if pull else None)
+    if closed:
+        raise ClosedPublicationError(
+            f"The publication of `{name}` on {closed} was closed without a merge",
+            suggestion="It is not part of the knowledge. Search for the documents that are",
+        )
+    raise KnowledgeError(
+        f"No document `{name}` exists on `{knowledge.ref}` or on a publication branch",
+        suggestion=f"Name it by its ID or path. `{PROGRAM} list` shows every document",
+    )
+
+
+def document_data(found: Document) -> dict[str, Any]:
+    """Return a document's identity and metadata as plain data."""
+    return {
+        "path": found.path,
+        "id": found.id,
+        "title": found.title,
+        "type": found.type,
+        "project": found.meta.get("project"),
+        "metadata": found.meta,
+    }
+
+
+def result_data(result: SearchResult) -> dict[str, Any]:
+    """Return a search result as plain data: the `--json` output and the MCP `search` result."""
+    data = asdict(result)
+    data["documents"] = [_with_document(found) for found in result.documents]
+    return data
+
+
+def retrieved_data(retrieved: Retrieved) -> dict[str, Any]:
+    """Return a retrieved document as plain data: the MCP `get_document` result."""
+    return _with_document(retrieved)
+
+
+def _with_document(found: Found | Retrieved) -> dict[str, Any]:
+    return {
+        **document_data(found.document),
+        **{key: value for key, value in asdict(found).items() if key != "document"},
+    }

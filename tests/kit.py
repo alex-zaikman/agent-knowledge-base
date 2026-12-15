@@ -11,6 +11,8 @@ import re
 import shutil
 import subprocess
 import sys
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -220,6 +222,17 @@ class Workspace:
         assert result, completed.stderr
         assert (completed.returncode != 0) == (result["Publication"] == "not published")
         return result
+
+    @asynccontextmanager
+    async def mcp_session(self, mode: str = "auto", directory: Path | None = None) -> AsyncIterator[Any]:
+        """Start `agent-knowledge-base mcp` as a subprocess, as a host does, and yield a client session with it."""
+        from mcp import Client, StdioServerParameters
+
+        server = StdioServerParameters(
+            command=sys.executable, args=["-m", PACKAGE, "mcp"], cwd=directory or self.coding, env=self.env
+        )
+        async with Client(server, mode=mode) as client:
+            yield client
 
     def search(self, *arguments: str) -> dict[str, Any]:
         """Search and return the structured result."""

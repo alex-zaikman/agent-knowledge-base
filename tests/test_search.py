@@ -240,3 +240,9 @@ class TestForPeople:
         searched = workspace.run("search", "--term", "zeppelin").stdout
 
         assert "Nothing matched" in searched and "guidance" not in searched
+
+    def test_a_search_with_neither_a_question_nor_a_usable_term_is_a_usage_error(self, workspace: Workspace) -> None:
+        asked = workspace.run("search", "--term", " ")
+
+        assert (asked.returncode, asked.stdout) == (2, "")
+        assert "give a question or at least one --term" in asked.stderr
