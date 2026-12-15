@@ -15,6 +15,11 @@ dependencies = [
 [project.scripts]
 agent-knowledge-base = "agent_knowledge_base.cli:main"
 
+[project.optional-dependencies]
+mcp = [
+    "mcp>=2.3.0,<3",
+]
+
 [build-system]
 requires = ["hatchling>=1.33,<2"]
 build-backend = "hatchling.build"
@@ -24,10 +29,12 @@ packages = ["src/agent_knowledge_base"]
 
 [dependency-groups]
 dev = [
+    "actionlint-py>=1.7,<2",
     "pytest>=8",
     "pytest-randomly>=3.15",
     "pytest-xdist>=3.6",
     "pyyaml>=6",
+    "ruff>=0.17,<0.18",
 ]
 
 [tool.pytest.ini_options]
@@ -37,3 +44,9 @@ addopts = "--strict-markers -m 'not agent_eval'"
 markers = [
     "agent_eval: drives the real skills in headless Claude Code; needs model credentials and a budget",
 ]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+extend-select = ["I"]
