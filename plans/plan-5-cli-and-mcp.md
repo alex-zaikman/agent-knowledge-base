@@ -1,6 +1,6 @@
 # Plan: #5 — Milestone 5: MCP adapter, host portability, and CI
 
-> **Re-planned on 2026-12-14**, after milestone 1 (v0.1.0, [pull request 8](https://github.com/alex-zaikman/agent-knowledge-base/pull/8)) built the package and the command. This plan covers only what is left of issue #5. [Section 11](#11-departures-from-the-earlier-plan) lists every place it departs from the plan it replaces, and [section 12](#12-decisions) lists the eight decisions the owner made on 2026-12-15, and one that an independent review of the final plan raised afterwards.
+> **Re-planned on 2026-12-14**, after milestone 1 (v0.1.0, [pull request 8](https://github.com/alex-zaikman/agent-knowledge-base/pull/8)) built the package and the command. This plan covers only what is left of issue #5. [Section 11](#11-departures-from-the-earlier-plan) lists every place it departs from the plan it replaces, and [section 12](#12-decisions) lists the nine decisions the owner made on 2026-12-15.
 
 Cross-plan decisions are in [README.md](README.md). Read it first.
 
@@ -404,7 +404,7 @@ Pull request rules: this repository has none of its own, so the pull request is 
 
 ## 12. Decisions
 
-D1 to D8 were made by the owner on 2026-12-15. Each row names the option that was not taken. D9 was raised by the independent review of the final plan; the plan uses the first option, and the owner has not yet confirmed it.
+Made by the owner on 2026-12-15. Each row names the option that was not taken.
 
 | # | Question | Decided | Not taken |
 | --- | --- | --- | --- |
@@ -422,7 +422,7 @@ D1 to D8 were made by the owner on 2026-12-15. Each row names the option that wa
 
 Implement GitHub issue #5, "Milestone 5: CLI, MCP adapter, and host portability", in `alex-zaikman/agent-knowledge-base`, following the plan above. The package and the command already exist; this issue adds the MCP adapter, the host record, CI, the examples, and the install check. Read `plans/README.md`, the issue with its update note, this whole plan, and the `code-conventions` and `test-conventions` skills in `.agents/skills/` before writing code.
 
-**Step 0. Compare the plan with the repository.** `git fetch origin` and read the default branch. Confirm that `src/agent_knowledge_base/cli.py` still holds `_search_json`, `_show`, `_search`, `_run_search`, and `_error_text`, that `search._pending` still holds the pending, landed, and closed judgment, and that `tests/kit.py` still provides `Workspace`, `build_workspace`, and the `gh` peer. Section 12's decisions D1 to D8 are made; do not reopen them. Confirm that the owner answered D9, and follow the answer. Write down every adjustment and put that list at the top of the pull request description.
+**Step 0. Compare the plan with the repository.** `git fetch origin` and read the default branch. Confirm that `src/agent_knowledge_base/cli.py` still holds `_search_json`, `_show`, `_search`, `_run_search`, and `_error_text`, that `search._pending` still holds the pending, landed, and closed judgment, and that `tests/kit.py` still provides `Workspace`, `build_workspace`, and the `gh` peer. Section 12's decisions are made; do not reopen them. Write down every adjustment and put that list at the top of the pull request description.
 
 **Step 1. Confirm what only running can confirm**, in an isolated environment, before relying on it:
 
