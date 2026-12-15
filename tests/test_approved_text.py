@@ -93,6 +93,23 @@ class TestSources:
             f"--source {source} --approved-by {DEFAULT_LOGIN} --approved-at {MERGED_AT[:10]}",
         }
 
+    def test_json_carries_the_values_the_printed_lines_carry(
+        self, workspace: Workspace, planning_pull_request: int
+    ) -> None:
+        workspace.merge(CODING_REPOSITORY, planning_pull_request)
+        arguments = ("approved-text", "pull", CODING_REPOSITORY, str(planning_pull_request), PLANNING_FILE)
+
+        lines = printed(workspace.run(*arguments, "--output", OUTPUT).stdout)
+        data = json.loads(workspace.run(*arguments, "--output", OUTPUT, "--json").stdout)
+
+        assert data == {
+            "file": lines["File"],
+            "approved_hash": lines["Approved hash"],
+            "source": lines["Source"],
+            "approved_by": lines["Approved by"],
+            "approved_at": lines["Approved at"],
+        }
+
     def test_an_unmerged_pull_request_is_not_an_approval(
         self, workspace: Workspace, planning_pull_request: int
     ) -> None:
