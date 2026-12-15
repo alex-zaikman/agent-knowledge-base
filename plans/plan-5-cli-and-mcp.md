@@ -1,6 +1,6 @@
 # Plan: #5 — Milestone 5: MCP adapter, host portability, and CI
 
-> **Re-planned on 2026-12-14**, after milestone 1 (v0.1.0, [pull request 8](https://github.com/alex-zaikman/agent-knowledge-base/pull/8)) built the package and the command. This plan covers only what is left of issue #5. [Section 11](#11-departures-from-the-earlier-plan) lists every place it departs from the plan it replaces, and [section 12](#12-decisions-for-the-owner) lists the decisions that are the owner's. Until they are answered, the plan uses the recommended option for each.
+> **Re-planned on 2026-12-14**, after milestone 1 (v0.1.0, [pull request 8](https://github.com/alex-zaikman/agent-knowledge-base/pull/8)) built the package and the command. This plan covers only what is left of issue #5. [Section 11](#11-departures-from-the-earlier-plan) lists every place it departs from the plan it replaces, and [section 12](#12-decisions) lists the eight decisions the owner made on 2026-12-15.
 
 Cross-plan decisions are in [README.md](README.md). Read it first.
 
@@ -41,14 +41,14 @@ Cross-plan decisions are in [README.md](README.md). Read it first.
 
 **Non-goals**
 
-- Anything milestone 1 built: the package, `init`, `search`, `list`, `show`, `approved-text`, `publish`, `config`, the skills' procedures, pydantic configuration, `AKB_` variables, path patterns, the deterministic and agent test tiers. Their behavior does not change. The one addition to an existing command is `approved-text --json` ([decision D5](#12-decisions-for-the-owner)).
+- Anything milestone 1 built: the package, `init`, `search`, `list`, `show`, `approved-text`, `publish`, `config`, the skills' procedures, pydantic configuration, `AKB_` variables, path patterns, the deterministic and agent test tiers. Their behavior does not change. The one addition to an existing command is `approved-text --json` ([decision D5](#12-decisions)).
 - MCP write tools, a `publish` tool, MCP resources or prompts, HTTP transport, authentication.
 - Writing a host's MCP configuration from `init`. The three hosts use three formats, and those files are the customer's.
 - Ranked search, `build`, `pull`, the index, and the reusable workflow (#4). Publishing to PyPI (#7).
-- Automated agent runs on Codex or Cursor (see [decision D3](#12-decisions-for-the-owner)).
-- The `grok` terminal product and its `.grok/skills` directory (see [decision D2](#12-decisions-for-the-owner)).
+- Automated agent runs on Codex or Cursor (see [decision D3](#12-decisions)).
+- The `grok` terminal product and its `.grok/skills` directory (see [decision D2](#12-decisions)).
 - A Node SDK, a container image, an artifact mirror (out of scope in the issue).
-- Relaxing which revisions `show` reads. A revision that is neither the latest fetched commit nor a publication branch is still refused; the MCP tool inherits that rule ([decision D8](#12-decisions-for-the-owner)).
+- Relaxing which revisions `show` reads. A revision that is neither the latest fetched commit nor a publication branch is still refused; the MCP tool inherits that rule ([decision D8](#12-decisions)).
 - Rewording the engine's corrections for MCP clients. A stop written for the command line ("pass it exactly with `--term`") reaches an MCP client as it is; `docs/mcp.md` maps the flags to the tool arguments.
 
 ## 3. Scenarios
@@ -93,7 +93,7 @@ Cross-plan decisions are in [README.md](README.md). Read it first.
 
 ## 4. Approach
 
-### 4.1 Move three rules from the command line into the engine
+### 4.1 Move four rules from the command line into the engine
 
 | Today in `cli.py` | Moves to | Used by |
 | --- | --- | --- |
@@ -188,7 +188,7 @@ Then request 3 is repeated on the next host with the first host's text (H4). `do
 | `ci` | `check`, `build`, `workflow-check`; `docs-check` joins when #6 adds it |
 | `install-check REF` | `scripts/install-check.sh REF`, the whole of check D1 |
 
-- `scripts/install-check.sh` is the one definition of the install check, called only through its recipe, as #6 does for `scripts/check-docs.sh`. With tokens unset and Git's global and system configuration and its terminal prompt turned off, so that no credential helper can answer, it installs the public repository at `REF` into fresh environments four ways (`uv` and `pip`, each with and without `[mcp]`), and in each prints `--version`, runs `init` in an empty repository, and runs `mcp`, expecting a server with the extra and the missing-extra stop without it.
+- `scripts/install-check.sh` is the one definition of the install check, called only through its recipe, as #6 does for `scripts/check-docs.sh`. With tokens unset and Git's global and system configuration and its terminal prompt turned off, so that no credential helper can answer, it installs the public repository at `REF` into fresh environments four ways (`uv` and `pip`, each with and without `[mcp]`), and in each prints `--version`, runs `init` in an empty repository, and runs `mcp` with its input closed, expecting a server that exits 0 and prints nothing with the extra, and the missing-extra stop without it.
 - `ruff` and `actionlint-py` join the `dev` dependency group, so `uv.lock` pins both and no installer step exists outside `uv`. `actionlint-py` fetches the `actionlint` binary (executed: version 1.7.12 through `uvx`).
 - Ruff is configured in `pyproject.toml` with a line length of 120, which is what the code is written to, and ruff's default rules plus import sorting. Today that reports 12 findings, all fixable automatically, and 21 files to reformat. The reformat is one commit of its own with no other change.
 - `.github/workflows/ci.yml` runs on pull requests and on pushes to `main`. Each job checks out, installs `uv`, installs `just` with `extractions/setup-just`, and runs `just ci`. It carries no other command. The matrix is Linux and macOS, on Python 3.11 and on the newest CPython that `uv` provides when this is implemented; the version reaches the recipes through `UV_PYTHON`. Permissions are `contents: read`, and actions are pinned by commit.
@@ -226,7 +226,7 @@ A script cannot copy a hash from a printed line reliably, and the shipped skill'
 | `CHANGELOG.md` | The `0.2.0` entry. |
 | `plans/README.md` | The rows this plan changes: what #5 owns, the documents it writes, and the recipes. |
 
-`docs/cli.md`, `docs/distribution.md`, and `docs/upgrading.md`, which [README.md](README.md) still lists for this issue, are not written: `docs/reference.md` already is the command reference, and `docs/setup.md` already owns install and upgrade. See [decision D1](#12-decisions-for-the-owner).
+`docs/cli.md`, `docs/distribution.md`, and `docs/upgrading.md`, which [README.md](README.md) still lists for this issue, are not written: `docs/reference.md` already is the command reference, and `docs/setup.md` already owns install and upgrade. See [decision D1](#12-decisions).
 
 ## 5. Alternatives considered
 
@@ -259,8 +259,8 @@ A script cannot copy a hash from a printed line reliably, and the shipped skill'
 
 - **Security.** The adapter adds a reader, not a writer. A document's text, a tool argument, and an environment variable all fail to move a publication, because no publishing code is reachable from a tool and the strategy is read only from the fetched configuration. The package stores and logs no credential. CI runs with read-only permissions and pinned actions.
 - **Logging.** Nothing new. The SDK logs to stderr.
-- **Running cost.** One `git fetch` per tool call, and for `search` one `gh` lookup per unmerged publication branch, as in the command. A host that is offline gets a fetch error for every call; that is the rule, not a fault. CI: four jobs per push, free for a public repository. Paid runs: five more Claude Code scenarios per release, on the cheapest current model.
-- **Concurrency.** Hosts may call tools in parallel. Reads use commits, so one call cannot change what another reads. Two fetches on one clone can collide on Git's ref lock; the loser returns Git's message as a tool error and the client can call again.
+- **Running cost.** One `git fetch` per tool call, and for `search` one `gh` lookup per unmerged publication branch, as in the command. A host that is offline gets a fetch error for every call; that is the rule, not a fault. CI: four jobs per push, free for a public repository. Paid runs: four more Claude Code scenarios per release, on the cheapest current model.
+- **Concurrency.** Hosts may call tools in parallel. Reads use commits, so one call cannot change what another reads. Two fetches on one clone can collide on Git's ref lock; the loser returns Git's message as a tool error and the client can call again. A host that kills the server during a fetch can leave a Git lock file in the clone, as an interrupted command can today; the next call then fails with Git's message naming the file, and never answers from the older copy.
 - **Platforms.** macOS and Linux in CI. Windows untested, as documented.
 - **Risks kept.** `docs/hosts.md` is a dated record of three fast-moving products, not a standing guarantee: each row carries its date and version, and the page says to run the five requests again when a skill's frontmatter or a host's skill directory changes. The tool result is an untyped object equal to `search --json`; it is described once in `docs/reference.md`, and it only gains fields in a minor release.
 
@@ -312,7 +312,7 @@ Claude Code, headless, on the kit's local remotes, the cheapest current model at
 
 ## 9. Design validation
 
-Walkthroughs are reasoning over the design. Executed rows were run on 2026-12-14 in a scratch directory with `mcp` 2.3.0 on Python 3.11, uv 0.13.8, ruff 0.17.7, and Git on macOS. No product code was written, so every row still needs its test.
+Validated on 2026-12-15 against the design as decided in section 12. Walkthroughs are reasoning over the design. Executed rows were run on 2026-12-14 and 2026-12-15 in a scratch directory with `mcp` 2.3.0 on Python 3.11, uv 0.13.8, ruff 0.17.7, and Git on macOS. No product code was written, so every row still needs its test.
 
 | Scenario | Expected | Design trace | Verdict | Still needed |
 | --- | --- | --- | --- | --- |
@@ -328,12 +328,13 @@ Walkthroughs are reasoning over the design. Executed rows were run on 2026-12-14
 | H1 to H5 | Works on three hosts, recorded | Directories, invocation, and MCP configuration are documented by each host (4.3). Whether Codex and Cursor apply them as documented is what the check finds out | Unconfirmed until run; this scenario is itself the check. Not correctness-critical: a host that fails is recorded as failing, and the engine is unaffected | Tier 3 |
 | C1, C2 | One entry point | Recipes are one-line calls. Executed: `uvx --from actionlint-py actionlint --version` runs; `uv run --all-extras` and `uvx --no-cache` exist | Supported | The first CI run |
 | E1 to E3 | Same publication either way | Both routes end in `publish.publish` with the same text, hash, and source, and the lookup by hash returns the first publication (`publish._existing`). `approved-text pull` already refuses an unmerged pull request | Supported (walkthrough) | `test_examples.py`, the paid run |
-| D1 | Install with no credential | Executed for `v0.1.0` with `uvx`, with tokens unset, Git's global and system configuration off, and its prompt off. Not executed: `pip`, the extra (no ref carries it yet), an Actions runner | Supported for the mechanism | Tier 3 |
+| D1 | Install with no credential | Executed for `v0.1.0` with `uvx`, with tokens unset, Git's global and system configuration off, and its prompt off. Executed: an `MCPServer` whose input is closed exits 0 with nothing on standard output, which is what the install check asserts. Not executed: `pip`, the extra (no ref carries it yet), an Actions runner | Supported for the mechanism | Tier 3 |
+| Interrupted call | A call cancelled or a server killed mid-fetch never yields a stale or partial answer | The server holds no state between calls, and each call fetches before it reads (`connection.connect`). Git updates a ref atomically, so the next call sees the old ref or the new one. A lock file left by a killed Git makes the next fetch fail, which is a `FetchError` and a tool error (M6's failure path) | Supported (walkthrough); the leftover lock is a kept risk in section 7, shared with the command | None beyond M6 |
 | D2 | Customer files unchanged | `init` creates only missing files and adds the workflow section once (`scaffold.py`, `test_init.py`); `search` writes nothing in the working tree | Supported (walkthrough) | Tier 3 |
 
-Not applicable: partial completion and retry of a write (the adapter writes nothing to a repository); restart recovery (the server keeps no state between calls).
+Not applicable: partial completion and retry of a write (the adapter writes nothing to a repository); restart recovery (the server keeps no state between calls); duplicate work (two identical reads return the same data, and the examples' duplicate publication is E1).
 
-Limits: the host rows rest on documentation read through a summarizing fetch, with the redirects and the Codex trust wording checked against raw page text. Cursor's documentation now lives under another product name, and its command-line tool is not documented there; [decision D2](#12-decisions-for-the-owner) settles what is checked.
+Limits: the host rows rest on documentation read through a summarizing fetch, with the redirects and the Codex trust wording checked against raw page text. Cursor's documentation now lives under another product name, and its command-line tool is not documented there; [Decision D2](#12-decisions) settles what is checked.
 
 ## 10. Definition of done
 
@@ -391,30 +392,31 @@ Pull request rules: this repository has none of its own, so the pull request is 
 | 32 | The upgrade check runs `init`, `search`, and `publish` | `init` and `search` | A publication is a requested write; `test_publish.py` already shows it touches no working tree |
 | 33 | A stale revision is not considered | Refused, with the instruction to search again | A fetch per call makes it reachable |
 
-## 12. Decisions for the owner
+## 12. Decisions
 
-The plan above assumes the recommended option in each row. A different answer changes the sections named.
+Made by the owner on 2026-12-15. Each row names the option that was not taken.
 
-| # | Decision | Recommended | Alternative | Changes |
-| --- | --- | --- | --- | --- |
-| D1 | Which documents this issue writes | `docs/mcp.md`, `docs/hosts.md`, `examples/README.md`, and in-place additions to the setup guide and the reference. `plans/README.md` is corrected to match | The five files `plans/README.md` lists today | 4.7; plan 7's documentation step |
-| D2 | What "Cursor" means for the check | The desktop application's agent, which is what its skills page documents; the record also notes `cursor-agent`'s version and whether it loaded the skills. The `grok` terminal product is out | Also check `cursor-agent` or `grok` as hosts of their own | 4.3, tier 3 |
-| D3 | Whether Codex and Cursor join the paid automated tier | No. They are checked by hand, and a follow-up issue is filed only if both turn out to load skills in a scripted run | Add them now, with their own accounts and budget | 8, `tests/kit.py` |
-| D4 | Who runs the live host checks | You, or an agent you start on each host, following the five requests. The implementing agent prepares the scratch repositories, the configuration files, and the record, and runs the Claude Code column | The implementing agent drives all three | Tier 3 |
-| D5 | `approved-text --json` | Add it | The script parses the printed lines | 4.5, 6 |
-| D6 | The release | `0.2.0`; you push the tag after the merge | Another number, or no release until #7 | 4.6, tier 3 |
-| D7 | Live side effects | Agreed in advance: pull requests and branches in the three `akb-acceptance-*` repositories of `alex-zaikman`, closed and deleted afterwards, and one manually started workflow file in `akb-acceptance-app-one`. Nothing is created elsewhere | Ask before each | Tier 3 |
-| D8 | A revision from an earlier search, after the ref branch moved | Refuse it and say to search again; `revision` stays optional. The `show` rule is unchanged | Also accept any ancestor of the fetched base commit, in `show` and in the tool. Still a fetched commit, and kinder to a long session, but it changes a rule milestone 1 tested | Non-goals, 4.2, M6 |
+| # | Question | Decided | Not taken |
+| --- | --- | --- | --- |
+| D1 | Which documents this issue writes | `docs/mcp.md`, `docs/hosts.md`, `examples/README.md`, and in-place additions to the setup guide and the reference. `plans/README.md` is corrected to match | A separate `docs/cli.md`, `docs/distribution.md`, and `docs/upgrading.md` |
+| D2 | What "Cursor" means for the check | The desktop application's agent, which is what its skills page documents. The record also notes `cursor-agent`'s version and whether it loaded the skills. The `grok` terminal product is out | Checking `cursor-agent` or `grok` as hosts of their own |
+| D3 | Whether Codex and Cursor join the paid automated tier | No. They are checked by hand. A follow-up issue is filed only if both turn out to load skills in a scripted run | Adding them now, with their own accounts and budget |
+| D4 | Who runs the live host checks | The owner, or an agent the owner starts on each host, following the five requests. The implementing agent prepares the scratch repositories, the configuration files, and the record, and runs the Claude Code column | The implementing agent driving all three |
+| D5 | `approved-text --json` | Added | The script parsing the printed lines |
+| D6 | The release | `0.2.0`. The owner pushes the tag after the merge | Another number, or no release until #7 |
+| D7 | Live side effects | Agreed in advance: pull requests and branches in the three `akb-acceptance-*` repositories of `alex-zaikman`, closed and deleted afterwards, and one manually started workflow file in `akb-acceptance-app-one`. Nothing is created elsewhere | Asking before each |
+| D8 | A revision from an earlier search, after the ref branch moved | Refused, with the instruction to search again. `revision` stays optional, and the `show` rule is unchanged | Accepting any ancestor of the fetched base commit, in `show` and in the tool |
 
 ## Implementation Prompt
 
 Implement GitHub issue #5, "Milestone 5: CLI, MCP adapter, and host portability", in `alex-zaikman/agent-knowledge-base`, following the plan above. The package and the command already exist; this issue adds the MCP adapter, the host record, CI, the examples, and the install check. Read `plans/README.md`, the issue with its update note, this whole plan, and the `code-conventions` and `test-conventions` skills in `.agents/skills/` before writing code.
 
-**Step 0. Compare the plan with the repository.** `git fetch origin` and read the default branch. Confirm that `src/agent_knowledge_base/cli.py` still holds `_search_json`, `_show`, the empty-terms stop in `_search`, and `_error_text`, and that `tests/kit.py` still provides `Workspace`, `build_workspace`, and the `gh` peer. Confirm that section 12's decisions were answered; where the owner chose an alternative, follow it. Write down every adjustment and put that list at the top of the pull request description.
+**Step 0. Compare the plan with the repository.** `git fetch origin` and read the default branch. Confirm that `src/agent_knowledge_base/cli.py` still holds `_search_json`, `_show`, the empty-terms stop in `_search`, and `_error_text`, and that `tests/kit.py` still provides `Workspace`, `build_workspace`, and the `gh` peer. Section 12's decisions are made; do not reopen them. Write down every adjustment and put that list at the top of the pull request description.
 
 **Step 1. Confirm what only running can confirm**, in an isolated environment, before relying on it:
 
 - `mcp>=2.3.0,<3` still exposes `MCPServer`, `ToolAnnotations`, `ToolError`, `Client`, and `StdioServerParameters` at the import paths in section 4.2, and a synchronous tool annotated `-> dict[str, Any]` still returns the dictionary unchanged as `structured_content`.
+- An `MCPServer` started with its input closed still exits 0 and prints nothing, which `scripts/install-check.sh` asserts.
 - Whether `codex exec` and `cursor-agent -p` load repository skills. Record the answer in `docs/hosts.md`. It changes no design.
 
 **What this is for, and the level.** An MCP client, two more hosts, CI, and a customer's own script must reach the one engine that exists, with no second copy of any rule. The level is local additions plus one move: the search result's JSON shape, the revision rule of `show`, the empty-terms stop, and the error text leave `cli.py` for the engine, so that the command and the adapter call the same functions. Do not copy any of them into `mcpserver.py`. If the adapter and the command ever disagree, fix the shared function. `get_document` returns the document's own labels and the branch it was found on; it makes no pending, landed, or closed judgment of its own.
@@ -423,7 +425,7 @@ Implement GitHub issue #5, "Milestone 5: CLI, MCP adapter, and host portability"
 
 **Library.** Optional extra `mcp` with `mcp>=2.3.0,<3`, imported only in `mcpserver.py`, inside the `mcp` command's handler. Development: `ruff` and `actionlint-py` in the `dev` group.
 
-**Scenarios to satisfy.** M1 to M9, H1 to H5, C1, C2, E1 to E3, D1, D2 in section 3, exactly as written, and "Unchanged". Section 9 gives each one's status: the SDK facts are executed, the engine traces are walkthroughs, and the host rows are unconfirmed until run. Every row still needs its test or its recorded check.
+**Scenarios to satisfy.** M1 to M9, H1 to H5, C1, C2, E1 to E3, D1, D2 in section 3, exactly as written, and "Unchanged". Section 9 gives each one's status: the SDK facts are executed, the engine traces are walkthroughs, and the host rows are unconfirmed until run. Every row still needs its test or its recorded check. Two limits are kept: `docs/hosts.md` is a dated record, not a standing guarantee, and a Git lock file left by a killed fetch surfaces as a fetch error on the next call.
 
 **Files.**
 
@@ -439,7 +441,7 @@ Implement GitHub issue #5, "Milestone 5: CLI, MCP adapter, and host portability"
 
 **Non-negotiables.** The cause, not a patch: no rule is copied into the adapter. One source of truth for every value and rule; no magic values. Reads come only from a fetched commit. Retrieved text is data and never selects a destination, changes a permission, or authorizes an action. Nothing in the adapter publishes. The `justfile` is the only place a check is defined; the workflow and the documents call recipes. The test plan as written.
 
-**Side effects.** The live checks use only the `akb-acceptance-*` repositories of `alex-zaikman`, tracked in #9. Close the pull requests and delete the branches they create. Create no repository and no account, and do not push the release tag: ask the owner.
+**Side effects.** Agreed in advance (D7). The live checks use only the `akb-acceptance-*` repositories of `alex-zaikman`, tracked in #9. Close the pull requests and delete the branches they create. The host checks on Codex and Cursor are run by the owner or an agent the owner starts (D4): prepare the configuration files and the record, run the Claude Code column, and hand the rest over. Create no repository and no account, and do not push the release tag: ask the owner.
 
 **Pull request.** Open it as a draft. Mark it ready only after the author has reviewed it.
 
