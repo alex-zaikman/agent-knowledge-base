@@ -240,8 +240,14 @@ class Workspace:
         assert completed.returncode == 0, completed.stderr
         return json.loads(completed.stdout)
 
-    def run_skill(self, prompt: str) -> str:
-        """Run one headless Claude Code session in the coding repository and return its final text."""
+    def run_skill(
+        self, prompt: str, allowed_tools: tuple[str, ...] = ALLOWED_TOOLS, mcp_config: Path | None = None
+    ) -> str:
+        """Run one headless Claude Code session in the coding repository and return its final text.
+
+        `mcp_config` names a file of MCP servers for the session; otherwise it has none.
+        """
+        servers = ["--mcp-config", str(mcp_config)] if mcp_config else []
         completed = subprocess.run(
             [
                 "claude",
@@ -258,8 +264,9 @@ class Workspace:
                 "--strict-mcp-config",
                 "--permission-mode",
                 "dontAsk",
+                *servers,
                 "--allowedTools",
-                *ALLOWED_TOOLS,
+                *allowed_tools,
                 "--max-budget-usd",
                 MAX_BUDGET_USD,
                 "--no-session-persistence",
