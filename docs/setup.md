@@ -22,23 +22,22 @@ them up to date. A first setup takes about ten minutes.
 | --- | --- |
 | Git | Everything is stored and reviewed in Git. |
 | Python 3.11 or later, and [uv](https://docs.astral.sh/uv/) | To install the `agent-knowledge-base` command. |
-| A coding agent that loads [Agent Skills](https://agentskills.io/specification) | To use the two skills. Verified on Claude Code. |
+| A coding agent that loads [Agent Skills](https://agentskills.io/specification) | To use the two skills. [Hosts](hosts.md) records what was checked on Codex, Claude Code, and Cursor. |
 | A Git repository for the knowledge | A separate private repository, or the coding repository itself. |
 | *Optional:* the [GitHub CLI](https://cli.github.com/) (`gh`), signed in | Opens the pull request and reads a plan from an issue. Without it, you get a branch and a link to open the pull request yourself. |
 
-There is no service to run, no CI job, and no model to download.
+There is no service to run, no CI job, and no model to download. An agent that speaks MCP but loads no skills can search through the optional [MCP server](mcp.md).
 
 > [!NOTE]
-> macOS and Linux are tested. Windows is untested. Other agent hosts can load
-> the skills, because they use only the standard skill fields, but only Claude
-> Code is verified.
+> macOS and Linux are tested. Windows is untested. The skills use only the
+> standard skill fields; [Hosts](hosts.md) records each host that was checked.
 
 ## 1. Install
 
 Install the command once on each machine:
 
 ```sh
-uv tool install "agent-knowledge-base @ git+https://github.com/alex-zaikman/agent-knowledge-base@v0.1.0"
+uv tool install "agent-knowledge-base @ git+https://github.com/alex-zaikman/agent-knowledge-base@v0.2.0"
 ```
 
 Check that it works:
@@ -46,6 +45,16 @@ Check that it works:
 ```sh
 agent-knowledge-base --version
 ```
+
+Other ways to install the same release:
+
+| To | Run |
+| --- | --- |
+| Add the [MCP server](mcp.md) | `uv tool install --force "agent-knowledge-base[mcp] @ git+https://github.com/alex-zaikman/agent-knowledge-base@v0.2.0"` |
+| Install with pip, in an environment you manage | `pip install "agent-knowledge-base @ git+https://github.com/alex-zaikman/agent-knowledge-base@v0.2.0"` |
+| Pin a commit that is not released | Replace the tag after `@` with the full commit ID. |
+
+The repository is public, so no credential is needed to install.
 
 The skills are installed per coding repository, in [step 3](#3-connect-a-coding-repository).
 
@@ -96,7 +105,7 @@ agent-knowledge-base init --repository your-org/your-knowledge --project your-ap
 ```
 
 ```sh
-DISABLE_TELEMETRY=1 npx skills@1.10.1 add alex-zaikman/agent-knowledge-base@v0.1.0 --skill knowledge-publish --skill knowledge-search -a claude-code -a universal -y
+DISABLE_TELEMETRY=1 npx skills@1.10.1 add alex-zaikman/agent-knowledge-base@v0.2.0 --skill knowledge-publish --skill knowledge-search -a claude-code -a universal -y
 ```
 
 Together they add:
@@ -245,7 +254,9 @@ knowledge repository to search, and one that can push to publish.
 ## Use the command without an agent
 
 A script or a CI job can call the command directly. Every command has
-`--help`.
+`--help`, and `search`, `list`, `approved-text`, and `publish` print JSON with
+`--json`. [examples/](../examples/README.md) has a script and a custom skill
+that publish a merged planning pull request.
 
 **Find and read**
 

@@ -9,7 +9,7 @@ first setup, start with the [setup guide](setup.md).
 - [Connection](#connection): `.knowledge.yaml` and environment variables
 - [Configuration](#configuration): `.knowledge/config.yaml`
 - [Documents](#documents): fields, the approved hash, IDs, and branches
-- [Results](#results): search labels and publication states
+- [Results](#results): search labels, the search result, and publication states
 
 ## Commands
 
@@ -18,14 +18,15 @@ first setup, start with the [setup guide](setup.md).
 | `init` | Sets up a knowledge repository, or connects a coding repository with `--repository` and `--project`. | Missing files in the working tree only. Commits nothing. |
 | `search` | Finds published documents by the words of a question or by exact `--term`s. | No |
 | `list` | Lists the published documents, one line each. | No |
-| `show` | Prints one document exactly as it was committed, by ID or path. A plan that is pending review is found too. | No |
-| `approved-text` | Fetches an approved text from a file, an issue, or a merged pull request, and prints its hash and the `publish` command to run. | The text file you name |
+| `show` | Prints one document exactly as it was committed, by ID or path. A plan that is pending review is found too; one whose pull request was closed without a merge is refused. | No |
+| `approved-text` | Fetches an approved text from a file, an issue, or a merged pull request, and prints its hash and the `publish` command to run. With `--json`, prints `file`, `approved_hash`, `source`, `approved_by`, and `approved_at` as one object. | The text file you name |
 | `config` | Shows the settings in effect and where each one comes from. | No |
 | `publish` | Publishes an approved text, unchanged, as a pull request or a direct commit. | A branch and a pull request, or a commit |
+| `mcp` | Serves `search` and `get_document` to an MCP client over standard input and output. Needs the `mcp` extra; see [MCP server](mcp.md). | No |
 
 Run any command with `--help` for its options. A command exits with `0` when
-it did what was asked and `1` when it stopped; a stop always says why and
-suggests a correction.
+it did what was asked, `1` when it stopped, and `2` on a usage error; a stop
+always says why and suggests a correction.
 
 ## Connection
 
@@ -258,6 +259,39 @@ Labels in a search result:
 | `pending review` | Only on an unmerged publication branch. |
 | the status itself, such as `draft` | A status under neither list. Returned only when asked for. |
 | `no approval record` | Has no `approved_hash`. Added next to one of the labels above. |
+
+### Search result
+
+`search --json` and `list --json` print one object, and the MCP `search` tool
+returns the same object. Fields are added in minor releases; a removal or a
+rename is a major release.
+
+| Field | Meaning |
+| --- | --- |
+| `revision`, `ref` | The fetched commit that was searched, and its branch. |
+| `total_matched` | Documents that matched before the cut at `search.max_results`. |
+| `truncated` | `true` when matches were left out by that cut. |
+| `documents` | The documents returned; see below. |
+| `invalid_documents` | `[path, reason]` pairs: documents that failed validation and were not used. |
+| `unresolved_links` | Links that name no document of the repository, not followed. |
+| `closed_publications` | Publication branches left out because their pull request was closed without a merge. |
+| `instructions` | The team's guidance from `.knowledge/instructions/search.md`, for wording and emphasis only. |
+| `unknown_keys` | Configuration keys this release does not know, ignored. |
+| `ranked` | `false`: documents are ordered by matching lines, not ranked. |
+
+Each entry of `documents`:
+
+| Field | Meaning |
+| --- | --- |
+| `path`, `id`, `title`, `type`, `project` | Where the document is and what it is. `id` and `project` can be `null`. |
+| `metadata` | The whole frontmatter. |
+| `labels` | See the labels above. |
+| `revision`, `link` | The commit the document was read at, and its permanent link when the host's link format is known. |
+| `matched_terms` | The terms found in the document. |
+| `sections` | Each section's `heading`, `ancestry`, `lines`, whether it `matched`, and its `link`. |
+| `superseded_by` | Documents that replace this one. |
+| `reached_through` | `null` for a match; for a document reached through a link, the link field and the document it came from. |
+| `branch`, `pull_request` | For a plan awaiting review, its publication branch and pull request. |
 
 States of a publication:
 

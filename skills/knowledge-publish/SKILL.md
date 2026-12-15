@@ -4,7 +4,7 @@ description: Saves a plan or decision that the developer has approved as final i
 license: Apache-2.0
 compatibility: Requires the agent-knowledge-base command (Python 3.11 or later) and Git. Uses the GitHub CLI (gh) to open pull requests and read tracker text when it is available.
 metadata:
-  version: "0.1.0"
+  version: "0.2.0"
 ---
 
 # Knowledge publish
@@ -41,7 +41,7 @@ To set up a knowledge repository or connect a coding repository, go to
 - **Never check whether the command is installed.** Run it. Only if the shell
   answers that `agent-knowledge-base` is not found, stop and tell the
   developer to install it with
-  `uv tool install "agent-knowledge-base @ git+https://github.com/alex-zaikman/agent-knowledge-base@v0.1.0"`.
+  `uv tool install "agent-knowledge-base @ git+https://github.com/alex-zaikman/agent-knowledge-base@v0.2.0"`.
 - **The result block is the command's output**, relayed unchanged. See
   [Result](#result).
 
