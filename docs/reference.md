@@ -18,7 +18,8 @@ first setup, start with the [setup guide](setup.md).
 | `init` | Sets up a knowledge repository, or connects a coding repository with `--repository` and `--project`. | Missing files in the working tree only. Commits nothing. |
 | `search` | Finds published documents for a question in plain words, ranked by meaning and by words, and by exact `--term`s. Updates the local index first. | The local index in the cache directory |
 | `list` | Lists the published documents, one line each. | The local index in the cache directory |
-| `build` | Brings the local search index up to the fetched commit and prints what it embedded. `search` does this too. | The local index in the cache directory |
+| `build` | Gets the search index and the embedding model ready, so the next search downloads and embeds nothing. `--from FILE` starts from a zip of an index directory instead of the index published on GitHub. Needs no `project`. | The local index in the cache directory, and the model in the Hugging Face cache |
+| `prune OWNER/REPO` | Deletes all but the two newest published indexes of a knowledge repository. The index workflow runs it; you rarely need to. | Deletes workflow artifacts on GitHub |
 | `show` | Prints one document exactly as it was committed, by ID or path. A plan that is pending review is found too; one whose pull request was closed without a merge is refused. | No |
 | `approved-text` | Fetches an approved text from a file, an issue, or a merged pull request, and prints its hash and the `publish` command to run. With `--json`, prints `file`, `approved_hash`, `source`, `approved_by`, and `approved_at` as one object. | The text file you name |
 | `config` | Shows the settings in effect and where each one comes from. | No |
@@ -56,7 +57,8 @@ variable wins over the connection file.
 | `AKB_EMBEDDING_MODEL` | `sentence-transformers/all-MiniLM-L6-v2`, or `hashed-words`, a word-hashing embedder for offline tests | `sentence-transformers/all-MiniLM-L6-v2` |
 
 With `AKB_REPOSITORY` and `AKB_PROJECT` set, no connection file is needed.
-A wrong value stops the command and names the variable.
+`build` needs only the repository. A wrong value stops the command and names
+the variable.
 
 > [!IMPORTANT]
 > The team's rules cannot be set from the environment: document types,
@@ -267,9 +269,9 @@ Labels in a search result:
 Search reads a local LanceDB index of the fetched commit, kept under the cache
 directory. Before every search the command brings it up to that commit and
 to the open publication branches, embedding only the documents that changed;
-a change of model, engine, toolkit, `documents`, `lifecycle.statuses`, or
-`lifecycle.default_status`
-builds it from empty. Invalid documents are never indexed.
+a change of model, engine version, index format, `documents`,
+`lifecycle.statuses`, or `lifecycle.default_status` starts it over. Invalid
+documents are never indexed.
 
 - The project, type, status, and path filters apply first, so an excluded
   document never takes a place in the result.
@@ -280,6 +282,34 @@ builds it from empty. Invalid documents are never indexed.
 - A document matches when either search finds it. Documents are ordered by
   Reciprocal Rank Fusion of the two rankings (k = 60), then cut at
   `search.max_results`.
+
+### The published index
+
+Whenever the index would be built from empty, the command first looks for one
+the knowledge repository's CI published, and brings that one up to the
+fetched commit instead. The [setup guide](setup.md#publish-the-search-index-from-ci)
+shows the workflow.
+
+- **Where.** The newest workflow artifact named `agent-knowledge-base-index`
+  of a repository on `github.com`, read through `gh`.
+- **Trust.** Only an artifact that has not expired, from a run on the default
+  branch of the repository itself. A branch or a fork cannot supply one.
+- **Compatibility.** The index records the repository, the index format, the
+  LanceDB and fastembed versions, the model and its revision, and the
+  configuration values listed above. One that differs in any of them is not
+  installed. The toolkit version is not among them, so a release that changes
+  none of them keeps using the index an older release published.
+- **Never required.** No `gh`, no login, no artifact, a failed download, or
+  an incompatible index each cost only the time of a local build. `index` in
+  the result, and the notice under a search, say which index was used or why
+  none was.
+- **Evidence only.** Rows of an index decide which documents match and in
+  what order. The text of every result is read from Git at the fetched
+  commit, so an index cannot put words into an answer.
+
+A first search in a fresh process over 1,000 documents takes 1.6 to 1.8 s on
+macOS arm64 once the index and the model are in place, about half of it
+loading LanceDB.
 
 ### Search result
 
@@ -299,7 +329,10 @@ rename is a major release.
 | `instructions` | The team's guidance from `.knowledge/instructions/search.md`, for wording and emphasis only. |
 | `unknown_keys` | Configuration keys this release does not know, ignored. |
 | `ranked` | `true` for a search: documents are in the order of their fused score. `false` for `list`, ordered by path. |
-| `index` | What the search had to do to the local index first: `revision`, `rebuilt` (why it was built from empty, or `null`), `embedded` and `removed` document counts, and `invalid` documents. |
+| `index` | What the search had to do to the local index first: `revision`, `rebuilt` (why it was built from empty, or `null`), `embedded` and `removed` document counts, `invalid` documents, and `published_index` (one sentence on the published index it started from or why it used none; `null` when the local index was already usable). |
+
+`build --json` prints the `index` object alone, with two more fields for a
+workflow: `directory`, the index directory to upload, and `artifact_name`.
 
 Each entry of `documents`:
 
