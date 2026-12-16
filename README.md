@@ -13,14 +13,19 @@ The basic setup needs a private Git repo and the coding agent you already use. T
 
 ## How it works
 
+You save a decision once, and any agent can find it later:
+
 ```mermaid
-flowchart LR
-    A["You approve a plan"] --> B["knowledge-publish"]
-    B --> C["Pull request in your<br/>knowledge repository"]
-    C -->|you merge| D[("Approved plans<br/>in Git")]
-    E["An agent asks why"] --> F["knowledge-search"]
-    D --> F
-    F --> G["Answer with links to<br/>the approved revision"]
+flowchart TB
+    subgraph save["Saving a decision"]
+        direction LR
+        A["You approve<br/>a plan"] --> B["knowledge-publish skill<br/>confirms it is approved"] --> C["publish command<br/>hashes it, opens a pull request"] --> D["You review<br/>and merge"]
+    end
+    subgraph find["Finding a decision"]
+        direction LR
+        E["An agent needs<br/>the reasoning"] --> F["knowledge-search skill<br/>or MCP server"] --> G["search command<br/>ranks passages, reads Git"] --> H["Answer with sources<br/>linked to a commit"]
+    end
+    save -. "merged plans are searchable" .-> find
 ```
 
 There are three parts, and you own all of them:
@@ -30,6 +35,28 @@ There are three parts, and you own all of them:
 | **Knowledge repository** | An ordinary Git repository of Markdown files. It can be a separate private repository or the coding repository itself. |
 | **`agent-knowledge-base` command** | A small program that does the exact work: it checks your configuration, saves the approved text byte for byte, opens the pull request, and searches. |
 | **Two agent skills** | `knowledge-publish` and `knowledge-search`. They let your coding agent use the command and add the judgment a program cannot: is this text approved, and what does the answer mean for the task at hand. |
+
+### Where the data lives
+
+The plans live in Git, and everything else is derived from them:
+
+```mermaid
+flowchart TB
+    subgraph github["GitHub: your knowledge repository"]
+        MAIN[("Main branch<br/>approved Markdown")]
+        ART[("Published index<br/>built by CI on every push")]
+    end
+    subgraph cache["Cache on your machine"]
+        CLONE[("Local clone<br/>at the fetched commit")]
+        IDX[("Local index<br/>embeds only what changed")]
+    end
+    MAIN -->|git fetch| CLONE
+    ART -.->|first use| IDX
+    CLONE -->|supplies the text| SEARCH["search command<br/>answers cite the commit"]
+    IDX -->|ranks passages| SEARCH
+```
+
+Every search fetches first, then brings the local index to that commit, so an answer is never older than the repository. The index only decides which passages rank: the text of an answer is read from Git at the fetched commit. The published index is optional: a machine with no local index starts from it, and without it the first search builds the index itself.
 
 ## What it looks like
 
