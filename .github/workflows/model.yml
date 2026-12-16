@@ -1,0 +1,32 @@
+# The search tests that need the real embedding model, on a hosted Linux runner: retrieval quality, and how long
+# a first search takes there.
+name: Model tests
+
+on:
+  push:
+    branches: [main]
+  # A change to the index or to these tests is measured before it merges.
+  pull_request:
+    paths:
+      - src/agent_knowledge_base/index/**
+      - tests/test_model.py
+      - tests/corpus.py
+      - pyproject.toml
+      - uv.lock
+      - .github/workflows/model.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  model:
+    name: just test-model (ubuntu-latest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
+      - run: just test-model -o log_cli=true -o log_cli_level=INFO

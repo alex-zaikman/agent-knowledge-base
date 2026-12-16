@@ -1,0 +1,74 @@
+# The index workflow a knowledge repository calls. It builds the search index of the caller's default branch,
+# publishes it as a workflow artifact, and deletes the older ones. It takes no input and no secret.
+name: Knowledge index
+
+on:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  build:
+    name: Build and publish the index
+    runs-on: ubuntu-latest
+    # One build at a time. Each builds the branch's head when it runs, so a later run never publishes older content.
+    concurrency:
+      group: agent-knowledge-base-index
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Telling an open publication branch from a landed one reads the history.
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Install the toolkit
+        env:
+          # The commit of this file that the caller pinned, so the workflow and its command are one release.
+          TOOLKIT: git+https://github.com/${{ job.workflow_repository }}@${{ job.workflow_sha }}
+        run: uv tool install "$TOOLKIT"
+      - name: Build the index
+        id: build
+        env:
+          AKB_REPOSITORY: "."
+          AKB_CACHE_DIR: ${{ runner.temp }}/agent-knowledge-base
+          GH_TOKEN: ${{ github.token }}
+          REPORT: ${{ runner.temp }}/index-report.json
+        run: |
+          agent-knowledge-base build --json > "$REPORT"
+          {
+            echo '### Knowledge index'
+            echo '```json'
+            cat "$REPORT"
+            echo '```'
+            echo "Runner: $(nproc) CPUs, $RUNNER_ARCH, image $ImageOS $ImageVersion"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "directory=$(jq -r .directory "$REPORT")" >> "$GITHUB_OUTPUT"
+          echo "artifact=$(jq -r .artifact_name "$REPORT")" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.build.outputs.artifact }}
+          path: ${{ steps.build.outputs.directory }}
+          include-hidden-files: true
+          if-no-files-found: error
+
+  prune:
+    name: Delete the older indexes
+    needs: build
+    runs-on: ubuntu-latest
+    # The only job that may delete, and it reads none of the repository's content.
+    permissions:
+      actions: write
+    steps:
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Install the toolkit
+        env:
+          # The commit of this file that the caller pinned, so the workflow and its command are one release.
+          TOOLKIT: git+https://github.com/${{ job.workflow_repository }}@${{ job.workflow_sha }}
+        run: uv tool install "$TOOLKIT"
+      - name: Delete the older indexes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: agent-knowledge-base prune "$GITHUB_REPOSITORY"

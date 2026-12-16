@@ -20,6 +20,7 @@ SKILLS_CLI = "skills@1.10.1"
 SOURCE_REPOSITORY = "alex-zaikman/agent-knowledge-base"
 INSTRUCTION_FILES = ("AGENTS.md", "CLAUDE.md")
 WORKFLOW_HEADING = "## Knowledge base"
+INDEX_WORKFLOW = ".github/workflows/knowledge.yml"
 KEEP_FILE = ".gitkeep"
 CREATED, KEPT, DIFFERS, CONFLICT = "created", "kept", "kept, differs from the starter", "conflict"
 
@@ -49,6 +50,9 @@ def scaffold(root: Path, summary: Summary) -> None:
     """Create the missing starter files and document directories of a knowledge repository."""
     for name, content in resources.starter_files().items():
         _create(root, f"{config.KNOWLEDGE_DIRECTORY}/{name}", content, summary)
+    _create(
+        root, INDEX_WORKFLOW, resources.caller_workflow(SOURCE_REPOSITORY, version(resources.DISTRIBUTION)), summary
+    )
     try:
         text = (root / config.CONFIGURATION_FILE).read_text(encoding="utf-8")
         loaded = config.parse(text, lambda path: (root / path).is_file())

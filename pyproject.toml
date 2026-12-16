@@ -6,9 +6,11 @@ readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.11,<3.15"  # onnxruntime has no 3.15 wheels yet
 dependencies = [
-    "fastembed>=0.10,<0.11",
+    # Exact: its code pools and normalizes the vectors, so the release that indexed must be the one that asks.
+    "fastembed==0.10.0",
     "huggingface-hub>=2.7,<3",
-    "lancedb>=0.42.1,<0.43",
+    # Exact: a published index is used only by the engine version that wrote it.
+    "lancedb==0.42.1",
     "markdown-it-py>=3,<5",
     "pydantic>=2.11,<3",
     "pydantic-settings>=2.9,<3",

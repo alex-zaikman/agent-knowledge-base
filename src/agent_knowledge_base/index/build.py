@@ -2,17 +2,18 @@
 
 A build compares the (branch, path, blob) rows the index holds with those the sources hold, deletes what no
 longer matches, and embeds only what is new. Any starting point is valid: an empty index, an old one, or one
-left half-written by an interrupted build.
+left half-written by an interrupted build, or one built elsewhere and installed here.
 """
 
 from __future__ import annotations
 
 import fcntl
 import json
+import shutil
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from importlib.metadata import version
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -21,13 +22,17 @@ from agent_knowledge_base.collection import Collection, PublicationBranch, publi
 from agent_knowledge_base.config import DOCUMENT_SUFFIX, Config
 from agent_knowledge_base.connection import Knowledge, clone_directory
 from agent_knowledge_base.document import Document
-from agent_knowledge_base.errors import DocumentError
+from agent_knowledge_base.errors import DocumentError, IndexRefusedError
 from agent_knowledge_base.index import chunking, engine
-from agent_knowledge_base.resources import DISTRIBUTION
 
 INDEX_DIRECTORY = "index"
 MANIFEST_FILE = "manifest.json"
 LOCK_FILE = "lock"
+# How long a superseded table version stays on disk. A search in another process queries after the lock is
+# released, so the version it opened must outlive it.
+CLEANUP_AFTER = timedelta(hours=1)
+# For a build nothing else reads: an index about to be uploaded carries no history.
+LATEST_ONLY = timedelta(0)
 
 Key = tuple[str | None, str]
 
@@ -56,6 +61,8 @@ class Report:
     embedded: int
     removed: int
     invalid: tuple[tuple[str, str], ...]
+    # What became of the published index, when this refresh would otherwise have started from empty.
+    published_index: str | None = None
 
 
 @dataclass(frozen=True)
@@ -73,7 +80,51 @@ def directory_of(knowledge: Knowledge) -> Path:
     return clone_directory(knowledge.settings.cache_root / INDEX_DIRECTORY, knowledge.remote)
 
 
-def refresh(knowledge: Knowledge, config: Config) -> Index:
+def starts_empty(knowledge: Knowledge, config: Config) -> bool:
+    """Return whether a refresh would build the index from empty."""
+    identity = _identity(config, knowledge.settings.model)
+    return _identity_change(directory_of(knowledge), identity) is not None
+
+
+def install(knowledge: Knowledge, config: Config, source: Path) -> str | None:
+    """Put an index built elsewhere in place of one that would be built from empty, and return its commit.
+
+    `source` holds a manifest and a table, and is consumed. An index that can be reconciled is kept, and None
+    returned: another process may have built it since the caller looked.
+    """
+    directory = directory_of(knowledge)
+    identity = _identity(config, knowledge.settings.model)
+    manifest = _accepted(source, identity, knowledge.remote.name)
+    with _locked(directory):
+        if _identity_change(directory, identity) is None:
+            return None
+        # Without a manifest the next refresh starts over, so an interruption below leaves nothing half-trusted.
+        (directory / MANIFEST_FILE).unlink(missing_ok=True)
+        shutil.rmtree(directory / engine.TABLE_DIRECTORY, ignore_errors=True)
+        (source / engine.TABLE_DIRECTORY).rename(directory / engine.TABLE_DIRECTORY)
+        (directory / MANIFEST_FILE).write_text(json.dumps(manifest, indent=2))
+    return manifest["revision"]
+
+
+def _accepted(source: Path, identity: dict[str, Any], repository: str) -> dict[str, Any]:
+    """Return the manifest of an index built elsewhere, or raise saying why it cannot be used here."""
+    try:
+        manifest = json.loads((source / MANIFEST_FILE).read_text())
+        built_for, recorded, _ = str(manifest["repository"]), manifest["identity"], manifest["revision"]
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        raise IndexRefusedError("it holds no readable index manifest") from error
+    if not (source / engine.TABLE_DIRECTORY).is_dir():
+        raise IndexRefusedError("it holds no index table")
+    # GitHub treats owner and repository names without regard to case.
+    if built_for.lower() != repository.lower():
+        raise IndexRefusedError(f"it indexes {built_for}, not {repository}")
+    changed = _changed(recorded, identity)
+    if changed:
+        raise IndexRefusedError(f"it was built with another {', '.join(changed)}")
+    return manifest
+
+
+def refresh(knowledge: Knowledge, config: Config, keep_versions: timedelta = CLEANUP_AFTER) -> Index:
     """Bring the index to the fetched commit and the open publication branches, and return it."""
     directory = directory_of(knowledge)
     model = knowledge.settings.model
@@ -95,7 +146,8 @@ def refresh(knowledge: Knowledge, config: Config) -> Index:
         table.add(rows)
         if stale or rows:
             table.reindex_text()
-        _write_manifest(directory, identity, knowledge.base)
+            table.optimize(keep_versions)
+        _write_manifest(directory, identity, knowledge)
     report = Report(
         knowledge.base, rebuilt, len({(row["branch"], row["file_path"]) for row in rows}), len(stale), tuple(invalid)
     )
@@ -107,7 +159,7 @@ def _identity(config: Config, model: engine.ModelSpec) -> dict[str, Any]:
     return {
         "format": engine.INDEX_FORMAT,
         "engine": engine.version(),
-        "toolkit": version(DISTRIBUTION),
+        "embedding": engine.embedding_version(),
         "model": model.name,
         "model_revision": model.revision,
         "dimensions": engine.DIMENSIONS,
@@ -126,12 +178,20 @@ def _identity_change(directory: Path, identity: dict[str, Any]) -> str | None:
         return "no index yet"
     except (ValueError, KeyError, TypeError):
         return "the manifest is unreadable"
-    changed = [name for name in identity if recorded.get(name) != identity[name]]
+    changed = _changed(recorded, identity)
     return f"{', '.join(changed)} changed" if changed else None
 
 
-def _write_manifest(directory: Path, identity: dict[str, Any], revision: str) -> None:
-    (directory / MANIFEST_FILE).write_text(json.dumps({"identity": identity, "revision": revision}, indent=2))
+def _changed(recorded: Any, identity: dict[str, Any]) -> list[str]:
+    """Return the parts of the identity an index was not built with."""
+    if not isinstance(recorded, dict):
+        return list(identity)
+    return [name for name in identity if recorded.get(name) != identity[name]]
+
+
+def _write_manifest(directory: Path, identity: dict[str, Any], knowledge: Knowledge) -> None:
+    manifest = {"identity": identity, "revision": knowledge.base, "repository": knowledge.remote.name}
+    (directory / MANIFEST_FILE).write_text(json.dumps(manifest, indent=2))
 
 
 @contextmanager

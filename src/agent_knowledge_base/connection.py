@@ -33,7 +33,7 @@ class Connection:
 
     root: Path
     repository: str
-    project: str
+    project: str | None
     settings: settings.Settings
 
     @property
@@ -49,6 +49,11 @@ class Remote:
     host: str | None
     slug: str | None
 
+    @property
+    def name(self) -> str:
+        """Return `owner/name` when the URL names them, else the URL."""
+        return self.slug or self.url
+
 
 @dataclass(frozen=True)
 class Knowledge:
@@ -56,7 +61,8 @@ class Knowledge:
 
     git: Git
     remote: Remote
-    project: str
+    # None only for a command that neither files nor filters by project.
+    project: str | None
     ref: str
     base: str
     settings: settings.Settings
@@ -99,14 +105,14 @@ class Knowledge:
         return Path(tempfile.mkdtemp(prefix=f"{name}-", dir=parent)) / "tree"
 
 
-def read_connection(directory: Path) -> Connection:
+def read_connection(directory: Path, needs_project: bool = True) -> Connection:
     """Return the connection of a working repository: environment variables first, then the connection file."""
     try:
         root = Path(Git(directory).out("rev-parse", "--show-toplevel"))
     except GitError as error:
         raise ConnectionFileError(f"{directory} is not inside a Git repository", suggestion=CONNECT_HINT) from error
     chosen = settings.load(_file_values(root / CONNECTION_FILE))
-    if chosen.repository is None or chosen.project is None:
+    if chosen.repository is None or (needs_project and chosen.project is None):
         missing = "repository" if chosen.repository is None else "project"
         raise ConnectionFileError(
             f"This repository is not connected: no `{missing}` in `{CONNECTION_FILE}` at {root} "
@@ -161,9 +167,9 @@ def clone_directory(cache_root: Path, remote: Remote) -> Path:
     return cache_root / "local" / Path(remote.url).name.removesuffix(".git")
 
 
-def connect(directory: Path) -> Knowledge:
+def connect(directory: Path, needs_project: bool = True) -> Knowledge:
     """Resolve the connection, fetch, and return the knowledge repository at its base commit."""
-    connection = read_connection(directory)
+    connection = read_connection(directory, needs_project)
     remote = remote_of(connection)
     same = connection.repository == SAME_REPOSITORY
     git = Git(connection.root) if same else _clone(clone_directory(connection.settings.cache_root, remote), remote)

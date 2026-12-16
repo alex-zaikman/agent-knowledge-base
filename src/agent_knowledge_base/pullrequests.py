@@ -1,4 +1,4 @@
-"""The pull request boundary: GitHub through `gh`. Nothing else in the package calls a host."""
+"""The GitHub boundary: pull requests, and the `gh` runner every other call to the host goes through."""
 
 from __future__ import annotations
 
@@ -6,7 +6,8 @@ import json
 import shutil
 import subprocess
 from dataclasses import dataclass
-from typing import Any
+from pathlib import Path
+from typing import IO, Any
 
 GH = "gh"
 OPEN, MERGED, CLOSED = "OPEN", "MERGED", "CLOSED"
@@ -24,14 +25,34 @@ class PullRequest:
     state: str
 
 
-def gh(*arguments: str) -> str:
-    """Run `gh` and return its output, raising its message when it fails."""
-    completed = subprocess.run(
-        [GH, *arguments], stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", check=False
-    )
+def gh(*arguments: str, timeout: float | None = None) -> str:
+    """Run `gh` and return its output, raising its message when it fails or outlasts `timeout` seconds."""
+    return _run(arguments, subprocess.PIPE, timeout).decode("utf-8").strip()
+
+
+def download(*arguments: str, target: Path, timeout: float) -> None:
+    """Run `gh` and write the body it prints, unchanged, to a file."""
+    with target.open("wb") as file:
+        _run(arguments, file, timeout)
+
+
+def _run(arguments: tuple[str, ...], stdout: int | IO[bytes], timeout: float | None) -> bytes:
+    try:
+        completed = subprocess.run(
+            [GH, *arguments],
+            stdin=subprocess.DEVNULL,
+            stdout=stdout,
+            stderr=subprocess.PIPE,
+            check=False,
+            timeout=timeout,
+        )
+    except OSError as error:
+        raise HostError(f"`{GH}` is not installed or cannot be run") from error
+    except subprocess.TimeoutExpired as error:
+        raise HostError(f"`{GH} {arguments[0]}` gave no answer within {timeout:g} seconds") from error
     if completed.returncode != 0:
-        raise HostError(completed.stderr.strip() or f"gh {arguments[0]} failed")
-    return completed.stdout.strip()
+        raise HostError(completed.stderr.decode("utf-8", "replace").strip() or f"gh {arguments[0]} failed")
+    return completed.stdout or b""
 
 
 def available() -> bool:

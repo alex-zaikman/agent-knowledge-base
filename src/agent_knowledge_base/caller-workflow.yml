@@ -1,0 +1,18 @@
+# Builds the search index of this knowledge repository on every push and publishes it as a workflow artifact,
+# so a machine that has never searched it downloads the index instead of building one.
+name: Knowledge index
+
+on:
+  push:
+    # This repository's default branch. Only an index built there is ever used.
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  index:
+    permissions:
+      contents: read
+      actions: write
+    uses: $repository/.github/workflows/knowledge-index.yml@v$version
