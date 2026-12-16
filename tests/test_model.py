@@ -9,12 +9,11 @@ from pathlib import Path
 
 import pytest
 
-from tests.kit import Workspace, build_workspace, sample_document
+from tests.kit import REAL_MODEL, Workspace, build_workspace, sample_document
 from tests.paths import SAMPLE_COLLECTION
 
 pytestmark = pytest.mark.model
 
-REAL_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
 TOP = 5
 CONCEPTUAL_SHARE = 0.8
 # The plan's target is 2 s. On macOS arm64 a fresh process takes 2.0 to 2.7 s, about 1 s of it `import lancedb`,
