@@ -2,6 +2,8 @@
 
 > **Changed by #1.** The package exists from milestone 1, so the name can be held on PyPI as soon as the repository is public; it no longer waits for #5. Dependencies are `pydantic`, `pydantic-settings`, `ruamel.yaml`, and `markdown-it-py`. The install commands that must change to PyPI are in `README.md`, `docs/setup.md`, both `SKILL.md` files, and `scaffold.py`; `tests/test_release_version.py` checks that they pin the release. See [README.md](README.md#engine-first).
 
+> **Blocked until #3 and #4 land** (owner's decision of 2026-12-16, [README.md](README.md#lancedb-is-the-search-engine)). The first PyPI release carries LanceDB search, with `lancedb` and `fastembed` among its base dependencies.
+
 Cross-plan decisions are in [README.md](README.md). Read it first: it sets the build order, the names, the shared modules, and the `just` recipes this plan's checks run through.
 
 Facts about PyPI, uv, and `just` below were read in their documentation on 2026-12-14. Nothing here has been run.

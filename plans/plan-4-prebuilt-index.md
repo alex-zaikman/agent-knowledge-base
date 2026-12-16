@@ -1,29 +1,22 @@
 # Plan: #4 — Milestone 4: Prebuilt search index with incremental CI builds
 
-> **Changed by #1.** The package exists from milestone 1, not #5: `cli`, `config`, `settings`, `connection`, `document`, `sections`, `collection`, `search`, `publish`, `git`, `yamlio`. Configuration is validated by pydantic models in `config.py`, not JSON Schema, and operator settings are `pydantic-settings` fields with the `AKB_` prefix in `settings.py`: add this milestone's two blocks as models, and any new variable as a field there. `search` and `list` already exist as commands. See [README.md](README.md#engine-first) and compare with the code before relying on a detail below.
+> **Changed by the owner's decision of 2026-12-16** ([README.md](README.md#lancedb-is-the-search-engine)). It overrides this plan where they differ:
+>
+> - **This milestone is not conditional.** LanceDB 0.42.x and `sentence-transformers/all-MiniLM-L6-v2` through fastembed are decided. The [engine] steps are not re-planned.
+> - **#3 now builds the local engine.** `index/engine.py`, `chunking.py`, `sources.py`, `manifest.py`, `build.py`, `query.py`, the `build` command, and indexed `search` belong to #3 ([plan-3-lancedb-search.md](plan-3-lancedb-search.md)). This milestone reuses `build` unchanged and adds what is left: `distribution.py` and `pull`, the reusable workflow and its caller template, the `init` row, artifact retention, ordering of concurrent builds, `docs/search-index.md`, and the 1,000-document measurements.
+> - **No text search anywhere.** Every place below that sends a reader to text search is replaced by #3's refresh: the command reconciles the pulled index with the fetched commit, embedding only `changed_paths`, then queries. `settings_changed` (S22) and an unreadable artifact (S15, S16) lead to a local rebuild or a stop with the reason, never to text search. The skill reference in 4.9 is not written; the search skill just calls `search`.
+> - **No `index` extra.** The engine and the embedding runtime are base dependencies (#3). `httpx`, if `pull` needs it, is the only dependency this milestone adds.
+> - **Model assets.** `pull` also fetches the model revision the manifest names into the model cache of #3, so a pulled index needs no further download before its first query.
+>
+> Earlier: the package exists from milestone 1, configuration is pydantic models in `config.py`, and settings are `AKB_` fields in `settings.py`. Compare with the code before relying on a detail below.
 
 Cross-plan decisions are in [README.md](README.md). Read it first: it sets the build order, the names, the shared modules, and the `just` recipes this plan's checks run through.
 
-## Status of this plan
-
-Milestone 4 is conditional. It is implemented only after milestone 3 (#3) records that hybrid retrieval is justified and names the engine and the embedding model. This plan fixes everything that does not depend on that decision and isolates everything that does in one module, `agent_knowledge_base/index/engine.py`.
-
-| #3 outcome | Effect on this plan |
-| --- | --- |
-| Text search is good enough | #4 is closed as not planned. Nothing here is built. |
-| Build on LanceDB (the candidate #3 proposes) | The plan applies as written. `engine.py` is implemented on LanceDB. |
-| Build on SQLite with sqlite-vec and FTS5 | Only `engine.py` and the `index` extra in `pyproject.toml` differ. Use the layout #3 measured: vectors in the ordinary chunk table ranked with `vec_distance_cosine`, not `vec0`. Rank fusion is written by hand there. |
-| Go without embeddings (a keyword-only arm passed) | `embedding` settings, `ModelSpec`, `fetch_model`, `load_embedder`, and the vector leg are not built. `engine.py` holds the keyword index only, and the startup check needs no model. |
-| A different embedding model | One entry in `SUPPORTED_MODELS` in `engine.py`, plus the example value in the docs and the caller template. |
-| Adopt QMD or another engine with its own chunker and index store | `chunking.py` is not built and `engine.py` wraps the adopted tool. The steps marked **[engine]** must be re-planned against that tool first, because QMD as verified today falls short of this issue's requirements on a portable index and a manifest (see "Candidate facts"). |
-
-Steps and tests marked **[engine]** depend on #3. Everything else does not.
-
 ## 1. Problem
 
-**Intended outcome.** A team that needs hybrid search gets an index that CI builds incrementally from the knowledge repository's default branch, that lives outside Git, and that a laptop or runner can download and query in under two seconds without embedding any document. Git stays the authority: an index is a disposable cache of one commit, and search covers the gap between that commit and the checkout by reading Git.
+**Intended outcome.** Every team gets an index that CI builds incrementally from the knowledge repository's default branch, that lives outside Git, and that a laptop or runner can download and query in under two seconds without embedding any document. Git stays the authority: an index is a disposable cache of one commit, and search covers the gap between that commit and the fetched commit by reconciling the index locally (#3).
 
-**Constraints.** The engine and model are not chosen (#3). The knowledge repository is the permission boundary. An index must never be used for a repository, model, or settings other than the ones it was built from. An older build must never be published over a newer one.
+**Constraints.** The engine and model are LanceDB and all-MiniLM-L6-v2 (#3). The knowledge repository is the permission boundary. An index must never be used for a repository, model, or settings other than the ones it was built from. An older build must never be published over a newer one.
 
 **Level.** This is new work, not a defect. The design rests on two rules that remove whole classes of failure, so they are placed in the layer that owns them:
 

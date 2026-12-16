@@ -7,15 +7,46 @@ One implementation plan per open issue. Each plan ends with an Implementation Pr
 | [#1](https://github.com/alex-zaikman/agent-knowledge-base/issues/1) Publish and search skills | [plan-1-skills.md](plan-1-skills.md) | nothing |
 | [#6](https://github.com/alex-zaikman/agent-knowledge-base/issues/6) Open source documentation | [plan-6-open-source-docs.md](plan-6-open-source-docs.md) | part A: nothing. Part B: #1 |
 | [#5](https://github.com/alex-zaikman/agent-knowledge-base/issues/5) CLI and MCP adapter | [plan-5-cli-and-mcp.md](plan-5-cli-and-mcp.md) | #1, and the repository being public |
-| [#7](https://github.com/alex-zaikman/agent-knowledge-base/issues/7) Publish to PyPI | [plan-7-publish-to-pypi.md](plan-7-publish-to-pypi.md) | #5 |
-| [#3](https://github.com/alex-zaikman/agent-knowledge-base/issues/3) Hybrid retrieval decision | [plan-3-retrieval-decision.md](plan-3-retrieval-decision.md) | #1, and its usage trigger |
-| [#4](https://github.com/alex-zaikman/agent-knowledge-base/issues/4) Prebuilt index | [plan-4-prebuilt-index.md](plan-4-prebuilt-index.md) | #3 deciding to go ahead, and #5 |
+| [#3](https://github.com/alex-zaikman/agent-knowledge-base/issues/3) LanceDB hybrid search | [plan-3-lancedb-search.md](plan-3-lancedb-search.md) | #5 |
+| [#4](https://github.com/alex-zaikman/agent-knowledge-base/issues/4) Index built in CI | [plan-4-prebuilt-index.md](plan-4-prebuilt-index.md) | #3 |
+| [#7](https://github.com/alex-zaikman/agent-knowledge-base/issues/7) Publish to PyPI | [plan-7-publish-to-pypi.md](plan-7-publish-to-pypi.md) | #3 and #4 |
 
 ## Build order
 
-The rows above are in build order: #1, then #5, then #7. #6 part A can run at any time and part B follows #1. #3 starts when its usage trigger fires, and #4 is built only if #3 decides so. Issue numbers are identifiers, not an order.
+The rows above are in build order: #1, then #5, then #3, then #4, then #7. #1 and #5 are done. #3 and #4 come next, as soon as possible, and nothing is published to PyPI and no release is tagged until both have landed. #6 part A can run at any time and part B follows #1. Issue numbers are identifiers, not an order.
 
 A plan was written before the milestones it depends on were built. Every Implementation Prompt therefore starts by comparing the plan with the repository as it is, adjusting the plan, and recording what changed.
+
+## LanceDB is the search engine
+
+Decided by the owner on 2026-12-16. It overrides every plan where they
+differ, including plans 1 and 5 and the PRD history.
+
+- **LanceDB is required, and it is a go.** The conditional milestone 3, which
+  was to measure usage and decide whether hybrid retrieval was needed, is
+  replaced. #3 now builds LanceDB hybrid search, and #4 builds the index in CI.
+- **No text search.** `git grep` leaves the product. `search`, `list`, and the
+  MCP `search` tool answer only through LanceDB, with BM25 full-text and
+  vectors fused by Reciprocal Rank Fusion. No path falls back to text search.
+- **The index is refreshed, never bypassed.** Before every query the command
+  reconciles the index with the fetched commit, embedding only the documents
+  that changed. #4's CI artifact is the fast starting point; a local cache or
+  an empty index is a slower but equally correct one.
+- **The model.** `sentence-transformers/all-MiniLM-L6-v2` (384 dimensions),
+  run through fastembed and ONNX Runtime at a pinned revision. No torch.
+- **Base dependencies.** `lancedb` and `fastembed` join the package's base
+  dependencies; there is no `index` extra. Intel macOS is unsupported, because
+  LanceDB publishes no wheel for it.
+- **No release until it lands.** #7 (PyPI) and the next tag wait for #3 and #4.
+
+| Before | Now |
+| --- | --- |
+| #3 measures usage and decides | #3 builds the local LanceDB engine, `build`, and search on it |
+| #4 conditional on #3 | #4 builds the CI index right after #3 |
+| Search ranks by `git grep` line counts | Search is a LanceDB hybrid query of the fetched commit |
+| An index is optional; text search covers its gaps | The index is always used, refreshed to the fetched commit first |
+| Engine and model chosen by an evaluation | LanceDB 0.42.x and all-MiniLM-L6-v2, decided |
+| `index` extra | Base dependencies |
 
 ## Engine first
 
@@ -46,7 +77,7 @@ What #5 still owns: the MCP adapter, the checks on Codex and Cursor, the
 and script, the install check from a public tag, and `docs/mcp.md` and
 `docs/hosts.md`. It writes no `docs/cli.md`, `docs/distribution.md`, or
 `docs/upgrading.md`: `docs/reference.md` is the command reference, and
-`docs/setup.md` owns install and upgrade. #4 and #7 extend those two.
+`docs/setup.md` owns install and upgrade. #3, #4, and #7 extend those two.
 What #5 no longer builds: the package itself, `init`, `search`, and `publish`,
 which exist. Its differential test against `approved-body.sh` is dropped with
 the script.
@@ -71,12 +102,12 @@ the script.
 | `justfile` | #1 creates it | every later plan adds recipes |
 | `docs/setup.md` | #1 | #6, #5, and #7 extend it in place |
 | `docs/usage.md`, `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, README | #6 | #1, #5, and #7 each add their own short paragraph or link, in place |
-| `mcp`, the `[mcp]` extra, `.github/workflows/ci.yml`, lint and format, host verification, the examples | #5 | #4 extends the package and adds no base dependency |
-| `build`, `pull`, the index, the reusable workflow, ranked search, the workflow caller that `init` scaffolds | #4 | |
-| Engine, embedding model, embedding runtime, chunk size | #3 decides | #4 builds what #3 decided |
+| `mcp`, the `[mcp]` extra, `.github/workflows/ci.yml`, lint and format, host verification, the examples | #5 | #3 adds `lancedb` and `fastembed` as base dependencies; #4 adds none |
+| The LanceDB engine, the model, chunking, the manifest, `build`, and search, `list`, and MCP `search` on the index | #3 | #4 reuses `build` unchanged |
+| `pull`, the published artifact, the reusable workflow, the workflow caller that `init` scaffolds | #4 | |
 | The PyPI release job | #7 | |
 
-One section splitter exists: `sections.py`, built on `markdown-it-py`. #4's chunking uses it. #3's harness uses it when #5 has landed; if #3 starts first, it carries the splitter and #5 moves it into the package.
+One section splitter exists: `sections.py`, built on `markdown-it-py`. #3's chunking uses it.
 
 ## Rules every plan follows
 
@@ -99,15 +130,14 @@ The root `justfile` is the only place a check is defined. Developers, agents, do
 | `just workflow-check` | `actionlint` on the workflow files | #5, covering #4's and #7's workflows as they arrive |
 | `just ci` | `check`, `build`, `workflow-check`, and `docs-check` once it exists | #5 |
 | `just install-check <ref>` | the install of a public tag or commit with no credential, through `scripts/install-check.sh` | #5 |
-| `just eval <command>`, `just eval-check` | the retrieval evaluation, and its own lint and tests | #3 |
-| `just test-model` | the index tests that download the real model | #4 |
+| `just test-model` | the search tests that download the real model, including the retrieval-quality set | #3 |
 | `just release-check <tag>`, `just publish <index>` | the tag-equals-version test, and the upload of the built files | #7 |
 
-- `just ci` never runs a paid or network-heavy recipe. `test-agent`, `eval`, `eval-check`, and `test-model` are started by hand or by their own job.
+- `just ci` never runs a paid or network-heavy recipe. `test-agent` and `test-model` are started by hand or by their own job.
 - Recipes are one-line calls into `uv`, another tool, or a script under `scripts/`, with no shell logic of their own.
 - `just` is a development tool only. The skills, the published package, and the reusable workflow that customers call never need it.
 - Install it with `uv tool install rust-just` locally and `extractions/setup-just` in CI ([just README](https://github.com/casey/just)).
 
 ## Cost of the paid tests
 
-The agent-run tests in #1 and the baseline in #3 are one-off spends per release or per evaluation. They use the cheapest current Claude model at the lowest reasoning effort. A scenario that cannot pass on that model is run on the next one up, and the plan records which model it needs. #3's baseline stops and asks if its pilot projects more than its budget.
+The agent-run tests are one-off spends per release. They use the cheapest current Claude model at the lowest reasoning effort. A scenario that cannot pass on that model is run on the next one up, and the plan records which model it needs.
