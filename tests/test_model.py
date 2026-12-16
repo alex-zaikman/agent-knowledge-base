@@ -1,16 +1,15 @@
-"""Search with the real embedding model: exact IDs, questions worded unlike the plan, and cold start."""
+"""Search with the real embedding model: exact IDs, questions worded unlike the plan, cold start, and warm-up."""
 
 from __future__ import annotations
 
-import dataclasses
-import shutil
+import logging
 import time
 from pathlib import Path
 
 import pytest
 
+from tests.corpus import write_corpus
 from tests.kit import REAL_MODEL, Workspace, build_workspace, sample_document
-from tests.paths import SAMPLE_COLLECTION
 
 pytestmark = pytest.mark.model
 
@@ -19,7 +18,7 @@ CONCEPTUAL_SHARE = 0.8
 # The plan's target is 2 s. On macOS arm64 a fresh process takes 2.0 to 2.7 s, about 1 s of it `import lancedb`,
 # so this ceiling catches regressions while #4 measures the target on a hosted Linux runner.
 COLD_START_SECONDS = 3.0
-CORPUS_SIZE = 1000
+LOGGER = logging.getLogger(__name__)
 DOCUMENTS = [
     sample_document(title)
     for title in (
@@ -49,7 +48,7 @@ QUESTIONS = {
 
 
 def real(workspace: Workspace) -> Workspace:
-    return dataclasses.replace(workspace, env=workspace.env | {"AKB_EMBEDDING_MODEL": REAL_MODEL})
+    return workspace.with_env(AKB_EMBEDDING_MODEL=REAL_MODEL)
 
 
 @pytest.fixture
@@ -78,13 +77,7 @@ def test_most_questions_find_their_plan_in_the_top_five(searcher: Workspace) -> 
 
 def test_a_first_search_in_a_fresh_process_is_fast_on_a_thousand_documents(tmp_path: Path) -> None:
     corpus = tmp_path / "corpus"
-    shutil.copytree(SAMPLE_COLLECTION, corpus)
-    for number in range(CORPUS_SIZE - len(list(corpus.rglob("*.md")))):
-        (corpus / "plans" / f"PLAN-20250101-{number:06x}.md").write_text(
-            f"---\ntitle: Generated plan {number}\nstatus: active\nproject: agent-mesh\n---\n"
-            f"# Generated plan {number}\n\n## Context\n\nService {number % 37} handles queue {number % 11}.\n\n"
-            f"## Decision\n\nKeep {number % 5} replicas behind load balancer {number % 3}.\n"
-        )
+    write_corpus(corpus)
     (tmp_path / "workspace").mkdir()
     workspace = real(build_workspace(tmp_path / "workspace", corpus))
     assert workspace.run("build").returncode == 0
@@ -92,6 +85,20 @@ def test_a_first_search_in_a_fresh_process_is_fast_on_a_thousand_documents(tmp_p
     started = time.monotonic()
     completed = workspace.run("search", "How do we verify webhook signatures?")
     elapsed = time.monotonic() - started
+    LOGGER.info("First search in a fresh process: %.2f s", elapsed)
 
     assert completed.returncode == 0, completed.stderr
     assert elapsed < COLD_START_SECONDS, f"{elapsed:.2f} s"
+
+
+def test_build_readies_the_index_and_the_model_so_the_next_search_needs_no_network(
+    workspace: Workspace, tmp_path: Path
+) -> None:
+    real(workspace).publish_index()
+    fresh = real(workspace).machine("fresh").with_env(HF_HOME=str(tmp_path / "models"))
+
+    built = fresh.run_json("build")
+    result = fresh.with_env(HF_HUB_OFFLINE="1").search("How do we verify webhook signatures?", "--all-projects")
+
+    assert (built["embedded"], built["published_index"][:7]) == (0, "Started")
+    assert result["index"]["embedded"] == 0 and result["documents"]

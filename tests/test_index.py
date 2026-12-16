@@ -2,26 +2,27 @@
 
 from __future__ import annotations
 
-import dataclasses
+import hashlib
+import json
+import shutil
 from pathlib import Path
 from typing import Any
 
 import lancedb
 
+from agent_knowledge_base.index.engine import INDEX_FORMAT
 from tests.kit import (
-    CACHE_HOME,
-    CACHE_NAME,
     KNOWLEDGE_REPOSITORY,
     REAL_MODEL,
     REF_BRANCH,
     Workspace,
     approved_hash,
+    build_workspace,
     changed_configuration,
     published_frontmatter,
     sample_document,
 )
 from tests.paths import SAMPLE_COLLECTION
-from tests.peer import HOST
 from tests.plans import APPROVED_PLAN, SOURCE
 
 NATS = sample_document("Agent transport over NATS")
@@ -33,6 +34,27 @@ DOCUMENTS = len(
     [file for directory in ("plans", "decisions", "docs") for file in (SAMPLE_COLLECTION / directory).glob("*.md")]
 )
 PENDING_ID = f"PLAN-20261201-{approved_hash(APPROVED_PLAN)[:6]}"
+# Every value a query filters on without reading Git again: each type, a default and a given status, and a
+# project that is text, a number, or absent.
+FORMAT_DOCUMENTS = {
+    "plans/PLAN-20260101-aaaaaa.md": (
+        "---\ntitle: Queue sizing\nstatus: superseded\nproject: agent-mesh\nissue: '1'\n---\n"
+        "# Queue sizing\n\n## Context\n\nQueues fill at noon.\n\n## Decision\n\nSize every queue for noon.\n"
+    ),
+    "plans/PLAN-20260102-bbbbbb.md": (
+        "---\ntitle: Ring rollout\nstatus: active\nproject: 42\nissue: '2'\n---\n"
+        "# Ring rollout\n\n## Decision\n\nShip to ring zero first.\n"
+    ),
+    "decisions/DECISION-20260103-cccccc.md": (
+        "---\ntitle: Keep one broker\nstatus: draft\nproject: agent-mesh\n---\n"
+        "# Keep one broker\n\nA second broker doubles the on-call load.\n"
+    ),
+    "docs/paging.md": "# Paging\n\nPage the owner of the queue, not the caller.\n\n## Hours\n\nPages go out at any hour.\n",
+}
+FORMAT_COLUMNS = ("branch", "file_path", "doc_type", "status", "project", "header", "line_start", "line_end", "text")
+# What those documents' rows digest to under each index format. A change to parsing, chunking, or the schema
+# changes the digest: raise `INDEX_FORMAT` and record the new one, so no reader takes older rows for current ones.
+ROW_DIGESTS = {1: "847f8bad546adfb2b018788d27213a7fd8f0bab3f9a4ae9751ddae3c1153fba9"}
 
 
 def index_report(workspace: Workspace, *arguments: str) -> dict[str, Any]:
@@ -44,12 +66,7 @@ def edited(document: Any, line: str) -> str:
 
 
 def table(workspace: Workspace) -> Any:
-    directory = workspace.root / CACHE_HOME / CACHE_NAME / "index" / HOST / KNOWLEDGE_REPOSITORY
-    return lancedb.connect(directory).open_table("chunks")
-
-
-def with_env(workspace: Workspace, **values: str) -> Workspace:
-    return dataclasses.replace(workspace, env=workspace.env | values)
+    return lancedb.connect(workspace.index_directory()).open_table("chunks")
 
 
 class TestRefresh:
@@ -156,7 +173,7 @@ class TestRanking:
             "Add a superseded plan that says retry everywhere",
         )
 
-        result = with_env(workspace, AKB_SEARCH_MAX_RESULTS="1").search("--term", "retry")
+        result = workspace.with_env(AKB_SEARCH_MAX_RESULTS="1").search("--term", "retry")
 
         assert [found["path"] for found in result["documents"] if found["reached_through"] is None] != [loud]
         assert len([found for found in result["documents"] if found["reached_through"] is None]) == 1
@@ -164,7 +181,7 @@ class TestRanking:
     def test_a_model_that_cannot_be_downloaded_stops_the_search_and_says_what_to_run(
         self, workspace: Workspace, tmp_path: Path
     ) -> None:
-        offline = with_env(workspace, AKB_EMBEDDING_MODEL=REAL_MODEL, HF_HUB_OFFLINE="1", HF_HOME=str(tmp_path))
+        offline = workspace.with_env(AKB_EMBEDDING_MODEL=REAL_MODEL, HF_HUB_OFFLINE="1", HF_HOME=str(tmp_path))
 
         completed = offline.run("search", "--term", "transport")
 
@@ -180,3 +197,26 @@ class TestBuildCommand:
         assert first.returncode == 0, first.stderr
         assert f"built from empty (no index yet), {DOCUMENTS} documents embedded" in first.stdout
         assert "0 documents embedded, 0 documents removed" in again.stdout
+
+
+class TestFormat:
+    def test_the_rows_of_fixed_documents_are_those_recorded_for_the_index_format(self, tmp_path: Path) -> None:
+        tree = tmp_path / "tree"
+        shutil.copytree(SAMPLE_COLLECTION / ".knowledge", tree / ".knowledge")
+        for path, content in FORMAT_DOCUMENTS.items():
+            (tree / path).parent.mkdir(exist_ok=True)
+            (tree / path).write_text(content)
+        (tmp_path / "workspace").mkdir()
+        workspace = build_workspace(tmp_path / "workspace", tree)
+
+        report = workspace.run_json("build")
+        rows = sorted([row[column] for column in FORMAT_COLUMNS] for row in table(workspace).to_arrow().to_pylist())
+
+        assert (report["embedded"], report["invalid"]) == (len(FORMAT_DOCUMENTS), [])
+        assert {(row[2], row[3], row[4]) for row in rows} == {
+            ("plan", "superseded", "agent-mesh"),
+            ("plan", "active", "42"),
+            ("decision", "draft", "agent-mesh"),
+            ("doc", "active", None),
+        }
+        assert hashlib.sha256(json.dumps(rows).encode()).hexdigest() == ROW_DIGESTS[INDEX_FORMAT]

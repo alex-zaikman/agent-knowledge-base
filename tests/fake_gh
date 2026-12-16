@@ -11,6 +11,7 @@ import argparse
 import json
 import os
 import re
+import signal
 import sys
 from pathlib import Path
 from typing import Any
@@ -21,7 +22,15 @@ from tests.peer import HOST, GitHubPeer, PeerError  # noqa: E402
 
 STATE_VARIABLE = "FAKE_GH_STATE"
 REMOTES_VARIABLE = "FAKE_GH_REMOTES"
-ISSUE_PATH = re.compile(r"repos/(?P<repository>[^/]+/[^/]+)/issues/(?P<number>\d+)")
+REPOSITORY = r"repos/(?P<repository>[^/]+/[^/]+)"
+ISSUE_PATH = re.compile(REPOSITORY + r"/issues/(?P<number>\d+)")
+REPOSITORY_PATH = re.compile(REPOSITORY)
+ARTIFACTS_PATH = re.compile(REPOSITORY + r"/actions/artifacts\?name=(?P<name>[^&]+)&per_page=\d+")
+ARTIFACT_PATH = re.compile(REPOSITORY + r"/actions/artifacts/(?P<number>\d+)")
+ARTIFACT_ZIP_PATH = re.compile(ARTIFACT_PATH.pattern + "/zip")
+EACH = "[]"
+# What the service keeps to itself: where the peer stores an artifact's bytes.
+ARCHIVE_FIELD = "archive"
 JQ_STEP = re.compile(r"\.(?:\[(\d+)\]|([A-Za-z_][A-Za-z0-9_]*))")
 STATE_FILTERS = ("open", "closed", "merged", "all")
 
@@ -39,9 +48,12 @@ def select_fields(record: dict[str, Any], fields: str) -> dict[str, Any]:
 
 
 def apply_jq(value: Any, expression: str | None) -> str:
-    """Evaluate a path such as `.body` or `.[0].url`; anything richer is unsupported."""
+    """Evaluate a path such as `.body`, `.[0].url`, or `.items[]`; anything richer is unsupported."""
     if expression is None:
         return json.dumps(value)
+    if expression.endswith(EACH):
+        # One compact value a line, as `gh` prints them when its output is not a terminal.
+        return "\n".join(json.dumps(item) for item in json.loads(apply_jq(value, expression.removesuffix(EACH))))
     steps = JQ_STEP.findall(expression)
     if "".join(f".[{index}]" if index else f".{key}" for index, key in steps) != expression:
         raise PeerError(f"fake gh: unsupported jq expression: {expression}")
@@ -60,6 +72,10 @@ def build_parser() -> Parser:
     api = commands.add_parser("api")
     api.add_argument("path")
     api.add_argument("--jq", "-q")
+    api.add_argument("--hostname")
+    # Every answer here is one page.
+    api.add_argument("--paginate", action="store_true")
+    api.add_argument("--method", "-X", default="GET")
 
     pr = commands.add_parser("pr").add_subparsers(dest="action", required=True, parser_class=Parser)
     create = pr.add_parser("create")
@@ -82,18 +98,36 @@ def build_parser() -> Parser:
     return parser
 
 
-def run(peer: GitHubPeer, arguments: argparse.Namespace) -> str:
+def api(peer: GitHubPeer, login: str, arguments: argparse.Namespace) -> str | bytes:
+    """Answer a REST call. A download is the artifact's bytes, as the service sends them."""
+    path = arguments.path
+    if path == "user":
+        return apply_jq({"login": login}, arguments.jq)
+    if found := ISSUE_PATH.fullmatch(path):
+        return apply_jq(peer.issue(found["repository"], found["number"]), arguments.jq)
+    if found := REPOSITORY_PATH.fullmatch(path):
+        return apply_jq({"default_branch": peer.default_branch(found["repository"])}, arguments.jq)
+    if found := ARTIFACTS_PATH.fullmatch(path):
+        listed = [
+            {key: value for key, value in artifact.items() if key != ARCHIVE_FIELD}
+            for artifact in peer.artifacts(found["repository"], found["name"])
+        ]
+        return apply_jq({"total_count": len(listed), "artifacts": listed}, arguments.jq)
+    if found := ARTIFACT_ZIP_PATH.fullmatch(path):
+        return Path(peer.artifact(found["repository"], found["number"])[ARCHIVE_FIELD]).read_bytes()
+    if (found := ARTIFACT_PATH.fullmatch(path)) and arguments.method == "DELETE":
+        peer.delete_artifact(found["repository"], found["number"])
+        return ""
+    raise PeerError(f"fake gh: unsupported API path: {path}")
+
+
+def run(peer: GitHubPeer, arguments: argparse.Namespace) -> str | bytes:
     login = peer.login()
     match (arguments.command, arguments.action if arguments.command != "api" else None):
         case ("auth", "status"):
             return f"{HOST}\n  ✓ Logged in to {HOST} account {login} (keyring)\n  - Active account: true"
         case ("api", None):
-            if arguments.path == "user":
-                return apply_jq({"login": login}, arguments.jq)
-            issue = ISSUE_PATH.fullmatch(arguments.path)
-            if issue is None:
-                raise PeerError(f"fake gh: unsupported API path: {arguments.path}")
-            return apply_jq(peer.issue(issue["repository"], issue["number"]), arguments.jq)
+            return api(peer, login, arguments)
         case ("pr", "create"):
             pull = peer.open_pull(
                 arguments.repo, arguments.head, arguments.base, arguments.title, arguments.body
@@ -116,10 +150,17 @@ def run(peer: GitHubPeer, arguments: argparse.Namespace) -> str:
 def main() -> int:
     peer = GitHubPeer(Path(os.environ[STATE_VARIABLE]), Path(os.environ[REMOTES_VARIABLE]))
     try:
-        print(run(peer, build_parser().parse_args()))
+        if peer.stalled():
+            # A host that never answers: block until the caller gives up and kills this process.
+            signal.pause()
+        answer = run(peer, build_parser().parse_args())
     except PeerError as error:
         print(error, file=sys.stderr)
         return 1
+    if isinstance(answer, bytes):
+        sys.stdout.buffer.write(answer)
+    else:
+        print(answer)
     return 0
 
 
