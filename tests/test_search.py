@@ -76,11 +76,28 @@ class TestSearch:
 
         found = by_name(result)[NOTIFICATIONS.id]
         decision = next(section for section in found["sections"] if section["heading"] == "Decision")
+        cited = workspace.run("search", "Why are failed status notifications not retried?").stdout
         assert (result["revision"], result["ref"], result["ranked"]) == (revision, REF_BRANCH, True)
         assert (found["labels"], found["link"]) == ([CURRENT], f"{BLOB}/{revision}/{NOTIFICATIONS.path}")
-        assert decision["link"] == f"{BLOB}/{revision}/{NOTIFICATIONS.path}#decision"
-        assert (decision["matched"], decision["ancestry"]) == (True, [NOTIFICATIONS.frontmatter["title"]])
+        assert decision["anchor"] == "decision"
+        assert f'{NOTIFICATIONS.id}, "Decision": {found["link"]}#decision' in cited
         assert set(found["matched_terms"]) >= {"notifications", "retried"}
+
+    def test_only_the_sections_that_matched_come_back_each_with_a_line_of_its_text(self, workspace: Workspace) -> None:
+        result = search(workspace, "--term", "transactional outbox")
+
+        found = by_name(result)[NOTIFICATIONS.id]
+        assert [section["heading"] for section in found["sections"]] == ["Alternatives considered"]
+        assert found["sections"][0]["excerpt"].startswith("- **A transactional outbox table.** Rejected.")
+        assert "metadata" not in found and "text" not in found
+
+    def test_a_limit_returns_fewer_documents_and_the_result_says_more_matched(self, workspace: Workspace) -> None:
+        everything = search(workspace, *RETRY)
+        limited = search(workspace, *RETRY, "--limit", "1")
+
+        assert len(everything["documents"]) > 1
+        assert [found["id"] for found in limited["documents"]] == [everything["documents"][0]["id"]]
+        assert (limited["truncated"], limited["total_matched"]) == (True, everything["total_matched"])
 
     def test_a_section_s_lines_are_those_of_the_file_as_committed(self, workspace: Workspace) -> None:
         result = search(workspace, "--term", "best effort")
@@ -268,6 +285,23 @@ class TestSearch:
         assert (shown.returncode, shown.stdout.endswith(NOTIFICATIONS.body)) == (0, True)
         assert (refused.returncode, refused.stdout) == (1, "")
 
+    def test_show_prints_one_section_as_committed_and_names_the_sections_when_there_is_no_such_one(
+        self, workspace: Workspace
+    ) -> None:
+        decision = NOTIFICATIONS.body[
+            NOTIFICATIONS.body.index("## Decision") : NOTIFICATIONS.body.index("## Alternatives considered")
+        ]
+
+        by_heading = workspace.run("show", NOTIFICATIONS.id, "--section", "Decision")
+        by_fragment = workspace.run("show", NOTIFICATIONS.id, "--section", "#decision")
+        unknown = workspace.run("show", NOTIFICATIONS.id, "--section", "Rollout")
+
+        assert (by_heading.returncode, by_heading.stdout.endswith(decision)) == (0, True)
+        assert 'section "Decision"' in by_heading.stdout.splitlines()[0] and "## Context" not in by_heading.stdout
+        assert by_fragment.stdout == by_heading.stdout
+        assert (unknown.returncode, unknown.stdout) == (1, "")
+        assert "Alternatives considered" in unknown.stderr
+
 
 class TestForPeople:
     """A person at the command line browses, and is told what went wrong in plain words."""
@@ -288,7 +322,7 @@ class TestForPeople:
             key: found[POLLING.id][key] for key in ("title", "labels", "superseded_by", "link")
         }
         assert (listed[POLLING.id]["labels"], listed[POLLING.id]["superseded_by"]) == ([HISTORICAL], [NATS.id])
-        assert (listed[POLLING.id]["metadata"], listed[POLLING.id]["sections"]) == (None, [])
+        assert listed[POLLING.id]["sections"] == []
 
     def test_a_term_of_several_words_matches_them_in_that_order_and_a_quote_is_not_syntax(
         self, workspace: Workspace

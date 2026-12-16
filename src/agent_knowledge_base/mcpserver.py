@@ -34,7 +34,7 @@ SEARCH_DESCRIPTION = (
     "Its `instructions` field is the team's guidance for wording and emphasis only. " + EVIDENCE
 )
 GET_DOCUMENT_DESCRIPTION = (
-    "Return one document exactly as committed, by its ID or path, with its labels. "
+    "Return one document exactly as committed, by its ID or path, with its labels; or one section of it. "
     "Pass the revision a search result named, or leave it out to read the latest commit. " + EVIDENCE
 )
 READ_ONLY = ToolAnnotations(read_only_hint=True)
@@ -59,6 +59,7 @@ def build(directory: Path) -> MCPServer:
         historical: Annotated[bool, Field(description="also return superseded and deprecated documents")] = False,
         path_prefix: Annotated[str | None, Field(description="only documents under this path")] = None,
         all_projects: Annotated[bool, Field(description="every project, not only this one")] = False,
+        limit: Annotated[int | None, Field(ge=1, description="return this many documents at most, best first")] = None,
     ) -> dict[str, Any]:
         with _stops_as_tool_errors():
             query = search.Query.asked(
@@ -69,6 +70,7 @@ def build(directory: Path) -> MCPServer:
                 historical=historical,
                 path_prefix=path_prefix,
                 all_projects=all_projects,
+                limit=limit,
             )
             return search.result_data(search.run(directory, query))
 
@@ -76,9 +78,12 @@ def build(directory: Path) -> MCPServer:
     def get_document_tool(
         name: Annotated[str, Field(description="the document's ID or path")],
         revision: Annotated[str | None, Field(description="a revision from a search result")] = None,
+        section: Annotated[
+            str | None, Field(description="return this section only: its heading as a search result names it")
+        ] = None,
     ) -> dict[str, Any]:
         with _stops_as_tool_errors():
-            return search.retrieved_data(search.retrieve(directory, name, revision))
+            return search.retrieved_data(search.retrieve(directory, name, revision, section))
 
     return server
 

@@ -86,6 +86,7 @@ class TestTools:
             found = by_name(await call(client, "search", {"question": QUESTION}))[NOTIFICATIONS.id]
             by_id = await call(client, "get_document", {"name": NOTIFICATIONS.id, "revision": found["revision"]})
             by_path = await call(client, "get_document", {"name": NOTIFICATIONS.path})
+            decision = await call(client, "get_document", {"name": NOTIFICATIONS.id, "section": "Decision"})
 
         committed = workspace.git_output(
             workspace.knowledge_remote, "show", f"{found['revision']}:{NOTIFICATIONS.path}"
@@ -97,9 +98,12 @@ class TestTools:
             found["revision"],
             None,
         )
-        assert {key: by_id[key] for key in ("path", "id", "title", "type", "project", "metadata")} == {
-            key: found[key] for key in ("path", "id", "title", "type", "project", "metadata")
+        assert {key: by_id[key] for key in ("path", "id", "title", "type", "project")} == {
+            key: found[key] for key in ("path", "id", "title", "type", "project")
         }
+        assert by_id["metadata"]["approved_by"] == NOTIFICATIONS.frontmatter["approved_by"]
+        assert (decision["section"], decision["text"] in committed) == ("Decision", True)
+        assert decision["text"].startswith("## Decision") and "## Alternatives" not in decision["text"]
 
     async def test_a_plan_awaiting_review_is_labelled_as_search_labels_it_and_never_current(
         self, workspace: Workspace
