@@ -61,17 +61,20 @@ def trusted(repository: str) -> list[Artifact]:
         "--jq",
         ".artifacts[]",
     )
-    entries = [json.loads(line) for line in listing.splitlines()]
-    candidates = [entry for entry in entries if entry["workflow_run"] and not entry["expired"]]
-    if not candidates:
-        return []
-    default_branch = _api(f"repos/{repository}", "--jq", ".default_branch")
-    own = [
-        Artifact(entry["id"], entry["created_at"])
-        for entry in candidates
-        if entry["workflow_run"]["head_branch"] == default_branch
-        and entry["workflow_run"]["head_repository_id"] == entry["workflow_run"]["repository_id"]
-    ]
+    try:
+        entries = [json.loads(line) for line in listing.splitlines()]
+        candidates = [entry for entry in entries if entry["workflow_run"] and not entry["expired"]]
+        if not candidates:
+            return []
+        default_branch = _api(f"repos/{repository}", "--jq", ".default_branch")
+        own = [
+            Artifact(entry["id"], entry["created_at"])
+            for entry in candidates
+            if entry["workflow_run"]["head_branch"] == default_branch
+            and entry["workflow_run"]["head_repository_id"] == entry["workflow_run"]["repository_id"]
+        ]
+    except (ValueError, KeyError, TypeError) as error:
+        raise HostError("GitHub's list of artifacts could not be read") from error
     return sorted(own, key=lambda artifact: artifact.created_at, reverse=True)
 
 
