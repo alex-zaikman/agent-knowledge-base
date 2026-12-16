@@ -21,7 +21,7 @@ from agent_knowledge_base import document
 from agent_knowledge_base.collection import Collection, PublicationBranch, publication_branches
 from agent_knowledge_base.config import DOCUMENT_SUFFIX, Config
 from agent_knowledge_base.connection import Knowledge, clone_directory
-from agent_knowledge_base.document import Document
+from agent_knowledge_base.document import LINK_FIELDS, Document
 from agent_knowledge_base.errors import DocumentError, IndexRefusedError
 from agent_knowledge_base.index import chunking, engine
 
@@ -145,7 +145,6 @@ def refresh(knowledge: Knowledge, config: Config, keep_versions: timedelta = CLE
         rows, invalid = _rows(knowledge, config, new, embed)
         table.add(rows)
         if stale or rows:
-            table.reindex_text()
             table.optimize(keep_versions)
         _write_manifest(directory, identity, knowledge)
     report = Report(
@@ -271,7 +270,11 @@ def _rows(
             "blob": source.blob,
             "doc_type": parsed.type,
             "status": parsed.status(config),
-            "project": None if parsed.meta.get("project") is None else str(parsed.meta["project"]),
+            "project": parsed.project,
+            "doc_id": parsed.id,
+            "title": parsed.title,
+            "approved_hash": parsed.approved_hash,
+            **{field: parsed.links(field) for field in LINK_FIELDS},
             "header": chunk.header,
             "line_start": chunk.line_start,
             "line_end": chunk.line_end,

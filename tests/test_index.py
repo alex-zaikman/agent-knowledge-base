@@ -42,7 +42,8 @@ FORMAT_DOCUMENTS = {
         "# Queue sizing\n\n## Context\n\nQueues fill at noon.\n\n## Decision\n\nSize every queue for noon.\n"
     ),
     "plans/PLAN-20260102-bbbbbb.md": (
-        "---\ntitle: Ring rollout\nstatus: active\nproject: 42\nissue: '2'\n---\n"
+        "---\nid: PLAN-20260102-bbbbbb\ntitle: Ring rollout\nstatus: active\nproject: 42\nissue: '2'\n"
+        f"approved_hash: {'b' * 64}\nsupersedes: [PLAN-20260101-aaaaaa]\nrelated: [docs/paging.md]\n---\n"
         "# Ring rollout\n\n## Decision\n\nShip to ring zero first.\n"
     ),
     "decisions/DECISION-20260103-cccccc.md": (
@@ -51,12 +52,16 @@ FORMAT_DOCUMENTS = {
     ),
     "docs/paging.md": "# Paging\n\nPage the owner of the queue, not the caller.\n\n## Hours\n\nPages go out at any hour.\n",
 }
-FORMAT_COLUMNS = ("branch", "file_path", "doc_type", "status", "project", "header", "line_start", "line_end", "text")
+FORMAT_COLUMNS = (
+    *("branch", "file_path", "doc_type", "status", "project", "header", "line_start", "line_end", "text"),
+    *("doc_id", "title", "approved_hash", "supersedes", "superseded_by", "related"),
+)
 # What those documents' rows digest to under each index format. A change to parsing, chunking, or the schema
 # changes the digest: raise `INDEX_FORMAT` and record the new one, so no reader takes older rows for current ones.
 ROW_DIGESTS = {
     1: "847f8bad546adfb2b018788d27213a7fd8f0bab3f9a4ae9751ddae3c1153fba9",
     2: "255e27a4d6e9cce64674977c84ab3b5dcf4a0e82d39841df5b6e92276cc9e8e1",
+    3: "b8b911b94459a2c59a524865f19490a0d2a54f341790cc4498da472c7c4f0ead",
 }
 
 

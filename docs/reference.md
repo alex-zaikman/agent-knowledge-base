@@ -16,7 +16,7 @@ first setup, start with the [setup guide](setup.md).
 | Command | What it does | Writes anything? |
 | --- | --- | --- |
 | `init` | Sets up a knowledge repository, or connects a coding repository with `--repository` and `--project`. | Missing files in the working tree only. Commits nothing. |
-| `search` | Finds published documents for a question in plain words, ranked by meaning and by words, and by exact `--term`s. Updates the local index first. | The local index in the cache directory |
+| `search` | Finds published documents for a question in plain words, ranked by meaning and by words, and by each `--term`. Updates the local index first. | The local index in the cache directory |
 | `list` | Lists the published documents, one line each. | The local index in the cache directory |
 | `build` | Gets the search index and the embedding model ready, so the next search downloads and embeds nothing. `--from FILE` starts from a zip of an index directory instead of the index published on GitHub. Needs no `project`. | The local index in the cache directory, and the model in the Hugging Face cache |
 | `prune OWNER/REPO` | Deletes all but the two newest published indexes of a knowledge repository. The index workflow runs it; you rarely need to. | Deletes workflow artifacts on GitHub |
@@ -273,11 +273,19 @@ a change of model, engine version, index format, `documents`,
 `lifecycle.statuses`, or `lifecycle.default_status` starts it over. Invalid
 documents are never indexed.
 
+The index also holds each document's ID, title, status, approval hash, and
+links. `list`, the labels, "superseded by", and the links a search follows
+are answered from it. Git is read only for the text of the documents a
+search returns.
+
 - The project, type, status, and path filters apply first, so an excluded
   document never takes a place in the result.
 - Every word of the question and every `--term` feeds a BM25 full-text search.
   It reads the title, the text, and the values of the frontmatter. Field
   names and the status are not searched: use `--status` for a status.
+- A `--term` of several words matches them next to each other and in that
+  order. Case and word endings are ignored, so `retry policy` also finds
+  "Retry policies". Quotes and other punctuation are not syntax.
 - The question also feeds a vector search with the embedding model. A passage
   counts from a cosine similarity of 0.3 up. A `--term` alone is matched by
   its words only.
@@ -342,12 +350,12 @@ Each entry of `documents`:
 
 | Field | Meaning |
 | --- | --- |
-| `path`, `id`, `title`, `type`, `project` | Where the document is and what it is. `id` and `project` can be `null`. |
-| `metadata` | The whole frontmatter. |
+| `path`, `id`, `title`, `type`, `project` | Where the document is and what it is. `id` and `project` can be `null`. `project` is text, also when the frontmatter holds a number. |
+| `metadata` | The whole frontmatter. `null` for `list`, which reads no document. |
 | `labels` | See the labels above. |
 | `revision`, `link` | The commit the document was read at, and its permanent link when the host's link format is known. |
 | `matched_terms` | The terms found in the document. |
-| `sections` | Each section's `heading`, `ancestry`, `lines`, whether it `matched` (it holds a term or a passage the index ranked), and its `link`. |
+| `sections` | Each section's `heading`, `ancestry`, `lines`, whether it `matched` (it holds a term or a passage the index ranked), and its `link`. Empty for `list`. |
 | `score` | The document's Reciprocal Rank Fusion score; `null` for a document reached through a link or listed. |
 | `superseded_by` | Documents that replace this one. |
 | `reached_through` | `null` for a match; for a document reached through a link, the link field and the document it came from. |

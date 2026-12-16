@@ -6,18 +6,18 @@ Ranking is the index's: `index.build` refreshes it to the fetched commit, and `i
 from __future__ import annotations
 
 import re
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from agent_knowledge_base import pullrequests, sections
+from agent_knowledge_base import document, pullrequests, sections
 from agent_knowledge_base.collection import Collection, publication_branches
 from agent_knowledge_base.config import KNOWLEDGE_DIRECTORY, Config
 from agent_knowledge_base.connection import Knowledge, connect
 from agent_knowledge_base.document import LINK_FIELDS, Document, Label
 from agent_knowledge_base.errors import ClosedPublicationError, KnowledgeError, NoSearchTermsError
 from agent_knowledge_base.index import build, chunking, distribution
-from agent_knowledge_base.index.query import Filters, Hit, listed, ranked
+from agent_knowledge_base.index.query import Catalog, Entry, Filters, Hit, catalog, listed, ranked
 from agent_knowledge_base.resources import PROGRAM
 
 GUIDANCE_FILE = f"{KNOWLEDGE_DIRECTORY}/instructions/search.md"
@@ -119,9 +119,10 @@ class FoundSection:
 
 @dataclass(frozen=True)
 class Found:
-    """One document of a result, read at `revision`."""
+    """One document of a result at `revision`. A listed document is not read: it has no metadata or sections."""
 
-    document: Document
+    entry: Entry
+    metadata: dict[str, Any] | None
     labels: tuple[str, ...]
     revision: str
     link: str | None
@@ -185,28 +186,39 @@ def run(directory: Path, query: Query) -> SearchResult:
 
 
 def search(knowledge: Knowledge, config: Config, query: Query) -> SearchResult:
+    """Answer from the index. Git is read only for the text of the documents a search returns."""
     if query.type is not None and query.type not in config.documents:
         raise KnowledgeError(
             f"`{query.type}` is not a configured document type", suggestion=f"Use one of: {', '.join(config.documents)}"
         )
     index = distribution.refreshed(knowledge, config)
     filters = _filters(query, knowledge, config)
+    known = catalog(index)
     hits = ranked(index, query.terms, query.question, filters) if query.terms else listed(index, filters)
     on_ref = {hit.path: hit for hit in hits if hit.branch is None}
-    collection = Collection(knowledge.git, knowledge.base, config)
-    kept, unresolved = _with_related(collection, list(on_ref), query)
+    kept, unresolved = _with_related(known, [known.entries[(None, path)] for path in on_ref], query, config)
     direct = sum(1 for _, through in kept if through is None)
-    pending, closed = _pending(knowledge, config, query, [hit for hit in hits if hit.branch], index.pending)
-    superseding = [found.document for found in pending]
+    pending, closed = _pending(knowledge, config, query, [hit for hit in hits if hit.branch], index.pending, known)
+    texts = _read(knowledge, config, [entry for entry, _ in kept]) if query.terms else {}
     return SearchResult(
         revision=knowledge.base,
         ref=knowledge.ref,
         # Counted from the index, by path: a pending revision shares the path of the document it revises.
-        total_matched=len(set(on_ref) | {found.document.path for found in pending}),
+        total_matched=len(set(on_ref) | {found.entry.path for found in pending}),
         truncated=direct < len(on_ref),
         documents=tuple(
-            _found(knowledge, collection, found, query, through, superseding, None if through else on_ref[found.path])
-            for found, through in kept
+            _found(
+                knowledge,
+                config,
+                entry,
+                texts.get(entry.path),
+                knowledge.base,
+                query,
+                None if through else on_ref[entry.path],
+                superseded_by=_superseded_by(entry, known, pending),
+                reached_through=through,
+            )
+            for entry, through in kept
         )
         + tuple(pending),
         invalid_documents=index.report.invalid,
@@ -232,34 +244,33 @@ def _filters(query: Query, knowledge: Knowledge, config: Config) -> Filters:
 
 
 def _with_related(
-    collection: Collection, matched: list[str], query: Query
-) -> tuple[list[tuple[Document, str | None]], list[str]]:
+    known: Catalog, matched: list[Entry], query: Query, config: Config
+) -> tuple[list[tuple[Entry, str | None]], list[str]]:
     """Keep up to `max_results` documents, each match followed by the documents it links to.
 
-    Only the matches that can be kept are read: each takes a place, so no more than `max_results` of them.
+    Each match takes a place, so no more than `max_results` of them are looked at.
     A query without terms lists the collection: every document, and no links followed.
     """
-    config = collection.config
     if not query.terms:
-        return [(match, None) for match in collection.valid(matched)], []
-    kept: list[tuple[Document, str | None]] = []
+        return [(match, None) for match in matched], []
+    kept: list[tuple[Entry, str | None]] = []
     unresolved: list[str] = []
     seen: set[str] = set()
 
-    def keep(found: Document, through: str | None) -> None:
-        if found.path not in seen and len(kept) < config.search.max_results:
-            seen.add(found.path)
-            kept.append((found, through))
+    def keep(entry: Entry, through: str | None) -> None:
+        if entry.path not in seen and len(kept) < config.search.max_results:
+            seen.add(entry.path)
+            kept.append((entry, through))
 
-    for match in collection.valid(matched[: config.search.max_results]):
+    for match in matched[: config.search.max_results]:
         if len(kept) >= config.search.max_results:
             break
         keep(match, None)
         if not config.search.include_related:
             continue
         for link_field in LINK_FIELDS:
-            for name in match.links(link_field):
-                linked = collection.resolve(name)
+            for name in match.links[link_field]:
+                linked = known.resolve(name)
                 if linked is None:
                     unresolved.append(f"{match.name}: {link_field}: {name}")
                 elif _linkable(linked, query):
@@ -267,36 +278,48 @@ def _with_related(
     return kept, unresolved
 
 
-def _linkable(linked: Document, query: Query) -> bool:
+def _linkable(linked: Entry, query: Query) -> bool:
     """A link crosses projects and statuses, but not a type or path the caller limited the search to."""
     return (query.type is None or linked.type == query.type) and (
         query.path_prefix is None or linked.path.startswith(query.path_prefix)
     )
 
 
+def _read(knowledge: Knowledge, config: Config, entries: list[Entry]) -> dict[str, Document]:
+    """Return the returned documents by path, read from Git in one process."""
+    texts = knowledge.git.blobs([entry.blob for entry in entries])
+    return {
+        entry.path: document.parse(entry.path, entry.type, texts[entry.blob].decode("utf-8"), config)
+        for entry in entries
+    }
+
+
+def _superseded_by(entry: Entry, known: Catalog, pending: list[Found]) -> tuple[str, ...]:
+    """Return what replaces a document: what it names, then what names it, on the ref or awaiting review."""
+    proposed = [found.entry.name for found in pending if entry.name in found.entry.links["supersedes"]]
+    return tuple(dict.fromkeys([*entry.links["superseded_by"], *known.superseding(entry.name), *proposed]))
+
+
 def _found(
     knowledge: Knowledge,
-    collection: Collection,
-    found: Document,
+    config: Config,
+    entry: Entry,
+    read: Document | None,
+    revision: str,
     query: Query,
-    through: str | None,
-    pending: list[Document],
     hit: Hit | None,
+    **more: Any,
 ) -> Found:
-    superseded_by = dict.fromkeys(found.links("superseded_by"))
-    for other in [*collection.valid(collection.containing(found.name)), *pending]:
-        if found.name in other.links("supersedes"):
-            superseded_by[other.name] = None
     return Found(
-        document=found,
-        labels=tuple(found.labels(collection.config)),
-        revision=collection.commit,
-        link=knowledge.link(collection.commit, found.path),
-        matched_terms=_matched_terms(found, query.terms),
-        sections=_sections(knowledge, collection.commit, found, query.terms, hit.lines if hit else ()),
-        superseded_by=tuple(superseded_by),
-        reached_through=through,
+        entry=entry,
+        metadata=read.meta if read else None,
+        labels=tuple(entry.labels(config)),
+        revision=revision,
+        link=knowledge.link(revision, entry.path),
+        matched_terms=_matched_terms(read, query.terms) if read else (),
+        sections=_sections(knowledge, revision, read, query.terms, hit.lines if hit else ()) if read else (),
         score=hit.score if hit else None,
+        **more,
     )
 
 
@@ -329,7 +352,12 @@ def _sections(
 
 
 def _pending(
-    knowledge: Knowledge, config: Config, query: Query, hits: list[Hit], proposals: dict[str, build.Pending]
+    knowledge: Knowledge,
+    config: Config,
+    query: Query,
+    hits: list[Hit],
+    proposals: dict[str, build.Pending],
+    known: Catalog,
 ) -> tuple[list[Found], list[str]]:
     """Return the ranked documents of unmerged publication branches, and the branches closed without a merge."""
     look_up = _can_look_up(knowledge)
@@ -341,19 +369,18 @@ def _pending(
         if _closed(pull):
             closed.append(branch.name)
             continue
-        pending.append(
-            Found(
-                document=proposed,
-                labels=pending_labels(proposed, config),
-                revision=branch.commit,
-                link=knowledge.link(branch.commit, proposed.path),
-                matched_terms=_matched_terms(proposed, query.terms),
-                sections=_sections(knowledge, branch.commit, proposed, query.terms, hit.lines),
-                branch=branch.name,
-                pull_request=pull.url if pull else None,
-                score=hit.score,
-            )
+        found = _found(
+            knowledge,
+            config,
+            known.entries[(branch.name, proposed.path)],
+            proposed if query.terms else None,
+            branch.commit,
+            query,
+            hit,
+            branch=branch.name,
+            pull_request=pull.url if pull else None,
         )
+        pending.append(replace(found, labels=pending_labels(proposed, config)))
     return pending, closed
 
 
@@ -418,32 +445,32 @@ def retrieve(directory: Path, name: str, revision: str | None = None) -> Retriev
     )
 
 
-def document_data(found: Document) -> dict[str, Any]:
+def document_data(found: Document | Entry, metadata: dict[str, Any] | None) -> dict[str, Any]:
     """Return a document's identity and metadata as plain data."""
     return {
         "path": found.path,
         "id": found.id,
         "title": found.title,
         "type": found.type,
-        "project": found.meta.get("project"),
-        "metadata": found.meta,
+        "project": found.project,
+        "metadata": metadata,
     }
 
 
 def result_data(result: SearchResult) -> dict[str, Any]:
     """Return a search result as plain data: the `--json` output and the MCP `search` result."""
     data = asdict(result)
-    data["documents"] = [_with_document(found) for found in result.documents]
+    data["documents"] = [
+        {**document_data(found.entry, found.metadata), **_without(found, "entry", "metadata")}
+        for found in result.documents
+    ]
     return data
 
 
 def retrieved_data(retrieved: Retrieved) -> dict[str, Any]:
     """Return a retrieved document as plain data: the MCP `get_document` result."""
-    return _with_document(retrieved)
+    return {**document_data(retrieved.document, retrieved.document.meta), **_without(retrieved, "document")}
 
 
-def _with_document(found: Found | Retrieved) -> dict[str, Any]:
-    return {
-        **document_data(found.document),
-        **{key: value for key, value in asdict(found).items() if key != "document"},
-    }
+def _without(found: Found | Retrieved, *fields: str) -> dict[str, Any]:
+    return {key: value for key, value in asdict(found).items() if key not in fields}

@@ -74,7 +74,9 @@ def _add_init(commands: Any) -> None:
 def _add_search(commands: Any) -> None:
     find = _command(commands, "search", "search the published documents")
     find.add_argument("question", nargs="?", help="a question in plain words; short and common words are dropped")
-    find.add_argument("--term", action="append", default=[], help="a word or phrase to match exactly; repeatable")
+    find.add_argument(
+        "--term", action="append", default=[], help="a word, or a phrase to match in that order; repeatable"
+    )
     find.add_argument("--brief", action="store_true", help="print one line per document, without what an agent cites")
     _add_filters(find)
 
@@ -228,7 +230,7 @@ def _listing_text(result: search.SearchResult) -> str:
     for found in result.documents:
         review = f"  {found.pull_request or found.branch}" if found.branch else ""
         lines.append(
-            f"[{', '.join(found.labels)}] {found.document.name}  {found.document.title}  ({found.document.path}){review}"
+            f"[{', '.join(found.labels)}] {found.entry.name}  {found.entry.title}  ({found.entry.path}){review}"
         )
     lines += _notices(result)
     if not result.documents:
@@ -241,7 +243,7 @@ def _count(number: int) -> str:
 
 
 def _search_text(result: search.SearchResult) -> str:
-    listed = len({found.document.name for found in result.documents if found.reached_through is None})
+    listed = len({found.entry.name for found in result.documents if found.reached_through is None})
     cut = "; the list was cut at search.max_results, so narrow the terms to see the rest" if result.truncated else ""
     lines = [
         f"Revision searched: {result.revision} ({result.ref})",
@@ -249,10 +251,10 @@ def _search_text(result: search.SearchResult) -> str:
     ]
     for number, found in enumerate(result.documents, start=1):
         labels = ", ".join(found.labels)
-        name = found.document.name
-        lines += ["", f'{number}. [{labels}] {name} "{found.document.title}" ({found.document.path})']
-        if found.document.meta.get("project"):
-            lines.append(f"   Project: {found.document.meta['project']}")
+        name = found.entry.name
+        lines += ["", f'{number}. [{labels}] {name} "{found.entry.title}" ({found.entry.path})']
+        if found.entry.project:
+            lines.append(f"   Project: {found.entry.project}")
         if found.matched_terms:
             lines.append(f"   Matched terms: {', '.join(found.matched_terms)}")
         if found.reached_through:
@@ -264,13 +266,13 @@ def _search_text(result: search.SearchResult) -> str:
                 f"   Awaiting review on branch {found.branch}"
                 + (f": {found.pull_request}" if found.pull_request else "")
             )
-        lines.append(f"   Read it: {PROGRAM} show {found.document.path} --revision {found.revision}")
+        lines.append(f"   Read it: {PROGRAM} show {found.entry.path} --revision {found.revision}")
         lines.append("   Source lines, one per section; copy the ones you use:")
         for section in found.sections:
             mark = "  (matches)" if section.matched else ""
-            lines.append(f'   - [{labels}] {name}, "{section.heading}": {section.link or found.document.path}{mark}')
+            lines.append(f'   - [{labels}] {name}, "{section.heading}": {section.link or found.entry.path}{mark}')
         if not found.sections:
-            lines.append(f'   - [{labels}] {name}, "{found.document.title}": {found.link or found.document.path}')
+            lines.append(f'   - [{labels}] {name}, "{found.entry.title}": {found.link or found.entry.path}')
     lines += _notices(result)
     if not result.documents:
         lines += ["", NO_MATCH_HINT]

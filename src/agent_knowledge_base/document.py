@@ -109,6 +109,11 @@ class Document:
         return self.meta.get("approved_hash")
 
     @property
+    def project(self) -> str | None:
+        """Return the project as text: a number in the frontmatter names the same project as its digits."""
+        return None if self.meta.get("project") is None else str(self.meta["project"])
+
+    @property
     def title(self) -> str:
         return str(self.meta.get("title") or first_heading(self.body) or self.path)
 
@@ -119,17 +124,20 @@ class Document:
         return list(self.meta.get(field) or [])
 
     def labels(self, config: Config) -> list[str]:
-        """Return the status label, then `no approval record` when there is none."""
-        status = self.status(config)
-        if status in config.lifecycle.current:
-            labels = [str(Label.CURRENT)]
-        elif status in config.lifecycle.historical:
-            labels = [str(Label.HISTORICAL)]
-        else:
-            labels = [status]
-        if not self.approved_hash:
-            labels.append(str(Label.NO_APPROVAL_RECORD))
-        return labels
+        return labels(self.status(config), self.approved_hash, config)
+
+
+def labels(status: str, approved_hash: str | None, config: Config) -> list[str]:
+    """Return the status label, then `no approval record` when there is none."""
+    if status in config.lifecycle.current:
+        result = [str(Label.CURRENT)]
+    elif status in config.lifecycle.historical:
+        result = [str(Label.HISTORICAL)]
+    else:
+        result = [status]
+    if not approved_hash:
+        result.append(str(Label.NO_APPROVAL_RECORD))
+    return result
 
 
 def parse(path: str, document_type: str, text: str, config: Config) -> Document:
