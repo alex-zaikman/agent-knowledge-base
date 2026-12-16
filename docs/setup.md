@@ -31,7 +31,8 @@ There is no service to run. The first search downloads the embedding model,
 the cache directory: the one [your CI published](#publish-the-search-index-from-ci) when there is one, else
 one it builds. Later searches embed only the documents that changed. `agent-knowledge-base build` does both
 ahead of time, for example in a container image or before going offline. An agent that speaks MCP but loads
-no skills can search through the optional [MCP server](mcp.md).
+no skills can search through the optional [MCP server](mcp.md), which also loads the search engine once
+and so saves about a second on every search after the first.
 
 > [!NOTE]
 > macOS on Apple silicon and Linux are tested. Intel macOS is not supported: LanceDB publishes no package
