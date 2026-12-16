@@ -16,6 +16,13 @@ incompatibly.
   or the status. A question that contains a word such as "status" or
   "active" no longer matches every document. The index format is now 2, so
   an index built before this is rebuilt on the next search.
+- The index holds each document's ID, title, approval, and links, so `list`,
+  the labels, "superseded by", and followed links are answered from it. Git
+  is read only for the text of the documents a search returns. On 1,000
+  documents `list` went from 32 s to about 1 s. `list --json` entries have
+  `metadata: null` and no `sections`. The index format is now 3.
+- A `--term` of several words matches them in that order; quotes no longer
+  stop the search with an error.
 - A knowledge repository can publish its index from CI. `init` creates
   `.github/workflows/knowledge.yml`, which calls the reusable workflow
   `knowledge-index.yml` of this repository: every push to the default branch

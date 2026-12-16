@@ -17,16 +17,32 @@ from importlib.metadata import version as installed_version
 from pathlib import Path
 from typing import Any
 
+from agent_knowledge_base.document import LINK_FIELDS
 from agent_knowledge_base.errors import ModelUnavailableError
 from agent_knowledge_base.resources import PROGRAM
 
-INDEX_FORMAT = 2
+INDEX_FORMAT = 3
 TABLE = "chunks"
 # Where LanceDB keeps the table inside the index directory.
 TABLE_DIRECTORY = f"{TABLE}.lance"
 EMBEDDING_RUNTIME = "fastembed"
 TEXT_COLUMN = "text"
 DIMENSIONS = 384
+# What every chunk of a document repeats about it, so a list or a link is answered without reading Git.
+DOCUMENT_COLUMNS = (
+    "branch",
+    "file_path",
+    "blob",
+    "doc_type",
+    "status",
+    "project",
+    "doc_id",
+    "title",
+    "approved_hash",
+    *LINK_FIELDS,
+)
+# What a search leg needs of a matching chunk, beside its score. Its text and vector stay on disk.
+HIT_COLUMNS = ["branch", "file_path", "line_start", "line_end"]
 WORD = re.compile(r"\w+")
 
 Embed = Callable[[list[str]], list[list[float]]]
@@ -134,6 +150,10 @@ def _schema() -> Any:
             ("doc_type", pa.string()),
             ("status", pa.string()),
             ("project", pa.string()),
+            ("doc_id", pa.string()),
+            ("title", pa.string()),
+            ("approved_hash", pa.string()),
+            *((field, pa.list_(pa.string())) for field in LINK_FIELDS),
             ("header", pa.string()),
             ("line_start", pa.int32()),
             ("line_end", pa.int32()),
@@ -153,11 +173,16 @@ class Table:
     def open(cls, directory: Path, fresh: bool) -> Table:
         """Open the table, creating it empty when it is missing or `fresh` is asked for."""
         import lancedb
+        from lancedb.index import FTS
 
         database = lancedb.connect(directory)
-        if fresh or TABLE not in database.table_names():
-            return cls(database.create_table(TABLE, schema=_schema(), mode="overwrite"))
-        return cls(database.open_table(TABLE))
+        if not fresh and database.table_exists([TABLE]):
+            return cls(database.open_table(TABLE))
+        handle = database.create_table(TABLE, schema=_schema(), mode="overwrite")
+        # Positions let a term of several words match as a phrase; a phrase may hold a stop word, so none is dropped.
+        # `optimize` brings the index up to the rows added since.
+        handle.create_index(TEXT_COLUMN, config=FTS(with_position=True, remove_stop_words=False))
+        return cls(handle)
 
     def keys(self) -> dict[tuple[str | None, str], str]:
         """Return the blob of each indexed (branch, path)."""
@@ -171,12 +196,6 @@ class Table:
         if rows:
             self.handle.add(rows)
 
-    def reindex_text(self) -> None:
-        from lancedb.index import FTS
-
-        if self.handle.count_rows():
-            self.handle.create_index(TEXT_COLUMN, config=FTS(), replace=True)
-
     def optimize(self, keep: timedelta) -> None:
         """Compact the table and delete the files of versions older than `keep`."""
         with warnings.catch_warnings():
@@ -184,20 +203,27 @@ class Table:
             warnings.simplefilter("ignore", UserWarning)
             self.handle.optimize(cleanup_older_than=keep)
 
-    def text_search(self, text: str, where: str) -> list[dict[str, Any]]:
-        """Return the matching chunks, best BM25 score first."""
+    def text_search(self, terms: tuple[str, ...], where: str) -> list[dict[str, Any]]:
+        """Return the chunks that hold any term, best BM25 score first. A term's words match in their order."""
+        from lancedb.query import BooleanQuery, Occur, PhraseQuery
+
         size = self.handle.count_rows()
         if not size:
             return []
-        return self.handle.search(text, query_type="fts").where(where, prefilter=True).limit(size).to_list()
+        query = BooleanQuery([(Occur.SHOULD, PhraseQuery(term, TEXT_COLUMN)) for term in terms])
+        found = self.handle.search(query, query_type="fts").where(where, prefilter=True)
+        return found.select([*HIT_COLUMNS, "_score"]).limit(size).to_list()
 
     def vector_search(self, vector: list[float], where: str, min_similarity: float) -> list[dict[str, Any]]:
-        """Return the chunks at least `min_similarity` from the vector, nearest first."""
+        """Return the chunks more similar to the vector than `min_similarity` (cosine), nearest first."""
         size = self.handle.count_rows()
         if not size:
             return []
-        rows = self.handle.search(vector).distance_type("cosine").where(where, prefilter=True).limit(size).to_list()
-        return [row for row in rows if 1 - row["_distance"] >= min_similarity]
+        found = self.handle.search(vector).distance_type("cosine").distance_range(upper_bound=1 - min_similarity)
+        return found.where(where, prefilter=True).select([*HIT_COLUMNS, "_distance"]).limit(size).to_list()
 
-    def scan(self, where: str) -> list[dict[str, Any]]:
-        return self.handle.search().where(where).select(["branch", "file_path"]).limit(None).to_list()
+    def documents(self, where: str | None = None) -> list[dict[str, Any]]:
+        """Return what the index holds about each document the filter allows, once a document."""
+        found = self.handle.search().select(list(DOCUMENT_COLUMNS)).limit(None)
+        rows = (found.where(where) if where else found).to_list()
+        return list({(row["branch"], row["file_path"]): row for row in rows}.values())

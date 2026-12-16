@@ -24,6 +24,7 @@ NATS = sample_document("Agent transport over NATS")
 PAYLOAD_LIMIT = sample_document("Gateway rejects payloads over one megabyte")
 GATEWAY_RETRIES = sample_document("Retry policy for upstream calls in the gateway")
 RATE_LIMIT_DRAFT = sample_document("Rate limiting per tenant")
+WEBHOOKS = sample_document("Webhook signature verification")
 PENDING_ID = f"PLAN-20261201-{approved_hash(APPROVED_PLAN)[:6]}"
 PENDING_PATH = f"plans/{PENDING_ID}.md"
 BLOB = f"https://{HOST}/{KNOWLEDGE_REPOSITORY}/blob"
@@ -35,6 +36,9 @@ FEW_MATCH = "How do we verify webhook signatures?"
 # Both searches read from Git only the documents they return, so they take about as long. On a thousand
 # documents the first took 14 times the second while every match was read; the ceiling allows for a loaded runner.
 MOST_MATCH_SLOWDOWN = 4
+# A list is answered from the index alone. On a thousand documents it took 22 times a search while it read each
+# document from Git; the ceiling allows for a loaded runner and for printing a thousand entries.
+LIST_SLOWDOWN = 4
 
 
 def by_name(result: dict[str, Any]) -> dict[str, dict[str, Any]]:
@@ -193,6 +197,15 @@ class TestSearch:
         assert few["total_matched"] < DEFAULT_SIZE // 2 < most["total_matched"]
         assert most_seconds < MOST_MATCH_SLOWDOWN * few_seconds, f"{most_seconds:.2f} s against {few_seconds:.2f} s"
 
+    def test_a_list_of_every_document_takes_about_as_long_as_a_search(self, corpus_workspace: Workspace) -> None:
+        _, search_seconds = timed_search(corpus_workspace, FEW_MATCH)
+        started = time.monotonic()
+        listed = corpus_workspace.run_json("list")
+        list_seconds = time.monotonic() - started
+
+        assert len(listed["documents"]) > DEFAULT_SIZE // 2
+        assert list_seconds < LIST_SLOWDOWN * search_seconds, f"{list_seconds:.2f} s against {search_seconds:.2f} s"
+
     def test_a_pending_revision_and_the_document_it_revises_count_as_one_match(self, workspace: Workspace) -> None:
         workspace.merge(KNOWLEDGE_REPOSITORY, pending_plan(workspace)["number"])
         pending_plan(workspace, SECOND_REVISION)
@@ -266,6 +279,27 @@ class TestForPeople:
 
         assert any(line.startswith(f"[{PENDING}] {PENDING_ID}") for line in listed)
         assert any(line.startswith(f"[{CURRENT}] {NOTIFICATIONS.id}") for line in listed)
+
+    def test_a_listed_document_is_labelled_and_linked_without_being_read(self, workspace: Workspace) -> None:
+        listed = by_name(workspace.run_json("list", "--historical"))
+        found = by_name(search(workspace, "--term", "long polling", "--historical"))
+
+        assert {key: listed[POLLING.id][key] for key in ("title", "labels", "superseded_by", "link")} == {
+            key: found[POLLING.id][key] for key in ("title", "labels", "superseded_by", "link")
+        }
+        assert (listed[POLLING.id]["labels"], listed[POLLING.id]["superseded_by"]) == ([HISTORICAL], [NATS.id])
+        assert (listed[POLLING.id]["metadata"], listed[POLLING.id]["sections"]) == (None, [])
+
+    def test_a_term_of_several_words_matches_them_in_that_order_and_a_quote_is_not_syntax(
+        self, workspace: Workspace
+    ) -> None:
+        in_order = search(workspace, "--term", "webhook signature")
+        reversed_order = search(workspace, "--term", "signature webhook")
+        quoted = search(workspace, "--term", '"webhook signature"')
+
+        assert [found["id"] for found in in_order["documents"] if not found["reached_through"]] == [WEBHOOKS.id]
+        assert reversed_order["total_matched"] == 0
+        assert [found["id"] for found in quoted["documents"]] == [found["id"] for found in in_order["documents"]]
 
     def test_a_brief_search_leaves_out_what_only_an_agent_needs(self, workspace: Workspace) -> None:
         brief = workspace.run("search", "--term", "retry", "--brief").stdout
