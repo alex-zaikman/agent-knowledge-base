@@ -13,7 +13,7 @@ One implementation plan per open issue. Each plan ends with an Implementation Pr
 
 ## Build order
 
-The rows above are in build order: #1, then #5, then #3, then #4, then #7. #1 and #5 are done. #3 and #4 come next, as soon as possible, and nothing is published to PyPI and no release is tagged until both have landed. #6 part A can run at any time and part B follows #1. Issue numbers are identifiers, not an order.
+The rows above are in build order: #1, then #5, then #3, then #4, then #7. #1, #5, #3, and #4 are done. #7 comes next: nothing was published to PyPI and no release was tagged before #3 and #4 landed. #6 part A can run at any time and part B follows #1. Issue numbers are identifiers, not an order.
 
 A plan was written before the milestones it depends on were built. Every Implementation Prompt therefore starts by comparing the plan with the repository as it is, adjusting the plan, and recording what changed.
 

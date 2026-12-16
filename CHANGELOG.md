@@ -12,9 +12,24 @@ incompatibly.
   `git grep` no longer ranks anything. `search`, `list`, and the MCP `search`
   tool read a local index of the fetched commit, updated before every search
   by embedding only what changed.
-- `agent-knowledge-base build` updates the index ahead of time.
-- The search result gains `index` and each document a `score`; `ranked` is
-  `true` for a search.
+- A knowledge repository can publish its index from CI. `init` creates
+  `.github/workflows/knowledge.yml`, which calls the reusable workflow
+  `knowledge-index.yml` of this repository: every push to the default branch
+  updates the index and uploads it as the artifact
+  `agent-knowledge-base-index`. A machine with no index downloads the newest
+  one through `gh` and embeds only what changed since. Without one, or
+  without `gh`, it builds locally and says why.
+- `agent-knowledge-base build` gets the index and the model ready ahead of
+  time, needs no `project`, and takes `--from FILE` to start from a zip of an
+  index directory. `prune OWNER/REPO` deletes all but the two newest
+  published indexes.
+- An index is tied to the index format, the LanceDB and fastembed versions,
+  the model, and the configuration, not to the toolkit release. `lancedb`
+  0.42.1 and `fastembed` 0.10.0 are pinned exactly; a release that moves
+  either pin, the model, or the format says so here, and the workflow tag in
+  the knowledge repository should move with it.
+- The search result gains `index`, with `published_index`, and each document
+  a `score`; `ranked` is `true` for a search.
 - `AKB_EMBEDDING_MODEL` selects the model; `hashed-words` needs no download.
 - `lancedb` and `fastembed` are dependencies. Intel macOS is no longer
   supported, and Python 3.15 waits for onnxruntime to publish wheels for it.

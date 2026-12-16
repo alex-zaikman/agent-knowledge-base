@@ -24,13 +24,14 @@ them up to date. A first setup takes about ten minutes.
 | Python 3.11 to 3.14, and [uv](https://docs.astral.sh/uv/) | To install the `agent-knowledge-base` command. It takes about 470 MB with its search engine, LanceDB, and the model runtime. |
 | A coding agent that loads [Agent Skills](https://agentskills.io/specification) | To use the two skills. [Hosts](hosts.md) records what was checked on Codex, Claude Code, and Cursor. |
 | A Git repository for the knowledge | A separate private repository, or the coding repository itself. |
-| *Optional:* the [GitHub CLI](https://cli.github.com/) (`gh`), signed in | Opens the pull request and reads a plan from an issue. Without it, you get a branch and a link to open the pull request yourself. |
+| *Optional:* the [GitHub CLI](https://cli.github.com/) (`gh`), signed in | Opens the pull request, reads a plan from an issue, and downloads the search index your CI published. Without it, you get a branch and a link to open the pull request yourself, and the first search builds the index on your machine. |
 
-There is no service to run and no CI job. The first search downloads the embedding model,
-`sentence-transformers/all-MiniLM-L6-v2` (90 MB), into the Hugging Face cache, builds a local index in
-the cache directory, and later searches embed only the documents that changed. `agent-knowledge-base build`
-does the same ahead of time, for example before going offline. An agent that speaks MCP but loads no skills
-can search through the optional [MCP server](mcp.md).
+There is no service to run. The first search downloads the embedding model,
+`sentence-transformers/all-MiniLM-L6-v2` (90 MB), into the Hugging Face cache and puts a search index in
+the cache directory: the one [your CI published](#publish-the-search-index-from-ci) when there is one, else
+one it builds. Later searches embed only the documents that changed. `agent-knowledge-base build` does both
+ahead of time, for example in a container image or before going offline. An agent that speaks MCP but loads
+no skills can search through the optional [MCP server](mcp.md).
 
 > [!NOTE]
 > macOS on Apple silicon and Linux are tested. Intel macOS is not supported: LanceDB publishes no package
@@ -86,6 +87,8 @@ This creates:
   templates/
     plan.md                the sections a plan must have
     decision.md            the sections a decision must have
+.github/workflows/
+  knowledge.yml            builds and publishes the search index on every push
 plans/  decisions/  docs/  where documents are stored
 ```
 
@@ -100,6 +103,33 @@ and counts existing documents that have no status or no approval record.
 > Anyone who can read the knowledge repository can read all of it. Teams with
 > different access needs should use separate knowledge repositories. The
 > project filter only narrows what a search returns.
+
+### Publish the search index from CI
+
+`.github/workflows/knowledge.yml` calls this project's reusable workflow at
+the release you installed. On every push to the default branch it brings the
+index up to that commit, starting from the one it published last, uploads it
+as the workflow artifact `agent-knowledge-base-index`, and deletes all but
+the two newest. A machine with no index then downloads the newest one and
+embeds only what changed since, instead of embedding every document.
+
+| To check | Why |
+| --- | --- |
+| `branches: [main]` in the file names your default branch | Only an index built by a run on the default branch of the repository itself is ever used. One from another branch or a fork is ignored. |
+| Each reader has `gh` signed in, or a token with "Actions: read" and "Metadata: read" on the knowledge repository | GitHub serves artifacts only to signed-in callers, also for a public repository. |
+| The release tag in `uses:` matches the release your readers install | An index is used only by the engine, model, and index format that built it. A reader on another one builds locally and says which of them differs. |
+
+The workflow takes no input and no secret. Its build job reads the repository
+and its artifacts; a second job, which reads no content, may delete artifacts.
+A private knowledge repository can call it, because this repository is
+public. Skipping the workflow changes nothing but the time of a first search:
+the result is the same either way, and every search says when it could not
+use a published index and why.
+
+On another CI system, run `agent-knowledge-base build --json` in a checkout
+of the knowledge repository with `AKB_REPOSITORY=.`, and keep a zip of the
+`directory` it prints. A reader installs that file with
+`agent-knowledge-base build --from FILE`.
 
 ## 3. Connect a coding repository
 
@@ -281,6 +311,13 @@ agent-knowledge-base show PLAN-20261214-90b758
 form for a search; without it, the output also carries the source lines and
 guidance an agent needs to write a cited answer.
 
+**Prepare a machine**, such as a container image or a CI runner, so that its
+first search downloads and embeds nothing:
+
+```sh
+agent-knowledge-base build
+```
+
 **Publish**, in two steps:
 
 ```sh
@@ -339,6 +376,11 @@ agent-knowledge-base config
 3. Run the skills install command from [step 3](#3-connect-a-coding-repository)
    with the new tag. `skills update` does not move a tag pin.
 
+4. In the knowledge repository, move the tag in `.github/workflows/knowledge.yml`
+   to the new one. Until you do, a release that changes the search engine,
+   the model, or the index format builds its index locally on each machine.
+   The [changelog](../CHANGELOG.md) names those releases.
+
 An upgrade replaces the command, the two skill directories, and their entries
 in `skills-lock.json`. It never rewrites your connection file, `.knowledge/`,
 your documents, or your project instructions.
@@ -364,6 +406,9 @@ stops and says which versions it does.
 | `The source … already has … published document(s)` | Say whether the text amends one of them or replaces it. The command then needs `--revises` or `--supersedes`. |
 | `branch pushed, no pull request` | `gh` is missing or not signed in. Open the pull request from the link in the result. |
 | A plan you merged still shows as `pending review` | Check that the pull request was merged into the branch that `.knowledge.yaml` reads. |
+| `No index is published for this repository yet` | The search built its index locally, which is correct and slower. To publish one, merge `.github/workflows/knowledge.yml` in the knowledge repository and let it run once. |
+| `The published index was not used: …` | The reason follows. Without `gh` or a login, install it and run `gh auth login`. `it was built with another …` means the workflow and this machine run different releases: move the tag in the workflow, or upgrade the command. |
 
-The command keeps a disposable clone of a separate knowledge repository in
-`${XDG_CACHE_HOME:-$HOME/.cache}/agent-knowledge-base/`. Deleting it is safe.
+The command keeps a disposable clone of a separate knowledge repository and
+its search index in `${XDG_CACHE_HOME:-$HOME/.cache}/agent-knowledge-base/`.
+Deleting it is safe.

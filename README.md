@@ -89,7 +89,7 @@ npx skills@1.10.1 add alex-zaikman/agent-knowledge-base@v0.2.0 --skill knowledge
 - **Answers cite a commit.** A source link points at the revision that was searched, so it still shows the same text next year.
 - **Your layout.** You choose the document types, their directories, and the path pattern of new files. Operators can set the connection and search preferences with `AKB_` environment variables.
 - **Searching never changes anything.** The skills, the command, and the MCP server read only from a freshly fetched commit, and the MCP server has no way to publish.
-- **Nothing else to run.** No service, no CI job, no model download, no stored credentials.
+- **Nothing else to run.** No service and no stored credentials. One optional workflow in the knowledge repository publishes the search index, so a new machine downloads it instead of building it.
 
 ## Further reading
 
