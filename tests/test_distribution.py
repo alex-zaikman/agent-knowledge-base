@@ -70,7 +70,7 @@ LANDED_PLAN = APPROVED_PLAN.replace("manifest", "ledger")
 LANDED_ID = f"PLAN-20261202-{approved_hash(LANDED_PLAN)[:6]}"
 
 
-def started_from(workspace: Workspace, artifact: dict[str, Any], commit: str) -> str:
+def started_from(artifact: dict[str, Any], commit: str) -> str:
     return f"Started from the index published {artifact['created_at']}, built at commit {commit}."
 
 
@@ -151,7 +151,7 @@ class TestStartingFromThePublishedIndex:
 
         report = result["index"]
         assert (report["rebuilt"], report["embedded"], report["removed"]) == (None, 4, 5)
-        assert report["published_index"] == started_from(workspace, artifact, commit)
+        assert report["published_index"] == started_from(artifact, commit)
         assert (
             f"Search index updated first: 4 documents embedded, 5 documents removed. {report['published_index']}"
             in told
@@ -182,7 +182,7 @@ class TestStartingFromThePublishedIndex:
 
         assert (report["embedded"], report["published_index"]) == (
             0,
-            started_from(workspace, artifact, head(workspace)),
+            started_from(artifact, head(workspace)),
         )
 
     def test_each_repository_starts_from_its_own_index_and_returns_only_its_own_documents(
@@ -300,7 +300,7 @@ class TestTrust:
     ) -> None:
         report = workspace.search(*QUERY)["index"]
 
-        assert report["published_index"] == started_from(workspace, artifacts["newest"], head(workspace))
+        assert report["published_index"] == started_from(artifacts["newest"], head(workspace))
 
     def test_prune_deletes_all_but_the_two_newest_indexes_of_the_default_branch(
         self, workspace: Workspace, artifacts: dict[str, dict[str, Any]]
