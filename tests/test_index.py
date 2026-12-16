@@ -54,7 +54,10 @@ FORMAT_DOCUMENTS = {
 FORMAT_COLUMNS = ("branch", "file_path", "doc_type", "status", "project", "header", "line_start", "line_end", "text")
 # What those documents' rows digest to under each index format. A change to parsing, chunking, or the schema
 # changes the digest: raise `INDEX_FORMAT` and record the new one, so no reader takes older rows for current ones.
-ROW_DIGESTS = {1: "847f8bad546adfb2b018788d27213a7fd8f0bab3f9a4ae9751ddae3c1153fba9"}
+ROW_DIGESTS = {
+    1: "847f8bad546adfb2b018788d27213a7fd8f0bab3f9a4ae9751ddae3c1153fba9",
+    2: "255e27a4d6e9cce64674977c84ab3b5dcf4a0e82d39841df5b6e92276cc9e8e1",
+}
 
 
 def index_report(workspace: Workspace, *arguments: str) -> dict[str, Any]:

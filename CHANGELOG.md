@@ -12,6 +12,10 @@ incompatibly.
   `git grep` no longer ranks anything. `search`, `list`, and the MCP `search`
   tool read a local index of the fetched commit, updated before every search
   by embedding only what changed.
+- The index holds the values of a document's frontmatter, not the field names
+  or the status. A question that contains a word such as "status" or
+  "active" no longer matches every document. The index format is now 2, so
+  an index built before this is rebuilt on the next search.
 - A knowledge repository can publish its index from CI. `init` creates
   `.github/workflows/knowledge.yml`, which calls the reusable workflow
   `knowledge-index.yml` of this repository: every push to the default branch

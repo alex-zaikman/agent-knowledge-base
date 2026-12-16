@@ -16,7 +16,7 @@ from agent_knowledge_base.config import KNOWLEDGE_DIRECTORY, Config
 from agent_knowledge_base.connection import Knowledge, connect
 from agent_knowledge_base.document import LINK_FIELDS, Document, Label
 from agent_knowledge_base.errors import ClosedPublicationError, KnowledgeError, NoSearchTermsError
-from agent_knowledge_base.index import build, distribution
+from agent_knowledge_base.index import build, chunking, distribution
 from agent_knowledge_base.index.query import Filters, Hit, listed, ranked
 from agent_knowledge_base.resources import PROGRAM
 
@@ -301,7 +301,7 @@ def _found(
 
 
 def _matched_terms(found: Document, terms: tuple[str, ...]) -> tuple[str, ...]:
-    text = f"{found.meta}\n{found.body}".lower()
+    text = f"{chunking.metadata(found)}\n{found.body}".lower()
     return tuple(term for term in terms if term in text)
 
 

@@ -276,6 +276,8 @@ documents are never indexed.
 - The project, type, status, and path filters apply first, so an excluded
   document never takes a place in the result.
 - Every word of the question and every `--term` feeds a BM25 full-text search.
+  It reads the title, the text, and the values of the frontmatter. Field
+  names and the status are not searched: use `--status` for a status.
 - The question also feeds a vector search with the embedding model. A passage
   counts from a cosine similarity of 0.3 up. A `--term` alone is matched by
   its words only.

@@ -26,9 +26,8 @@ def chunks(found: Document) -> list[Chunk]:
     lines = found.body.splitlines()
     parts = sections.split(found.body)
     first = parts[0].start if parts else len(lines) + 1
-    metadata = "\n".join(f"{key}: {value}" for key, value in found.meta.items())
     preamble = "\n".join(lines[: first - 1]).strip()
-    head = Chunk(found.title, 1, max(first - 1 + found.body_offset, 1), f"{found.title}\n{metadata}\n{preamble}")
+    head = Chunk(found.title, 1, max(first - 1 + found.body_offset, 1), f"{found.title}\n{metadata(found)}\n{preamble}")
     result = [head]
     for section in parts:
         header = " > ".join((found.title, *section.ancestry, section.heading))
@@ -36,6 +35,15 @@ def chunks(found: Document) -> list[Chunk]:
             body = "\n".join(lines[start - 1 : end])
             result.append(Chunk(header, start + found.body_offset, end + found.body_offset, f"[{header}]\n{body}"))
     return result
+
+
+def metadata(found: Document) -> str:
+    """Return the frontmatter values a search can match, one a line.
+
+    Field names are left out, and so is `status`, which a query filters on: either would make a word such as
+    "status" or "active" match every document.
+    """
+    return "\n".join(str(value) for key, value in found.meta.items() if key != "status")
 
 
 def _pieces(lines: list[str], start: int, end: int) -> list[tuple[int, int]]:

@@ -20,7 +20,7 @@ from typing import Any
 from agent_knowledge_base.errors import ModelUnavailableError
 from agent_knowledge_base.resources import PROGRAM
 
-INDEX_FORMAT = 1
+INDEX_FORMAT = 2
 TABLE = "chunks"
 # Where LanceDB keeps the table inside the index directory.
 TABLE_DIRECTORY = f"{TABLE}.lance"

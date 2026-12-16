@@ -28,8 +28,9 @@ PENDING_ID = f"PLAN-20261201-{approved_hash(APPROVED_PLAN)[:6]}"
 PENDING_PATH = f"plans/{PENDING_ID}.md"
 BLOB = f"https://{HOST}/{KNOWLEDGE_REPOSITORY}/blob"
 RETRY = ("--term", "retry", "--term", "retries")
-# Every plan's metadata holds `status`, so the first question matches nearly the whole corpus and the second a few.
-MOST_MATCH = "Why are failed status notifications not retried?"
+# Every generated plan rejects one replica per zone, so the first question matches nearly the whole corpus and
+# the second a few.
+MOST_MATCH = "Why was one replica per zone rejected?"
 FEW_MATCH = "How do we verify webhook signatures?"
 # Both searches read from Git only the documents they return, so they take about as long. On a thousand
 # documents the first took 14 times the second while every match was read; the ceiling allows for a loaded runner.
@@ -160,6 +161,14 @@ class TestSearch:
         found = by_name(search(workspace, "--term", "transcripts"))[LOG_RETENTION_PATH]
 
         assert found["labels"] == [CURRENT, NO_APPROVAL_RECORD]
+
+    def test_a_frontmatter_value_is_found_and_a_field_name_or_a_status_is_not(self, workspace: Workspace) -> None:
+        by_value = search(workspace, "--term", NOTIFICATIONS.frontmatter["approved_by"])
+        by_field = search(workspace, "--term", "approved_hash")
+        by_status = search(workspace, "--term", NOTIFICATIONS.frontmatter["status"])
+
+        assert NOTIFICATIONS.id in by_name(by_value)
+        assert (by_field["total_matched"], NOTIFICATIONS.id in by_name(by_status)) == (0, False)
 
     def test_no_more_than_max_results_documents_are_returned_and_the_result_says_more_matched(
         self, workspace: Workspace
