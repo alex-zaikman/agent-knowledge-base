@@ -307,9 +307,11 @@ shows the workflow.
   what order. The text of every result is read from Git at the fetched
   commit, so an index cannot put words into an answer.
 
-A first search in a fresh process over 1,000 documents takes 1.6 to 1.8 s on
-macOS arm64 once the index and the model are in place, about half of it
-loading LanceDB.
+Once the index and the model are in place, a first search in a fresh process
+over 1,000 documents takes 1.5 to 2.0 s on a GitHub-hosted Linux runner and
+1.6 to 1.8 s on macOS arm64, about half of it loading LanceDB. The
+[MCP server](mcp.md) loads it once and answers later searches without that
+cost.
 
 ### Search result
 

@@ -15,8 +15,8 @@ pytestmark = pytest.mark.model
 
 TOP = 5
 CONCEPTUAL_SHARE = 0.8
-# The plan's target is 2 s. On macOS arm64 a fresh process takes 2.0 to 2.7 s, about 1 s of it `import lancedb`,
-# so this ceiling catches regressions while #4 measures the target on a hosted Linux runner.
+# A fresh process takes 1.5 to 2.0 s on a hosted Linux runner and on macOS arm64, about half of it
+# `import lancedb`. The ceiling catches a regression without failing on a slow runner.
 COLD_START_SECONDS = 3.0
 LOGGER = logging.getLogger(__name__)
 DOCUMENTS = [
