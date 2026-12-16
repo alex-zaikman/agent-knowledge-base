@@ -267,7 +267,8 @@ Labels in a search result:
 Search reads a local LanceDB index of the fetched commit, kept under the cache
 directory. Before every search the command brings it up to that commit and
 to the open publication branches, embedding only the documents that changed;
-a change of model, engine, toolkit, `documents`, or `lifecycle.default_status`
+a change of model, engine, toolkit, `documents`, `lifecycle.statuses`, or
+`lifecycle.default_status`
 builds it from empty. Invalid documents are never indexed.
 
 - The project, type, status, and path filters apply first, so an excluded

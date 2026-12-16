@@ -114,15 +114,18 @@ def _identity(config: Config, model: engine.ModelSpec) -> dict[str, Any]:
         "chunk_characters": chunking.MAX_CHARACTERS,
         "documents": {name: kind.directory for name, kind in config.documents.items()},
         "default_status": config.lifecycle.default_status,
+        "statuses": config.lifecycle.statuses,  # validation: a document may become invalid
     }
 
 
 def _identity_change(directory: Path, identity: dict[str, Any]) -> str | None:
     """Return why the index must be built from empty, or None when it can be reconciled."""
-    manifest = directory / MANIFEST_FILE
-    if not manifest.is_file():
+    try:
+        recorded = json.loads((directory / MANIFEST_FILE).read_text())["identity"]
+    except FileNotFoundError:
         return "no index yet"
-    recorded = json.loads(manifest.read_text()).get("identity", {})
+    except (ValueError, KeyError, TypeError):
+        return "the manifest is unreadable"
     changed = [name for name in identity if recorded.get(name) != identity[name]]
     return f"{', '.join(changed)} changed" if changed else None
 
@@ -193,8 +196,9 @@ def _rows(
     invalid = []
     for source in sources:
         try:
-            parsed = document.parse(source.path, config.type_of(source.path) or "", texts[source.blob], config)
-        except DocumentError as error:
+            text = texts[source.blob].decode("utf-8")
+            parsed = document.parse(source.path, config.type_of(source.path) or "", text, config)
+        except (UnicodeDecodeError, DocumentError) as error:
             if source.branch is None:
                 invalid.append((source.path, str(error)))
             continue
