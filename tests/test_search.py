@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import time
 from typing import Any
 
+from tests.corpus import DEFAULT_SIZE
 from tests.kit import (
     HASH12,
     KNOWLEDGE_REPOSITORY,
@@ -26,6 +28,12 @@ PENDING_ID = f"PLAN-20261201-{approved_hash(APPROVED_PLAN)[:6]}"
 PENDING_PATH = f"plans/{PENDING_ID}.md"
 BLOB = f"https://{HOST}/{KNOWLEDGE_REPOSITORY}/blob"
 RETRY = ("--term", "retry", "--term", "retries")
+# Every plan's metadata holds `status`, so the first question matches nearly the whole corpus and the second a few.
+MOST_MATCH = "Why are failed status notifications not retried?"
+FEW_MATCH = "How do we verify webhook signatures?"
+# Both searches read from Git only the documents they return, so they take about as long. On a thousand
+# documents the first took 14 times the second while every match was read; the ceiling allows for a loaded runner.
+MOST_MATCH_SLOWDOWN = 4
 
 
 def by_name(result: dict[str, Any]) -> dict[str, dict[str, Any]]:
@@ -39,6 +47,13 @@ def search(workspace: Workspace, *arguments: str) -> dict[str, Any]:
     result = workspace.search(*arguments)
     assert workspace.remote_state() == before
     return result
+
+
+def timed_search(workspace: Workspace, *arguments: str) -> tuple[dict[str, Any], float]:
+    """Search in a fresh process and return the result with the seconds it took."""
+    started = time.monotonic()
+    result = workspace.search(*arguments)
+    return result, time.monotonic() - started
 
 
 def pending_plan(workspace: Workspace, text: str = APPROVED_PLAN) -> dict[str, Any]:
@@ -159,6 +174,24 @@ class TestSearch:
             True,
             True,
         )
+
+    def test_a_question_most_documents_match_is_answered_about_as_fast_as_one_few_match(
+        self, corpus_workspace: Workspace
+    ) -> None:
+        few, few_seconds = timed_search(corpus_workspace, FEW_MATCH)
+        most, most_seconds = timed_search(corpus_workspace, MOST_MATCH)
+
+        assert few["total_matched"] < DEFAULT_SIZE // 2 < most["total_matched"]
+        assert most_seconds < MOST_MATCH_SLOWDOWN * few_seconds, f"{most_seconds:.2f} s against {few_seconds:.2f} s"
+
+    def test_a_pending_revision_and_the_document_it_revises_count_as_one_match(self, workspace: Workspace) -> None:
+        workspace.merge(KNOWLEDGE_REPOSITORY, pending_plan(workspace)["number"])
+        pending_plan(workspace, SECOND_REVISION)
+
+        result = search(workspace, "--term", "capability manifest")
+
+        assert [found["labels"] for found in result["documents"]] == [[CURRENT], [PENDING]]
+        assert (result["total_matched"], result["truncated"]) == (1, False)
 
     def test_a_draft_is_returned_only_when_its_status_is_asked_for(self, workspace: Workspace) -> None:
         normal = by_name(search(workspace, "--term", "rate limit"))

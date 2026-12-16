@@ -194,16 +194,16 @@ def search(knowledge: Knowledge, config: Config, query: Query) -> SearchResult:
     hits = ranked(index, query.terms, query.question, filters) if query.terms else listed(index, filters)
     on_ref = {hit.path: hit for hit in hits if hit.branch is None}
     collection = Collection(knowledge.git, knowledge.base, config)
-    matches = collection.valid(list(on_ref))
-    kept, unresolved = _with_related(collection, matches, query)
+    kept, unresolved = _with_related(collection, list(on_ref), query)
     direct = sum(1 for _, through in kept if through is None)
     pending, closed = _pending(knowledge, config, query, [hit for hit in hits if hit.branch], index.pending)
     superseding = [found.document for found in pending]
     return SearchResult(
         revision=knowledge.base,
         ref=knowledge.ref,
-        total_matched=len({found.name for found in matches} | {found.document.name for found in pending}),
-        truncated=direct < len(matches),
+        # Counted from the index, by path: a pending revision shares the path of the document it revises.
+        total_matched=len(set(on_ref) | {found.document.path for found in pending}),
+        truncated=direct < len(on_ref),
         documents=tuple(
             _found(knowledge, collection, found, query, through, superseding, None if through else on_ref[found.path])
             for found, through in kept
@@ -232,15 +232,16 @@ def _filters(query: Query, knowledge: Knowledge, config: Config) -> Filters:
 
 
 def _with_related(
-    collection: Collection, matches: list[Document], query: Query
+    collection: Collection, matched: list[str], query: Query
 ) -> tuple[list[tuple[Document, str | None]], list[str]]:
     """Keep up to `max_results` documents, each match followed by the documents it links to.
 
+    Only the matches that can be kept are read: each takes a place, so no more than `max_results` of them.
     A query without terms lists the collection: every document, and no links followed.
     """
     config = collection.config
     if not query.terms:
-        return [(match, None) for match in matches], []
+        return [(match, None) for match in collection.valid(matched)], []
     kept: list[tuple[Document, str | None]] = []
     unresolved: list[str] = []
     seen: set[str] = set()
@@ -250,7 +251,7 @@ def _with_related(
             seen.add(found.path)
             kept.append((found, through))
 
-    for match in matches:
+    for match in collection.valid(matched[: config.search.max_results]):
         if len(kept) >= config.search.max_results:
             break
         keep(match, None)

@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.corpus import write_corpus
 from tests.kit import CODING_REPOSITORY, CONNECTION_FILE, REF_BRANCH, Workspace, build_workspace, connection
 from tests.paths import SAMPLE_COLLECTION
 from tests.plans import APPROVED_PLAN, PLAN_FILE
@@ -19,6 +20,16 @@ PLANNING_FILE = "docs/plans/cache-manifests.md"
 def workspace(tmp_path: Path) -> Workspace:
     """A coding repository connected to a separate knowledge repository holding the sample collection."""
     return build_workspace(tmp_path)
+
+
+@pytest.fixture
+def corpus_workspace(tmp_path: Path) -> Workspace:
+    """A coding repository connected to the generated corpus, its index already built."""
+    write_corpus(tmp_path / "corpus")
+    (tmp_path / "workspace").mkdir()
+    workspace = build_workspace(tmp_path / "workspace", tmp_path / "corpus")
+    assert workspace.run("build").returncode == 0
+    return workspace
 
 
 @pytest.fixture
