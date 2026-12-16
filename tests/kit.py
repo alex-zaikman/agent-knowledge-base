@@ -11,9 +11,10 @@ import re
 import shutil
 import subprocess
 import sys
-from collections.abc import AsyncIterator
+import zipfile
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -49,6 +50,9 @@ PROJECT = "agent-mesh"
 HOOKS_DIRECTORY = "hooks"
 CACHE_HOME = "cache"
 CACHE_NAME = "agent-knowledge-base"
+# The artifact name the documentation gives readers and other CI systems.
+INDEX_ARTIFACT = "agent-knowledge-base-index"
+INDEX_MANIFEST = "manifest.json"
 TEST_MODEL = "hashed-words"
 REAL_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
 PACKAGE = "agent_knowledge_base"
@@ -68,6 +72,9 @@ MATCHED_LINE = re.compile(r"^Matched: (?P<matched>\d+) documents?, (?P<read>\d+)
 FENCE_OR_EMPHASIS = re.compile(r"[`*]")
 
 
+ManifestEdit = Callable[[dict[str, Any]], None]
+
+
 @dataclass(frozen=True)
 class Workspace:
     """One test's repositories, GitHub peer, and the environment a run sees."""
@@ -78,6 +85,41 @@ class Workspace:
     knowledge_remote: Path
     coding_remote: Path
     coding: Path
+
+    def with_env(self, **values: str) -> Workspace:
+        """Return this workspace as a run with other environment variables sees it."""
+        return replace(self, env=self.env | values)
+
+    def machine(self, name: str) -> Workspace:
+        """Return this workspace as another machine sees it: the same remotes and GitHub, and an empty cache."""
+        return self.with_env(XDG_CACHE_HOME=str(self.root / f"{CACHE_HOME}-{name}"))
+
+    def index_directory(self, repository: str = KNOWLEDGE_REPOSITORY) -> Path:
+        """Return where this machine keeps the search index of a knowledge repository."""
+        return Path(self.env["XDG_CACHE_HOME"]) / CACHE_NAME / "index" / HOST / repository
+
+    def index_archive(self, name: str, edit: ManifestEdit | None = None) -> Path:
+        """Build the index on this machine and return a zip of its directory, as the index workflow uploads it.
+
+        `edit` changes the manifest in the archive, to stand for an index another setup built.
+        """
+        directory = Path(self.run_json("build")["directory"])
+        archive = self.root / "scratch" / f"{name}.zip"
+        with zipfile.ZipFile(archive, "w") as bundle:
+            for file in sorted(path for path in directory.rglob("*") if path.is_file()):
+                content = file.read_bytes()
+                if edit and file.name == INDEX_MANIFEST:
+                    manifest = json.loads(content)
+                    edit(manifest)
+                    content = json.dumps(manifest).encode()
+                bundle.writestr(str(file.relative_to(directory)), content)
+        return archive
+
+    def publish_index(self, name: str = "published", edit: ManifestEdit | None = None, **run: Any) -> dict[str, Any]:
+        """Build the index on a machine of its own, as CI does, upload it to the peer, and return the artifact."""
+        archive = self.machine(f"ci-{name}").index_archive(name, edit)
+        number = self.peer.add_artifact(KNOWLEDGE_REPOSITORY, INDEX_ARTIFACT, archive, **run)
+        return self.peer.artifact(KNOWLEDGE_REPOSITORY, str(number))
 
     def git_output(self, repository: Path, *arguments: str) -> str:
         """Run Git in a repository with fixed commit dates and return its exact output."""

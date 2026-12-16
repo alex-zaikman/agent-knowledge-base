@@ -5,15 +5,19 @@ from __future__ import annotations
 import shutil
 import subprocess
 import sys
+from importlib.metadata import version
 from pathlib import Path
 
 import pytest
+import yaml
 
-from agent_knowledge_base.resources import starter_files, workflow_instructions
+from agent_knowledge_base.resources import DISTRIBUTION, starter_files, workflow_instructions
 from tests.kit import CONFIGURATION_FILE, CONNECTION_FILE, PACKAGE, Workspace
-from tests.paths import SAMPLE_COLLECTION, SKILL_NAMES
+from tests.paths import REPO_ROOT, SAMPLE_COLLECTION, SKILL_NAMES
 
 WORKFLOW_HEADING = "## Knowledge base"
+INDEX_WORKFLOW = ".github/workflows/knowledge.yml"
+REUSABLE_WORKFLOW = "alex-zaikman/agent-knowledge-base/.github/workflows/knowledge-index.yml"
 CUSTOMER_TEMPLATE = "# <Title>\n\n## Problem\n\n## Decision\n"
 SAMPLE_DOCUMENTS = [
     path for directory in ("plans", "decisions", "docs") for path in (SAMPLE_COLLECTION / directory).glob("*.md")
@@ -56,6 +60,25 @@ class TestKnowledgeRepository:
         }
         assert {"plans", "decisions", "docs"} <= {path.split("/")[0] for path in created}
         assert all(f"created: .knowledge/{name}" in done.stdout for name in starter_files())
+
+    def test_the_index_workflow_calls_the_reusable_one_of_the_installed_release(self, repository: Path) -> None:
+        done = init(repository)
+
+        workflow = yaml.safe_load((repository / INDEX_WORKFLOW).read_text())
+        assert f"created: {INDEX_WORKFLOW}" in done.stdout
+        assert workflow["jobs"]["index"]["uses"] == f"{REUSABLE_WORKFLOW}@v{version(DISTRIBUTION)}"
+        assert workflow["jobs"]["index"]["permissions"] == {"contents": "read", "actions": "write"}
+        assert (REPO_ROOT / ".github/workflows/knowledge-index.yml").is_file()
+
+    def test_an_index_workflow_the_customer_changed_is_kept_and_reported(self, repository: Path) -> None:
+        init(repository)
+        pinned = (repository / INDEX_WORKFLOW).read_text().replace("branches: [main]", "branches: [trunk]")
+        (repository / INDEX_WORKFLOW).write_text(pinned)
+
+        done = init(repository)
+
+        assert (repository / INDEX_WORKFLOW).read_text() == pinned
+        assert f"kept, differs from the starter: {INDEX_WORKFLOW}" in done.stdout
 
     def test_a_second_run_changes_nothing_and_names_the_files_that_differ(self, repository: Path) -> None:
         shutil.copytree(SAMPLE_COLLECTION, repository, dirs_exist_ok=True)

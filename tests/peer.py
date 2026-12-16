@@ -1,4 +1,4 @@
-"""Peer: an in-memory GitHub that keeps pull requests and issues in a JSON file.
+"""Peer: an in-memory GitHub that keeps pull requests, issues, and workflow artifacts in a JSON file.
 
 The fake `gh` executable and the test fixtures both act on this state, so a
 pull request a skill opens is the one a fixture later merges.
@@ -19,6 +19,9 @@ from typing import Any
 HOST = "github.com"
 DEFAULT_LOGIN = "dev-user"
 MERGED_AT = "2026-12-10T09:30:00Z"
+# The repository an artifact's run belongs to, and a fork's.
+REPOSITORY_ID = 1
+FORK_ID = 2
 
 
 class PullState(StrEnum):
@@ -39,7 +42,18 @@ class GitHubPeer:
     remotes_root: Path
 
     def create(self) -> None:
-        self.state_file.write_text(json.dumps({"signed_in": True, "login": DEFAULT_LOGIN, "pulls": {}, "issues": {}}))
+        self.state_file.write_text(
+            json.dumps(
+                {
+                    "signed_in": True,
+                    "stalled": False,
+                    "login": DEFAULT_LOGIN,
+                    "pulls": {},
+                    "issues": {},
+                    "artifacts": {},
+                }
+            )
+        )
 
     @contextmanager
     def _state(self) -> Iterator[dict[str, Any]]:
@@ -62,6 +76,15 @@ class GitHubPeer:
     def sign_out(self) -> None:
         with self._state() as state:
             state["signed_in"] = False
+
+    def stall(self) -> None:
+        """Stop answering: every later request hangs."""
+        with self._state() as state:
+            state["stalled"] = True
+
+    def stalled(self) -> bool:
+        with self._state() as state:
+            return state["stalled"]
 
     def login(self) -> str:
         with self._state() as state:
@@ -130,3 +153,67 @@ class GitHubPeer:
                 mergedBy={"login": state["login"]},
                 mergeCommit={"oid": merge_commit},
             )
+
+    def default_branch(self, repository: str) -> str:
+        bare = self.remotes_root / f"{repository}.git"
+        found = subprocess.run(
+            ["git", "--git-dir", str(bare), "symbolic-ref", "--short", "HEAD"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if found.returncode != 0:
+            raise PeerError("gh: Not Found (HTTP 404)")
+        return found.stdout.strip()
+
+    def add_artifact(
+        self,
+        repository: str,
+        name: str,
+        archive: Path,
+        branch: str | None = None,
+        from_fork: bool = False,
+        expired: bool = False,
+    ) -> int:
+        """Record an artifact a workflow run uploaded, newer than every earlier one, and return its ID.
+
+        The run is on the default branch of the repository itself unless `branch` or `from_fork` says otherwise.
+        """
+        head_branch = branch or self.default_branch(repository)
+        with self._state() as state:
+            artifacts = state["artifacts"].setdefault(repository, [])
+            number = len(artifacts) + 1
+            artifacts.append(
+                {
+                    "id": number,
+                    "name": name,
+                    "created_at": f"2026-12-11T09:{number:02d}:00Z",
+                    "expired": expired,
+                    "workflow_run": {
+                        "head_branch": head_branch,
+                        "repository_id": REPOSITORY_ID,
+                        "head_repository_id": FORK_ID if from_fork else REPOSITORY_ID,
+                    },
+                    "archive": str(archive),
+                }
+            )
+            return number
+
+    def artifacts(self, repository: str, name: str | None = None) -> list[dict[str, Any]]:
+        """Return a repository's artifacts, oldest first: the service promises no order, so nothing may rely on one."""
+        with self._state() as state:
+            found = state["artifacts"].get(repository, [])
+        return [artifact for artifact in found if name in (None, artifact["name"])]
+
+    def artifact(self, repository: str, number: str) -> dict[str, Any]:
+        for artifact in self.artifacts(repository):
+            if str(artifact["id"]) == number:
+                return artifact
+        raise PeerError("gh: Not Found (HTTP 404)")
+
+    def delete_artifact(self, repository: str, number: str) -> None:
+        self.artifact(repository, number)
+        with self._state() as state:
+            state["artifacts"][repository] = [
+                artifact for artifact in state["artifacts"][repository] if str(artifact["id"]) != number
+            ]
