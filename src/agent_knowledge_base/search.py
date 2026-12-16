@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import asdict, dataclass, replace
+from itertools import chain
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +25,9 @@ GUIDANCE_FILE = f"{KNOWLEDGE_DIRECTORY}/instructions/search.md"
 WORD = re.compile(r"\w[\w'-]*")
 SCOPE_COLLECTION = "collection"
 MIN_WORD_LENGTH = 3
+# A matched section shows one line of its text, cut here: enough to judge it, not to answer from.
+EXCERPT_CHARS = 240
+HAS_WORD = re.compile(r"\w")
 # Words of a question that say nothing about its subject. A `--term` is always kept as given.
 STOP_WORDS = frozenset(
     [
@@ -92,6 +96,7 @@ class Query:
     historical: bool = False
     path_prefix: str | None = None
     all_projects: bool = False
+    limit: int | None = None
 
     @classmethod
     def asked(cls, question: str | None, phrases: list[str], **filters: Any) -> Query:
@@ -110,19 +115,20 @@ class Query:
 
 @dataclass(frozen=True)
 class FoundSection:
+    """A section that holds a term or a passage the index ranked, with one line of its text."""
+
     heading: str
-    ancestry: tuple[str, ...]
     lines: tuple[int, int]
-    matched: bool
-    link: str | None
+    # The fragment of the section's link: the document's link, `#`, and this.
+    anchor: str
+    excerpt: str
 
 
 @dataclass(frozen=True)
 class Found:
-    """One document of a result at `revision`. A listed document is not read: it has no metadata or sections."""
+    """One document of a result at `revision`, with the sections that matched. A listed document is not read."""
 
     entry: Entry
-    metadata: dict[str, Any] | None
     labels: tuple[str, ...]
     revision: str
     link: str | None
@@ -161,6 +167,7 @@ class Retrieved:
     text: str
     branch: str | None = None
     pull_request: str | None = None
+    section: str | None = None
 
 
 def terms_of(question: str | None, phrases: list[str]) -> tuple[str, ...]:
@@ -246,24 +253,25 @@ def _filters(query: Query, knowledge: Knowledge, config: Config) -> Filters:
 def _with_related(
     known: Catalog, matched: list[Entry], query: Query, config: Config
 ) -> tuple[list[tuple[Entry, str | None]], list[str]]:
-    """Keep up to `max_results` documents, each match followed by the documents it links to.
+    """Keep up to `max_results` documents, or the query's lower limit, each match followed by the documents it links to.
 
-    Each match takes a place, so no more than `max_results` of them are looked at.
+    Each match takes a place, so no more than that many of them are looked at.
     A query without terms lists the collection: every document, and no links followed.
     """
     if not query.terms:
         return [(match, None) for match in matched], []
+    places = min(query.limit or config.search.max_results, config.search.max_results)
     kept: list[tuple[Entry, str | None]] = []
     unresolved: list[str] = []
     seen: set[str] = set()
 
     def keep(entry: Entry, through: str | None) -> None:
-        if entry.path not in seen and len(kept) < config.search.max_results:
+        if entry.path not in seen and len(kept) < places:
             seen.add(entry.path)
             kept.append((entry, through))
 
-    for match in matched[: config.search.max_results]:
-        if len(kept) >= config.search.max_results:
+    for match in matched[:places]:
+        if len(kept) >= places:
             break
         keep(match, None)
         if not config.search.include_related:
@@ -312,43 +320,56 @@ def _found(
 ) -> Found:
     return Found(
         entry=entry,
-        metadata=read.meta if read else None,
         labels=tuple(entry.labels(config)),
         revision=revision,
         link=knowledge.link(revision, entry.path),
         matched_terms=_matched_terms(read, query.terms) if read else (),
-        sections=_sections(knowledge, revision, read, query.terms, hit.lines if hit else ()) if read else (),
+        sections=_sections(read, query.terms, hit.lines if hit else ()) if read else (),
         score=hit.score if hit else None,
         **more,
     )
 
 
 def _matched_terms(found: Document, terms: tuple[str, ...]) -> tuple[str, ...]:
-    text = f"{chunking.metadata(found)}\n{found.body}".lower()
-    return tuple(term for term in terms if term in text)
+    text = f"{chunking.metadata(found)}\n{found.body}"
+    return tuple(term for term in terms if _holds(text, (term,)))
 
 
 def _sections(
-    knowledge: Knowledge, commit: str, found: Document, terms: tuple[str, ...], hit_lines: tuple[tuple[int, int], ...]
+    found: Document, terms: tuple[str, ...], hit_lines: tuple[tuple[int, int], ...]
 ) -> tuple[FoundSection, ...]:
-    """Return each section; it matches when it holds a term or overlaps a chunk the index ranked."""
-    lines = found.body.lower().splitlines()
-    link = knowledge.link(commit, found.path)
+    """Return the sections that hold a term or overlap a passage the index ranked."""
+    body = found.body.splitlines()
     result = []
     for section in sections.split(found.body):
         start, end = section.start + found.body_offset, section.end + found.body_offset
-        holds_term = any(term in line for line in lines[section.start - 1 : section.end] for term in terms)
-        ranked_chunk = any(first <= end and start <= last for first, last in hit_lines)
+        text = list(enumerate(body[section.start - 1 : section.end], start=start))
+        passages = [(first, last) for first, last in hit_lines if first <= end and start <= last]
+        if not passages and not any(_holds(line, terms) for _, line in text):
+            continue
         result.append(
             FoundSection(
                 heading=section.heading,
-                ancestry=section.ancestry,
                 lines=(start, end),
-                matched=holds_term or ranked_chunk,
-                link=f"{link}#{section.anchor}" if link else None,
+                anchor=section.anchor,
+                excerpt=_excerpt(text[1:], terms, passages),
             )
         )
     return tuple(result)
+
+
+def _holds(text: str, terms: tuple[str, ...]) -> bool:
+    """Say whether a word of the text starts with a term: `retry` is held by "retrying", `one` is not by "zone"."""
+    return any(re.search(rf"(?<!\w){re.escape(term)}", text, re.IGNORECASE) for term in terms)
+
+
+def _excerpt(text: list[tuple[int, str]], terms: tuple[str, ...], passages: list[tuple[int, int]]) -> str:
+    """Return the first line under the heading that holds a term, else the first of a ranked passage, else the first."""
+    worded = [(number, line) for number, line in text if HAS_WORD.search(line)]
+    with_term = (line for _, line in worded if _holds(line, terms))
+    ranked_text = (line for number, line in worded if any(first <= number <= last for first, last in passages))
+    line = " ".join(next(chain(with_term, ranked_text, (line for _, line in worded)), "").split())
+    return line if len(line) <= EXCERPT_CHARS else f"{line[:EXCERPT_CHARS].rstrip()}…"
 
 
 def _pending(
@@ -404,11 +425,11 @@ def _pull(knowledge: Knowledge, branch: str) -> pullrequests.PullRequest | None:
         return None
 
 
-def retrieve(directory: Path, name: str, revision: str | None = None) -> Retrieved:
+def retrieve(directory: Path, name: str, revision: str | None = None, section: str | None = None) -> Retrieved:
     """Return a document by ID or path at the latest fetched commit or a publication branch, labelled as search does.
 
     Without a revision, the latest commit is read first, then each publication branch. A plan whose publication
-    was closed without a merge is refused: it is not knowledge.
+    was closed without a merge is refused: it is not knowledge. With a section, the text is that section alone.
     """
     knowledge = connect(directory)
     config = knowledge.configuration()
@@ -424,16 +445,20 @@ def retrieve(directory: Path, name: str, revision: str | None = None) -> Retriev
         found = Collection(knowledge.git, commit, config).resolve(name)
         if found is None:
             continue
-        text = knowledge.git.show(commit, found.path) or ""
+        part = _section(found, section) if section else None
+        text = _text(knowledge.git.show(commit, found.path) or "", found, part)
+        heading = part.heading if part else None
         branch = branches.get(commit)
         proposed = base.unmerged(branch) if branch else None
         if proposed is None or proposed.path != found.path:
-            return Retrieved(found, tuple(found.labels(config)), commit, text)
+            return Retrieved(found, tuple(found.labels(config)), commit, text, section=heading)
         pull = _pull(knowledge, branch.name) if _can_look_up(knowledge) else None
         if _closed(pull):
             closed = branch.name
             continue
-        return Retrieved(found, pending_labels(found, config), commit, text, branch.name, pull.url if pull else None)
+        return Retrieved(
+            found, pending_labels(found, config), commit, text, branch.name, pull.url if pull else None, heading
+        )
     if closed:
         raise ClosedPublicationError(
             f"The publication of `{name}` on {closed} was closed without a merge",
@@ -445,32 +470,44 @@ def retrieve(directory: Path, name: str, revision: str | None = None) -> Retriev
     )
 
 
-def document_data(found: Document | Entry, metadata: dict[str, Any] | None) -> dict[str, Any]:
-    """Return a document's identity and metadata as plain data."""
-    return {
-        "path": found.path,
-        "id": found.id,
-        "title": found.title,
-        "type": found.type,
-        "project": found.project,
-        "metadata": metadata,
-    }
+def _section(found: Document, wanted: str) -> sections.Section:
+    """Return the section a heading names, or the fragment of a section's link."""
+    name = wanted.strip().lstrip("#").lower()
+    parts = sections.split(found.body)
+    for part in parts:
+        if name in (part.anchor, part.heading.lower()):
+            return part
+    raise KnowledgeError(
+        f"`{found.name}` has no section `{wanted}`",
+        suggestion=f"Its sections: {', '.join(part.heading for part in parts) or 'none'}",
+    )
+
+
+def _text(whole: str, found: Document, part: sections.Section | None) -> str:
+    """Return the file as committed, or the lines of one section of it."""
+    if part is None:
+        return whole
+    lines = whole.splitlines(keepends=True)
+    return "".join(lines[part.start + found.body_offset - 1 : part.end + found.body_offset])
+
+
+def document_data(found: Document | Entry) -> dict[str, Any]:
+    """Return a document's identity as plain data."""
+    return {"path": found.path, "id": found.id, "title": found.title, "type": found.type, "project": found.project}
 
 
 def result_data(result: SearchResult) -> dict[str, Any]:
     """Return a search result as plain data: the `--json` output and the MCP `search` result."""
     data = asdict(result)
-    data["documents"] = [
-        {**document_data(found.entry, found.metadata), **_without(found, "entry", "metadata")}
-        for found in result.documents
-    ]
+    data["documents"] = [{**document_data(found.entry), **_without(found, "entry")} for found in result.documents]
     return data
 
 
 def retrieved_data(retrieved: Retrieved) -> dict[str, Any]:
     """Return a retrieved document as plain data: the MCP `get_document` result."""
-    return {**document_data(retrieved.document, retrieved.document.meta), **_without(retrieved, "document")}
+    found = retrieved.document
+    return {**document_data(found), "metadata": found.meta, **_without(retrieved, "document")}
 
 
-def _without(found: Found | Retrieved, *fields: str) -> dict[str, Any]:
-    return {key: value for key, value in asdict(found).items() if key not in fields}
+def _without(found: Found | Retrieved, field: str) -> dict[str, Any]:
+    return {key: value for key, value in asdict(found).items() if key != field}

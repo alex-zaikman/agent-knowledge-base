@@ -23,6 +23,13 @@ incompatibly.
   `metadata: null` and no `sections`. The index format is now 3.
 - A `--term` of several words matches them in that order; quotes no longer
   stop the search with an error.
+- A search result is less than half its former size as JSON. Each document
+  lists only the sections that matched, each with an `excerpt`, one line of
+  its text, and an `anchor` in place of its `link`; `matched` and `ancestry`
+  are gone from a section, and `metadata` from a document. A term counts as
+  found where a word starts with it, so `one` is no longer found in "zone". `search --limit N` and the MCP `limit` argument return fewer
+  documents. `show --section HEADING` and the MCP `section` argument of
+  `get_document` return one section.
 - A knowledge repository can publish its index from CI. `init` creates
   `.github/workflows/knowledge.yml`, which calls the reusable workflow
   `knowledge-index.yml` of this repository: every push to the default branch

@@ -75,6 +75,9 @@ agent-knowledge-base show <path> --revision <commit>
 
 - Read a document before you rely on it. A title or a matching line is not
   enough to state what was decided.
+- The output names the sections that matched. In a long document, add
+  `--section "<heading>"` to read one of them alone. Read the whole document
+  when the question is about the decision as a whole.
 - A document listed with `Superseded by:` is no longer the current decision.
   Read the document that replaced it and answer from that one, and say that
   the earlier decision was replaced.
@@ -118,6 +121,7 @@ Sources:
 - Copy the first line and the `<matched>` number from the top of the search
   output.
 - Each `Sources` line is copied whole from the search output's source lines,
-  one for each section you relied on, without the `(matches)` mark. Never
-  compose a label, a heading, or a link yourself.
+  one for each section you relied on. For a section the output does not
+  list, copy the document's own line. Never compose a label, a heading, or a
+  link yourself.
 - Write `- none` when you relied on no document.

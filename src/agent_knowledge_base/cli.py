@@ -77,8 +77,16 @@ def _add_search(commands: Any) -> None:
     find.add_argument(
         "--term", action="append", default=[], help="a word, or a phrase to match in that order; repeatable"
     )
+    find.add_argument("--limit", type=_at_least_one, help="return this many documents at most, best first")
     find.add_argument("--brief", action="store_true", help="print one line per document, without what an agent cites")
     _add_filters(find)
+
+
+def _at_least_one(value: str) -> int:
+    number = int(value)
+    if number < 1:
+        raise argparse.ArgumentTypeError("must be 1 or more")
+    return number
 
 
 def _add_list(commands: Any) -> None:
@@ -100,6 +108,7 @@ def _add_show(commands: Any) -> None:
     show = _command(commands, "show", "print a document exactly as it was committed")
     show.add_argument("name", help="the document's ID or path")
     show.add_argument("--revision", help="a commit from a search result; the latest fetched commit when omitted")
+    show.add_argument("--section", help="print this section only: its heading as a search result names it")
 
 
 def _add_approved_text(commands: Any) -> None:
@@ -197,7 +206,7 @@ def _init(options: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
 
 def _search(options: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     try:
-        query = search.Query.asked(options.question, options.term, **_filters(options))
+        query = search.Query.asked(options.question, options.term, limit=options.limit, **_filters(options))
     except NoSearchTermsError as error:
         parser.error(str(error))
     result = search.run(options.directory, query)
@@ -244,7 +253,7 @@ def _count(number: int) -> str:
 
 def _search_text(result: search.SearchResult) -> str:
     listed = len({found.entry.name for found in result.documents if found.reached_through is None})
-    cut = "; the list was cut at search.max_results, so narrow the terms to see the rest" if result.truncated else ""
+    cut = f"; the list was cut at {listed}, so narrow the terms to see the rest" if result.truncated else ""
     lines = [
         f"Revision searched: {result.revision} ({result.ref})",
         f"Matched: {_count(result.total_matched)}, {listed} listed{cut}",
@@ -267,12 +276,13 @@ def _search_text(result: search.SearchResult) -> str:
                 + (f": {found.pull_request}" if found.pull_request else "")
             )
         lines.append(f"   Read it: {PROGRAM} show {found.entry.path} --revision {found.revision}")
-        lines.append("   Source lines, one per section; copy the ones you use:")
+        lines.append("   Source lines, the document then each section that matched; copy the ones you use:")
+        lines.append(f'   - [{labels}] {name}, "{found.entry.title}": {found.link or found.entry.path}')
         for section in found.sections:
-            mark = "  (matches)" if section.matched else ""
-            lines.append(f'   - [{labels}] {name}, "{section.heading}": {section.link or found.entry.path}{mark}')
-        if not found.sections:
-            lines.append(f'   - [{labels}] {name}, "{found.entry.title}": {found.link or found.entry.path}')
+            link = f"{found.link}#{section.anchor}" if found.link else found.entry.path
+            lines.append(f'   - [{labels}] {name}, "{section.heading}": {link}')
+            if section.excerpt:
+                lines.append(f"     > {section.excerpt}")
     lines += _notices(result)
     if not result.documents:
         lines += ["", NO_MATCH_HINT]
@@ -326,9 +336,10 @@ def _prune(options: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
 
 
 def _show(options: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
-    found = search.retrieve(options.directory, options.name, options.revision)
+    found = search.retrieve(options.directory, options.name, options.revision, options.section)
     pending = f", pending review on {found.branch}" if found.branch else ""
-    print(f"Document: {found.document.name} ({found.document.path}) at {found.revision}{pending}\n")
+    section = f', section "{found.section}"' if found.section else ""
+    print(f"Document: {found.document.name} ({found.document.path}) at {found.revision}{pending}{section}\n")
     print(found.text, end="")
     return 0
 

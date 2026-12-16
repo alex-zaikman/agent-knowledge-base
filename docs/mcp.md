@@ -48,8 +48,8 @@ Claude Code, and Cursor.
 
 | Tool | Arguments | Returns |
 | --- | --- | --- |
-| `search` | `question`, `terms`, `type`, `statuses`, `historical`, `path_prefix`, `all_projects` | The object `agent-knowledge-base search --json` prints. [Search result](reference.md#search-result) describes its fields. |
-| `get_document` | `name` (an ID or a path), `revision` | `path`, `id`, `title`, `type`, `project`, `metadata`, `labels`, `revision`, `text`, `branch`, `pull_request` |
+| `search` | `question`, `terms`, `type`, `statuses`, `historical`, `path_prefix`, `all_projects`, `limit` | The object `agent-knowledge-base search --json` prints. [Search result](reference.md#search-result) describes its fields. |
+| `get_document` | `name` (an ID or a path), `revision`, `section` | `path`, `id`, `title`, `type`, `project`, `metadata` (the whole frontmatter), `labels`, `revision`, `text`, `branch`, `pull_request`, `section` |
 
 The arguments are the command's flags:
 
@@ -62,10 +62,17 @@ The arguments are the command's flags:
 | `historical` | `--historical` |
 | `path_prefix` | `--path-prefix` |
 | `all_projects` | `--all-projects` |
-| `name`, `revision` | `show NAME --revision REVISION` |
+| `limit` | `--limit` |
+| `name`, `revision`, `section` | `show NAME --revision REVISION --section HEADING` |
 
 A refusal is worded for the command line, so it names the flag. Read
 `--term` as the `terms` argument.
+
+A search result names the sections that matched, with one line of each. To
+cite a section, append `#` and its `anchor` to the document's `link`. Pass
+a section's `heading` as `section` to read that section alone; `text` is then
+its lines as committed, and `section` its heading. Without it, `text` is the
+whole file and `section` is `null`.
 
 `get_document` labels a document as `search` does. A plan on an unmerged
 publication branch is `pending review`, with its `branch` and `pull_request`.
