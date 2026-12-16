@@ -6,6 +6,9 @@ readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.11"
 dependencies = [
+    "fastembed>=0.10,<0.11",
+    "huggingface-hub>=2.7,<3",
+    "lancedb>=0.42.1,<0.43",
     "markdown-it-py>=3,<5",
     "pydantic>=2.11,<3",
     "pydantic-settings>=2.9,<3",
@@ -40,9 +43,10 @@ dev = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
-addopts = "--strict-markers -m 'not agent_eval'"
+addopts = "--strict-markers -m 'not agent_eval and not model'"
 markers = [
     "agent_eval: drives the real skills in headless Claude Code; needs model credentials and a budget",
+    "model: downloads and runs the real embedding model",
 ]
 
 [tool.ruff]

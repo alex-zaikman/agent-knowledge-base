@@ -10,11 +10,12 @@ import os
 from pathlib import Path
 from typing import Annotated, Any
 
-from pydantic import Field, StringConstraints, ValidationError
+from pydantic import AfterValidator, Field, StringConstraints, ValidationError
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
 
 from agent_knowledge_base.config import MaxResults, Scope, problems_of
 from agent_knowledge_base.errors import ConnectionFileError
+from agent_knowledge_base.index.engine import DEFAULT_MODEL, MODELS, ModelSpec
 
 ENVIRONMENT_PREFIX = "AKB_"
 CONNECTION_FILE = ".knowledge.yaml"
@@ -23,6 +24,15 @@ SEARCH_PREFIX = "search_"
 
 NonEmpty = Annotated[str, Field(min_length=1)]
 ProjectName = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9._-]+$")]
+
+
+def _a_supported_model(name: str) -> str:
+    if name not in MODELS:
+        raise ValueError(f"is not a supported model; use one of: {', '.join(MODELS)}")
+    return name
+
+
+ModelName = Annotated[str, AfterValidator(_a_supported_model)]
 
 
 class Settings(BaseSettings):
@@ -35,6 +45,7 @@ class Settings(BaseSettings):
     search_scope: Scope | None = None
     search_include_related: bool | None = None
     search_max_results: MaxResults | None = None
+    embedding_model: ModelName = DEFAULT_MODEL
 
     @classmethod
     def settings_customise_sources(
@@ -55,6 +66,10 @@ class Settings(BaseSettings):
         return {
             name.removeprefix(SEARCH_PREFIX): value for name, value in chosen.items() if name.startswith(SEARCH_PREFIX)
         }
+
+    @property
+    def model(self) -> ModelSpec:
+        return MODELS[self.embedding_model]
 
     @property
     def cache_root(self) -> Path:

@@ -49,6 +49,7 @@ PROJECT = "agent-mesh"
 HOOKS_DIRECTORY = "hooks"
 CACHE_HOME = "cache"
 CACHE_NAME = "agent-knowledge-base"
+TEST_MODEL = "hashed-words"
 PACKAGE = "agent_knowledge_base"
 APPROVED_AT = "2026-12-01"
 CONNECTION_FILE = ".knowledge.yaml"
@@ -236,7 +237,11 @@ class Workspace:
 
     def search(self, *arguments: str) -> dict[str, Any]:
         """Search and return the structured result."""
-        completed = self.run("search", *arguments, "--json")
+        return self.run_json("search", *arguments)
+
+    def run_json(self, *arguments: str) -> dict[str, Any]:
+        """Run a command with `--json` and return what it printed."""
+        completed = self.run(*arguments, "--json")
         assert completed.returncode == 0, completed.stderr
         return json.loads(completed.stdout)
 
@@ -413,6 +418,11 @@ class SearchAnswer:
         return {source.document for source in self.sources if label in source.labels}
 
 
+def answer(result: dict[str, Any]) -> dict[str, Any]:
+    """Return a search result without its `index` report, which says what this run had to embed."""
+    return {key: value for key, value in result.items() if key != "index"}
+
+
 def search_answer(text: str) -> SearchAnswer:
     """Parse the closing block of a search answer."""
     plain = FENCE_OR_EMPHASIS.sub("", text)
@@ -468,6 +478,10 @@ def build_workspace(root: Path, knowledge_tree: Path = SAMPLE_COLLECTION) -> Wor
         "FAKE_GH_STATE": str(peer.state_file),
         "FAKE_GH_REMOTES": str(remotes),
         "XDG_CACHE_HOME": str(root / CACHE_HOME),
+        # The real engine with a model that needs no download; `just test-model` and the agent runs use the real one.
+        "AKB_EMBEDDING_MODEL": TEST_MODEL,
+        # One model download for every test that uses the real model, wherever XDG_CACHE_HOME points.
+        "HF_HOME": os.environ.get("HF_HOME", str(Path.home() / ".cache" / "huggingface")),
     }
     for real_credential in ("GH_TOKEN", "GITHUB_TOKEN"):
         env.pop(real_credential, None)

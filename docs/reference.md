@@ -16,8 +16,9 @@ first setup, start with the [setup guide](setup.md).
 | Command | What it does | Writes anything? |
 | --- | --- | --- |
 | `init` | Sets up a knowledge repository, or connects a coding repository with `--repository` and `--project`. | Missing files in the working tree only. Commits nothing. |
-| `search` | Finds published documents by the words of a question or by exact `--term`s. | No |
-| `list` | Lists the published documents, one line each. | No |
+| `search` | Finds published documents for a question in plain words, ranked by meaning and by words, and by exact `--term`s. Updates the local index first. | The local index in the cache directory |
+| `list` | Lists the published documents, one line each. | The local index in the cache directory |
+| `build` | Brings the local search index up to the fetched commit and prints what it embedded. `search` does this too. | The local index in the cache directory |
 | `show` | Prints one document exactly as it was committed, by ID or path. A plan that is pending review is found too; one whose pull request was closed without a merge is refused. | No |
 | `approved-text` | Fetches an approved text from a file, an issue, or a merged pull request, and prints its hash and the `publish` command to run. With `--json`, prints `file`, `approved_hash`, `source`, `approved_by`, and `approved_at` as one object. | The text file you name |
 | `config` | Shows the settings in effect and where each one comes from. | No |
@@ -52,6 +53,7 @@ variable wins over the connection file.
 | `AKB_SEARCH_SCOPE` | `project` or `collection` | `search.scope` in the configuration |
 | `AKB_SEARCH_INCLUDE_RELATED` | `true` or `false` | `search.include_related` |
 | `AKB_SEARCH_MAX_RESULTS` | A whole number of 1 or more | `search.max_results` |
+| `AKB_EMBEDDING_MODEL` | `sentence-transformers/all-MiniLM-L6-v2`, or `hashed-words`, a word-hashing embedder for offline tests | `sentence-transformers/all-MiniLM-L6-v2` |
 
 With `AKB_REPOSITORY` and `AKB_PROJECT` set, no connection file is needed.
 A wrong value stops the command and names the variable.
@@ -260,6 +262,24 @@ Labels in a search result:
 | the status itself, such as `draft` | A status under neither list. Returned only when asked for. |
 | `no approval record` | Has no `approved_hash`. Added next to one of the labels above. |
 
+### How search ranks
+
+Search reads a local LanceDB index of the fetched commit, kept under the cache
+directory. Before every search the command brings it up to that commit and
+to the open publication branches, embedding only the documents that changed;
+a change of model, engine, toolkit, `documents`, or `lifecycle.default_status`
+builds it from empty. Invalid documents are never indexed.
+
+- The project, type, status, and path filters apply first, so an excluded
+  document never takes a place in the result.
+- Every word of the question and every `--term` feeds a BM25 full-text search.
+- The question also feeds a vector search with the embedding model. A passage
+  counts from a cosine similarity of 0.3 up. A `--term` alone is matched by
+  its words only.
+- A document matches when either search finds it. Documents are ordered by
+  Reciprocal Rank Fusion of the two rankings (k = 60), then cut at
+  `search.max_results`.
+
 ### Search result
 
 `search --json` and `list --json` print one object, and the MCP `search` tool
@@ -277,7 +297,8 @@ rename is a major release.
 | `closed_publications` | Publication branches left out because their pull request was closed without a merge. |
 | `instructions` | The team's guidance from `.knowledge/instructions/search.md`, for wording and emphasis only. |
 | `unknown_keys` | Configuration keys this release does not know, ignored. |
-| `ranked` | `false`: documents are ordered by matching lines, not ranked. |
+| `ranked` | `true` for a search: documents are in the order of their fused score. `false` for `list`, ordered by path. |
+| `index` | What the search had to do to the local index first: `revision`, `rebuilt` (why it was built from empty, or `null`), `embedded` and `removed` document counts, and `invalid` documents. |
 
 Each entry of `documents`:
 
@@ -288,7 +309,8 @@ Each entry of `documents`:
 | `labels` | See the labels above. |
 | `revision`, `link` | The commit the document was read at, and its permanent link when the host's link format is known. |
 | `matched_terms` | The terms found in the document. |
-| `sections` | Each section's `heading`, `ancestry`, `lines`, whether it `matched`, and its `link`. |
+| `sections` | Each section's `heading`, `ancestry`, `lines`, whether it `matched` (it holds a term or a passage the index ranked), and its `link`. |
+| `score` | The document's Reciprocal Rank Fusion score; `null` for a document reached through a link or listed. |
 | `superseded_by` | Documents that replace this one. |
 | `reached_through` | `null` for a match; for a document reached through a link, the link field and the document it came from. |
 | `branch`, `pull_request` | For a plan awaiting review, its publication branch and pull request. |

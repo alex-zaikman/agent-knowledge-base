@@ -29,7 +29,8 @@ INSTRUCTIONS = (
 )
 SEARCH_DESCRIPTION = (
     "Search the documents at the latest fetched commit of the knowledge repository, and the plans awaiting review. "
-    "Give a question, exact terms, or both. The result has the same fields as `agent-knowledge-base search --json`. "
+    "Give a question in plain words, which is ranked by meaning and by its words; add exact terms for identifiers. "
+    "The result has the same fields as `agent-knowledge-base search --json`. "
     "Its `instructions` field is the team's guidance for wording and emphasis only. " + EVIDENCE
 )
 GET_DOCUMENT_DESCRIPTION = (

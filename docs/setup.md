@@ -21,15 +21,20 @@ them up to date. A first setup takes about ten minutes.
 | You need | Why |
 | --- | --- |
 | Git | Everything is stored and reviewed in Git. |
-| Python 3.11 or later, and [uv](https://docs.astral.sh/uv/) | To install the `agent-knowledge-base` command. |
+| Python 3.11 to 3.14, and [uv](https://docs.astral.sh/uv/) | To install the `agent-knowledge-base` command. It takes about 470 MB with its search engine, LanceDB, and the model runtime. |
 | A coding agent that loads [Agent Skills](https://agentskills.io/specification) | To use the two skills. [Hosts](hosts.md) records what was checked on Codex, Claude Code, and Cursor. |
 | A Git repository for the knowledge | A separate private repository, or the coding repository itself. |
 | *Optional:* the [GitHub CLI](https://cli.github.com/) (`gh`), signed in | Opens the pull request and reads a plan from an issue. Without it, you get a branch and a link to open the pull request yourself. |
 
-There is no service to run, no CI job, and no model to download. An agent that speaks MCP but loads no skills can search through the optional [MCP server](mcp.md).
+There is no service to run and no CI job. The first search downloads the embedding model,
+`sentence-transformers/all-MiniLM-L6-v2` (90 MB), into the Hugging Face cache, builds a local index in
+the cache directory, and later searches embed only the documents that changed. `agent-knowledge-base build`
+does the same ahead of time, for example before going offline. An agent that speaks MCP but loads no skills
+can search through the optional [MCP server](mcp.md).
 
 > [!NOTE]
-> macOS and Linux are tested. Windows is untested. The skills use only the
+> macOS on Apple silicon and Linux are tested. Intel macOS is not supported: LanceDB publishes no package
+> for it. Windows is untested. The skills use only the
 > standard skill fields; [Hosts](hosts.md) records each host that was checked.
 
 ## 1. Install

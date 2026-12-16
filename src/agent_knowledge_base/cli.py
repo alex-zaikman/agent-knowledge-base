@@ -17,6 +17,7 @@ from agent_knowledge_base.config import CONFIGURATION_FILE
 from agent_knowledge_base.connection import connect
 from agent_knowledge_base.document import State
 from agent_knowledge_base.errors import KnowledgeError, MissingExtraError, NoSearchTermsError, error_text
+from agent_knowledge_base.index import build
 from agent_knowledge_base.resources import DISTRIBUTION, PROGRAM
 
 MCP_EXTRA = "mcp"
@@ -46,6 +47,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_show(commands)
     _add_approved_text(commands)
     _add_publish(commands)
+    _add_build(commands)
     _command(commands, "config", "show the settings in effect and where each one comes from")
     _command(commands, "mcp", f"serve search and retrieval to an MCP client over stdio; needs the [{MCP_EXTRA}] extra")
     return parser
@@ -131,6 +133,11 @@ def _add_publish(commands: Any) -> None:
     target.add_argument("--revises", metavar="ID", help="the published document this text amends")
     target.add_argument("--supersedes", action="append", default=[], metavar="ID", help="a document this text replaces")
     send.add_argument("--json", action="store_true", help="print the result as JSON")
+
+
+def _add_build(commands: Any) -> None:
+    index = _command(commands, "build", "bring the local search index up to the fetched commit; search does this too")
+    index.add_argument("--json", action="store_true", help="print the report as JSON")
 
 
 def main(arguments: list[str] | None = None) -> int:
@@ -260,7 +267,26 @@ def _notices(result: search.SearchResult) -> list[str]:
         f"Left out: the pull request of {branch} was closed without merging" for branch in result.closed_publications
     ]
     lines += [f"Unknown configuration key, ignored: {key}" for key in result.unknown_keys]
+    if result.index and (result.index.rebuilt or result.index.embedded):
+        lines.append(f"Search index updated first: {_index_line(result.index)}")
     return [line for notice in lines for line in ("", notice)]
+
+
+def _build(options: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
+    knowledge = connect(options.directory)
+    report = build.refresh(knowledge, knowledge.configuration()).report
+    if options.json:
+        print(json.dumps(asdict(report), indent=2))
+        return 0
+    print(f"Index of {report.revision} ({knowledge.ref}): {_index_line(report)}")
+    for path, reason in report.invalid:
+        print(f"Invalid document, not indexed: {path}: {reason}")
+    return 0
+
+
+def _index_line(report: build.Report) -> str:
+    rebuilt = f"built from empty ({report.rebuilt}), " if report.rebuilt else ""
+    return f"{rebuilt}{_count(report.embedded)} embedded, {_count(report.removed)} removed"
 
 
 def _show(options: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
@@ -412,5 +438,6 @@ COMMANDS = {
     "show": _show,
     "approved-text": _approved_text,
     "publish": _publish,
+    "build": _build,
     "mcp": _mcp,
 }
