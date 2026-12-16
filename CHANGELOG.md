@@ -33,6 +33,9 @@ incompatibly.
 - `AKB_EMBEDDING_MODEL` selects the model; `hashed-words` needs no download.
 - `lancedb` and `fastembed` are dependencies. Intel macOS is no longer
   supported, and Python 3.15 waits for onnxruntime to publish wheels for it.
+- A search reads from Git only the documents it returns. It read every
+  document that matched, so a question with a word most documents hold took
+  27 s on 1,000 documents; it now takes 1.5 s.
 
 ## 0.2.0
 
