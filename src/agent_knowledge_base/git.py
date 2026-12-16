@@ -47,8 +47,8 @@ class Git:
     def succeeds(self, *arguments: str) -> bool:
         return self.run(*arguments).returncode == 0
 
-    def blobs(self, objects: list[str]) -> dict[str, str]:
-        """Return the text of each blob, read in one `git cat-file --batch` process."""
+    def blobs(self, objects: list[str]) -> dict[str, bytes]:
+        """Return the bytes of each blob, read in one `git cat-file --batch` process."""
         if not objects:
             return {}
         completed = subprocess.run(
@@ -62,7 +62,7 @@ class Git:
             header_end = output.index(b"\n", position)
             size = int(output[position:header_end].split()[2])
             start = header_end + 1
-            texts[name] = output[start : start + size].decode("utf-8")
+            texts[name] = output[start : start + size]
             position = start + size + 1
         return texts
 

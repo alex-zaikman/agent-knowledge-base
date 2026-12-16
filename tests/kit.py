@@ -108,8 +108,8 @@ class Workspace:
         """Return the files a revision holds under a directory."""
         return self.git(repository, "ls-tree", "-r", "--name-only", revision, "--", directory).splitlines()
 
-    def commit(self, remote: Path, files: dict[str, str | None], message: str, branch: str = REF_BRANCH) -> str:
-        """Commit file contents (None deletes) on top of a remote branch and return the commit."""
+    def commit(self, remote: Path, files: dict[str, str | bytes | None], message: str, branch: str = REF_BRANCH) -> str:
+        """Commit file contents (None deletes; bytes are written as they are) on top of a remote branch."""
         clone = self.root / "scratch" / f"clone-{len(list((self.root / 'scratch').glob('clone-*')))}"
         clone.parent.mkdir(exist_ok=True)
         self.git(self.root, "clone", "--quiet", "--branch", branch, str(remote), str(clone))
@@ -119,7 +119,7 @@ class Workspace:
                 target.unlink()
             else:
                 target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_text(content)
+                target.write_bytes(content if isinstance(content, bytes) else content.encode())
         self.git(clone, "add", "--all")
         self.git(clone, "commit", "--quiet", "-m", message)
         self.git(clone, "push", "--quiet", "origin", f"HEAD:refs/heads/{branch}")

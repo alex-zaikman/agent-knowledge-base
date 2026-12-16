@@ -51,7 +51,9 @@ def build(directory: Path) -> MCPServer:
     @server.tool(name="search", description=SEARCH_DESCRIPTION, annotations=READ_ONLY)
     def search_tool(
         question: Annotated[str | None, Field(description="a question in plain words")] = None,
-        terms: Annotated[list[str] | None, Field(description="words or phrases to match exactly")] = None,
+        terms: Annotated[
+            list[str] | None, Field(description="identifiers and words, matched by their words, never by meaning")
+        ] = None,
         type: Annotated[str | None, Field(description="only documents of this type, such as plan")] = None,
         statuses: Annotated[list[str] | None, Field(description="also return documents with these statuses")] = None,
         historical: Annotated[bool, Field(description="also return superseded and deprecated documents")] = False,

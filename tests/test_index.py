@@ -99,6 +99,30 @@ class TestRefresh:
 
         assert (report["rebuilt"], report["embedded"]) == ("default_status changed", DOCUMENTS)
 
+    def test_a_document_a_new_configuration_invalidates_is_reported(self, workspace: Workspace) -> None:
+        workspace.search("--term", "transport")
+        workspace.commit(
+            workspace.knowledge_remote,
+            {
+                ".knowledge/config.yaml": changed_configuration(
+                    lifecycle={"statuses": ["active", "superseded", "deprecated"]}
+                )
+            },
+            "Drop the draft status",
+        )
+
+        result = workspace.search("--term", "transport")
+
+        assert [path for path, _ in result["invalid_documents"]] == ["plans/PLAN-20261118-0cb523.md"]
+
+    def test_a_document_that_is_not_utf8_is_reported_and_search_goes_on(self, workspace: Workspace) -> None:
+        latin1 = "plans/PLAN-20250101-c0ffee.md"
+        workspace.commit(workspace.knowledge_remote, {latin1: "# Caf\u00e9 transport\n".encode("latin-1")}, "Latin-1")
+
+        result = workspace.search("--term", "transport")
+
+        assert result["documents"] and latin1 in [path for path, _ in result["invalid_documents"]]
+
     def test_a_pending_plan_leaves_the_index_when_its_branch_is_gone(self, workspace: Workspace) -> None:
         branch = workspace.publication_branch(
             f"plans/{PENDING_ID}.md", published_frontmatter(PENDING_ID, APPROVED_PLAN, SOURCE), APPROVED_PLAN

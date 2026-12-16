@@ -34,7 +34,7 @@ can search through the optional [MCP server](mcp.md).
 
 > [!NOTE]
 > macOS on Apple silicon and Linux are tested. Intel macOS is not supported: LanceDB publishes no package
-> for it. Windows is untested. The skills use only the
+> for it. Windows is not supported: the index lock uses `fcntl`. The skills use only the
 > standard skill fields; [Hosts](hosts.md) records each host that was checked.
 
 ## 1. Install
