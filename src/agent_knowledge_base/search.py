@@ -16,7 +16,7 @@ from agent_knowledge_base.config import KNOWLEDGE_DIRECTORY, Config
 from agent_knowledge_base.connection import Knowledge, connect
 from agent_knowledge_base.document import LINK_FIELDS, Document, Label
 from agent_knowledge_base.errors import ClosedPublicationError, KnowledgeError, NoSearchTermsError
-from agent_knowledge_base.index import build
+from agent_knowledge_base.index import build, distribution
 from agent_knowledge_base.index.query import Filters, Hit, listed, ranked
 from agent_knowledge_base.resources import PROGRAM
 
@@ -189,7 +189,7 @@ def search(knowledge: Knowledge, config: Config, query: Query) -> SearchResult:
         raise KnowledgeError(
             f"`{query.type}` is not a configured document type", suggestion=f"Use one of: {', '.join(config.documents)}"
         )
-    index = build.refresh(knowledge, config)
+    index = distribution.refreshed(knowledge, config)
     filters = _filters(query, knowledge, config)
     hits = ranked(index, query.terms, query.question, filters) if query.terms else listed(index, filters)
     on_ref = {hit.path: hit for hit in hits if hit.branch is None}

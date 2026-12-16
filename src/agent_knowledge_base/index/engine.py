@@ -9,8 +9,11 @@ import functools
 import hashlib
 import math
 import re
+import warnings
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import timedelta
+from importlib.metadata import version as installed_version
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +22,9 @@ from agent_knowledge_base.resources import PROGRAM
 
 INDEX_FORMAT = 1
 TABLE = "chunks"
+# Where LanceDB keeps the table inside the index directory.
+TABLE_DIRECTORY = f"{TABLE}.lance"
+EMBEDDING_RUNTIME = "fastembed"
 TEXT_COLUMN = "text"
 DIMENSIONS = 384
 WORD = re.compile(r"\w+")
@@ -55,6 +61,17 @@ def version() -> str:
     import lancedb
 
     return lancedb.__version__
+
+
+def embedding_version() -> str:
+    """Return the version of the code that pools and normalizes the model's output into vectors."""
+    return installed_version(EMBEDDING_RUNTIME)
+
+
+def provision(spec: ModelSpec) -> None:
+    """Download the model now, so no later search has to."""
+    if spec.repository is not None:
+        _model_files(spec)
 
 
 def embedder(spec: ModelSpec) -> Embed:
@@ -159,6 +176,13 @@ class Table:
 
         if self.handle.count_rows():
             self.handle.create_index(TEXT_COLUMN, config=FTS(), replace=True)
+
+    def optimize(self, keep: timedelta) -> None:
+        """Compact the table and delete the files of versions older than `keep`."""
+        with warnings.catch_warnings():
+            # LanceDB warns that keeping nothing breaks a concurrent reader. The caller who asks for that knows.
+            warnings.simplefilter("ignore", UserWarning)
+            self.handle.optimize(cleanup_older_than=keep)
 
     def text_search(self, text: str, where: str) -> list[dict[str, Any]]:
         """Return the matching chunks, best BM25 score first."""

@@ -21,6 +21,10 @@ test-agent *args:
 test-model *args:
     uv run --all-extras pytest -m model {{args}}
 
+# Write a generated knowledge repository's content, 1,000 documents unless told otherwise, into a new directory.
+corpus directory *size:
+    uv run python -m tests.corpus {{directory}} {{size}}
+
 # The wheel and the source distribution.
 build:
     uv build

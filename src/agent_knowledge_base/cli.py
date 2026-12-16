@@ -17,7 +17,8 @@ from agent_knowledge_base.config import CONFIGURATION_FILE
 from agent_knowledge_base.connection import connect
 from agent_knowledge_base.document import State
 from agent_knowledge_base.errors import KnowledgeError, MissingExtraError, NoSearchTermsError, error_text
-from agent_knowledge_base.index import build
+from agent_knowledge_base.index import build, distribution, engine
+from agent_knowledge_base.pullrequests import HostError
 from agent_knowledge_base.resources import DISTRIBUTION, PROGRAM
 
 MCP_EXTRA = "mcp"
@@ -48,6 +49,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_approved_text(commands)
     _add_publish(commands)
     _add_build(commands)
+    _add_prune(commands)
     _command(commands, "config", "show the settings in effect and where each one comes from")
     _command(commands, "mcp", f"serve search and retrieval to an MCP client over stdio; needs the [{MCP_EXTRA}] extra")
     return parser
@@ -136,8 +138,26 @@ def _add_publish(commands: Any) -> None:
 
 
 def _add_build(commands: Any) -> None:
-    index = _command(commands, "build", "bring the local search index up to the fetched commit; search does this too")
+    index = _command(
+        commands, "build", "get the search index and the model ready, so the next search has nothing left to do"
+    )
+    index.add_argument(
+        "--from",
+        dest="archive",
+        type=Path,
+        metavar="FILE",
+        help="a zip of an index directory another build made; start from it, not from the one published on GitHub",
+    )
     index.add_argument("--json", action="store_true", help="print the report as JSON")
+
+
+def _add_prune(commands: Any) -> None:
+    prune = _command(
+        commands,
+        "prune",
+        f"delete all but the newest {distribution.KEPT_ARTIFACTS} published indexes; for the workflow",
+    )
+    prune.add_argument("repository", help="owner/name of the knowledge repository on GitHub")
 
 
 def main(arguments: list[str] | None = None) -> int:
@@ -267,16 +287,20 @@ def _notices(result: search.SearchResult) -> list[str]:
         f"Left out: the pull request of {branch} was closed without merging" for branch in result.closed_publications
     ]
     lines += [f"Unknown configuration key, ignored: {key}" for key in result.unknown_keys]
-    if result.index and (result.index.rebuilt or result.index.embedded):
+    if result.index and (result.index.rebuilt or result.index.embedded or result.index.published_index):
         lines.append(f"Search index updated first: {_index_line(result.index)}")
     return [line for notice in lines for line in ("", notice)]
 
 
 def _build(options: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
-    knowledge = connect(options.directory)
-    report = build.refresh(knowledge, knowledge.configuration()).report
+    knowledge = connect(options.directory, needs_project=False)
+    index = distribution.refreshed(knowledge, knowledge.configuration(), options.archive, build.LATEST_ONLY)
+    engine.provision(index.model)
+    report = index.report
     if options.json:
-        print(json.dumps(asdict(report), indent=2))
+        # What a workflow uploads, and under which name.
+        upload = {"directory": str(build.directory_of(knowledge)), "artifact_name": distribution.INDEX_ARTIFACT}
+        print(json.dumps(asdict(report) | upload, indent=2))
         return 0
     print(f"Index of {report.revision} ({knowledge.ref}): {_index_line(report)}")
     for path, reason in report.invalid:
@@ -286,7 +310,17 @@ def _build(options: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
 
 def _index_line(report: build.Report) -> str:
     rebuilt = f"built from empty ({report.rebuilt}), " if report.rebuilt else ""
-    return f"{rebuilt}{_count(report.embedded)} embedded, {_count(report.removed)} removed"
+    published = f". {report.published_index}" if report.published_index else ""
+    return f"{rebuilt}{_count(report.embedded)} embedded, {_count(report.removed)} removed{published}"
+
+
+def _prune(options: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
+    try:
+        deleted = distribution.prune(options.repository)
+    except HostError as error:
+        raise KnowledgeError(f"Could not prune the published indexes of {options.repository}: {error}") from error
+    print(f"Deleted {deleted} older published {'index' if deleted == 1 else 'indexes'} of {options.repository}.")
+    return 0
 
 
 def _show(options: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
@@ -402,7 +436,7 @@ def _config(options: argparse.Namespace, parser: argparse.ArgumentParser) -> int
     chosen = knowledge.settings
     rules = knowledge.configuration()
     print("Connection")
-    print(f"  repository: {knowledge.remote.slug or knowledge.remote.url}  ({settings.source_of('repository')})")
+    print(f"  repository: {knowledge.remote.name}  ({settings.source_of('repository')})")
     print(f"  project: {knowledge.project}  ({settings.source_of('project')})")
     print(f"  ref: {knowledge.ref}  ({settings.source_of('ref') if chosen.ref else 'the default branch'})")
     print(f"  cache: {chosen.cache_root}")
@@ -439,5 +473,6 @@ COMMANDS = {
     "approved-text": _approved_text,
     "publish": _publish,
     "build": _build,
+    "prune": _prune,
     "mcp": _mcp,
 }

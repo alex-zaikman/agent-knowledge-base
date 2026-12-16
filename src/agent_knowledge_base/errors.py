@@ -68,6 +68,12 @@ class ModelUnavailableError(KnowledgeError):
     kind = "model_unavailable"
 
 
+class IndexRefusedError(KnowledgeError):
+    """An index built elsewhere cannot be used here. The message says why."""
+
+    kind = "index_refused"
+
+
 def error_text(error: KnowledgeError) -> str:
     """Return a stop as sentences: what is wrong, then the correction, when the message does not hold one."""
     if not error.suggestion or "Suggested correction" in str(error):
