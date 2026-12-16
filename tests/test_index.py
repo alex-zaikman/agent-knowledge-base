@@ -12,6 +12,7 @@ from tests.kit import (
     CACHE_HOME,
     CACHE_NAME,
     KNOWLEDGE_REPOSITORY,
+    REAL_MODEL,
     REF_BRANCH,
     Workspace,
     approved_hash,
@@ -32,7 +33,6 @@ DOCUMENTS = len(
     [file for directory in ("plans", "decisions", "docs") for file in (SAMPLE_COLLECTION / directory).glob("*.md")]
 )
 PENDING_ID = f"PLAN-20261201-{approved_hash(APPROVED_PLAN)[:6]}"
-REAL_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
 
 
 def index_report(workspace: Workspace, *arguments: str) -> dict[str, Any]:
