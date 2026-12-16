@@ -38,6 +38,7 @@ jobs:
           REPORT: ${{ runner.temp }}/index-report.json
         run: |
           agent-knowledge-base build --json > "$REPORT"
+          cat "$REPORT"
           {
             echo '### Knowledge index'
             echo '```json'
