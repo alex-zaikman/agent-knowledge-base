@@ -38,14 +38,13 @@ jobs:
           REPORT: ${{ runner.temp }}/index-report.json
         run: |
           agent-knowledge-base build --json > "$REPORT"
-          cat "$REPORT"
           {
             echo '### Knowledge index'
             echo '```json'
             cat "$REPORT"
             echo '```'
             echo "Runner: $(nproc) CPUs, $RUNNER_ARCH, image $ImageOS $ImageVersion"
-          } >> "$GITHUB_STEP_SUMMARY"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
           echo "directory=$(jq -r .directory "$REPORT")" >> "$GITHUB_OUTPUT"
           echo "artifact=$(jq -r .artifact_name "$REPORT")" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
