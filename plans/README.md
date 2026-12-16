@@ -103,8 +103,8 @@ the script.
 | `docs/setup.md` | #1 | #6, #5, and #7 extend it in place |
 | `docs/usage.md`, `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, README | #6 | #1, #5, and #7 each add their own short paragraph or link, in place |
 | `mcp`, the `[mcp]` extra, `.github/workflows/ci.yml`, lint and format, host verification, the examples | #5 | #3 adds `lancedb` and `fastembed` as base dependencies; #4 adds none |
-| The LanceDB engine, the model, chunking, the manifest, `build`, and search, `list`, and MCP `search` on the index | #3 | #4 reuses `build` unchanged |
-| `pull`, the published artifact, the reusable workflow, the workflow caller that `init` scaffolds | #4 | |
+| The LanceDB engine, the model, chunking, the manifest, `build`, and search, `list`, and MCP `search` on the index | #3 | #4 adds `build --from`, and takes the toolkit version out of the index identity |
+| The published artifact and starting from it when the local index is empty, `prune`, the reusable workflow, the workflow caller that `init` scaffolds | #4 | There is no `pull` command |
 | The PyPI release job | #7 | |
 
 One section splitter exists: `sections.py`, built on `markdown-it-py`. #3's chunking uses it.
