@@ -5,6 +5,20 @@ One version covers everything in this repository. Releases are Git tags
 supported configuration schema version or changes a documented behavior
 incompatibly.
 
+## Unreleased
+
+- Search runs on LanceDB: BM25 full-text and vector search with
+  `sentence-transformers/all-MiniLM-L6-v2`, fused by Reciprocal Rank Fusion.
+  `git grep` no longer ranks anything. `search`, `list`, and the MCP `search`
+  tool read a local index of the fetched commit, updated before every search
+  by embedding only what changed.
+- `agent-knowledge-base build` updates the index ahead of time.
+- The search result gains `index` and each document a `score`; `ranked` is
+  `true` for a search.
+- `AKB_EMBEDDING_MODEL` selects the model; `hashed-words` needs no download.
+- `lancedb` and `fastembed` are dependencies. Intel macOS is no longer
+  supported, and Python 3.15 waits for onnxruntime to publish wheels for it.
+
 ## 0.2.0
 
 Supported configuration schema versions: 1.

@@ -1,4 +1,7 @@
-"""Text search and retrieval over the documents at the fetched commit, with filters, links, and pending publications."""
+"""Search and retrieval over the documents at the fetched commit, with filters, links, and pending publications.
+
+Ranking is the index's: `index.build` refreshes it to the fetched commit, and `index.query` ranks with it.
+"""
 
 from __future__ import annotations
 
@@ -9,10 +12,12 @@ from typing import Any
 
 from agent_knowledge_base import pullrequests, sections
 from agent_knowledge_base.collection import Collection, publication_branches
-from agent_knowledge_base.config import DOCUMENT_SUFFIX, KNOWLEDGE_DIRECTORY, Config
+from agent_knowledge_base.config import KNOWLEDGE_DIRECTORY, Config
 from agent_knowledge_base.connection import Knowledge, connect
 from agent_knowledge_base.document import LINK_FIELDS, Document, Label
-from agent_knowledge_base.errors import ClosedPublicationError, DocumentError, KnowledgeError, NoSearchTermsError
+from agent_knowledge_base.errors import ClosedPublicationError, KnowledgeError, NoSearchTermsError
+from agent_knowledge_base.index import build
+from agent_knowledge_base.index.query import Filters, Hit, listed, ranked
 from agent_knowledge_base.resources import PROGRAM
 
 GUIDANCE_FILE = f"{KNOWLEDGE_DIRECTORY}/instructions/search.md"
@@ -81,6 +86,7 @@ class Query:
     """What to look for and which documents may answer."""
 
     terms: tuple[str, ...]
+    question: str | None = None
     type: str | None = None
     statuses: tuple[str, ...] = ()
     historical: bool = False
@@ -99,7 +105,7 @@ class Query:
             )
         if not terms:
             raise NoSearchTermsError("give a question or at least one --term")
-        return cls(terms=terms, **filters)
+        return cls(terms=terms, question=question, **filters)
 
 
 @dataclass(frozen=True)
@@ -125,6 +131,7 @@ class Found:
     reached_through: str | None = None
     branch: str | None = None
     pull_request: str | None = None
+    score: float | None = None
 
 
 @dataclass(frozen=True)
@@ -140,6 +147,7 @@ class SearchResult:
     instructions: str | None
     unknown_keys: tuple[str, ...] = ()
     ranked: bool = False
+    index: build.Report | None = None
 
 
 @dataclass(frozen=True)
@@ -181,75 +189,46 @@ def search(knowledge: Knowledge, config: Config, query: Query) -> SearchResult:
         raise KnowledgeError(
             f"`{query.type}` is not a configured document type", suggestion=f"Use one of: {', '.join(config.documents)}"
         )
+    index = build.refresh(knowledge, config)
+    filters = _filters(query, knowledge, config)
+    hits = ranked(index, query.terms, query.question, filters) if query.terms else listed(index, filters)
+    on_ref = {hit.path: hit for hit in hits if hit.branch is None}
     collection = Collection(knowledge.git, knowledge.base, config)
-    matches, invalid = _matches(knowledge, collection, query)
+    matches = collection.valid(list(on_ref))
     kept, unresolved = _with_related(collection, matches, query)
     direct = sum(1 for _, through in kept if through is None)
-    pending, closed = _pending(knowledge, collection, query)
+    pending, closed = _pending(knowledge, config, query, [hit for hit in hits if hit.branch], index.pending)
     superseding = [found.document for found in pending]
     return SearchResult(
         revision=knowledge.base,
         ref=knowledge.ref,
         total_matched=len({found.name for found in matches} | {found.document.name for found in pending}),
         truncated=direct < len(matches),
-        documents=tuple(_found(knowledge, collection, found, query, through, superseding) for found, through in kept)
+        documents=tuple(
+            _found(knowledge, collection, found, query, through, superseding, None if through else on_ref[found.path])
+            for found, through in kept
+        )
         + tuple(pending),
-        invalid_documents=tuple(invalid),
+        invalid_documents=index.report.invalid,
         unresolved_links=tuple(unresolved),
         closed_publications=tuple(closed),
         instructions=knowledge.git.show(knowledge.base, GUIDANCE_FILE),
         unknown_keys=config.unknown_keys,
+        ranked=bool(query.terms),
+        index=index.report,
     )
 
 
-def _matches(
-    knowledge: Knowledge, collection: Collection, query: Query
-) -> tuple[list[Document], list[tuple[str, str]]]:
-    """Return the in-scope documents that contain a term, most matching lines first, and the invalid ones."""
-    counts = _matching_lines(collection, query.terms) if query.terms else dict.fromkeys(collection.paths(), 0)
-    matches, invalid = [], []
-    for path in sorted(counts, key=lambda path: (-counts[path], path)):
-        try:
-            found = collection.read(path)
-        except DocumentError as error:
-            invalid.append((path, str(error)))
-            continue
-        if (
-            found
-            and _allowed(found, query, collection.config)
-            and _in_project(found, query, knowledge, collection.config)
-        ):
-            matches.append(found)
-    return matches, invalid
-
-
-def _matching_lines(collection: Collection, terms: tuple[str, ...]) -> dict[str, int]:
-    patterns = [argument for term in terms for argument in ("-e", term)]
-    listing = collection.git.run(
-        "grep", "-c", "-i", "-F", *patterns, collection.commit, "--", *collection.config.directories
-    )
-    counts = {}
-    for line in listing.stdout.splitlines():
-        path, _, count = line.removeprefix(f"{collection.commit}:").rpartition(":")
-        if path.endswith(DOCUMENT_SUFFIX):
-            counts[path] = int(count)
-    return counts
-
-
-def _allowed(found: Document, query: Query, config: Config) -> bool:
-    """Apply the type, path, and status filters."""
-    statuses = {*config.lifecycle.current, *query.statuses, *(config.lifecycle.historical if query.historical else ())}
-    return (
-        (query.type is None or found.type == query.type)
-        and (query.path_prefix is None or found.path.startswith(query.path_prefix))
-        and found.status(config) in statuses
-    )
-
-
-def _in_project(found: Document, query: Query, knowledge: Knowledge, config: Config) -> bool:
-    """A document without a project belongs to the whole collection."""
+def _filters(query: Query, knowledge: Knowledge, config: Config) -> Filters:
+    """Return the query's filters. A document without a project belongs to the whole collection."""
+    statuses = [*config.lifecycle.current, *query.statuses, *(config.lifecycle.historical if query.historical else ())]
     everywhere = query.all_projects or config.search.scope == SCOPE_COLLECTION
-    return everywhere or found.meta.get("project") in (None, knowledge.project)
+    return Filters(
+        statuses=tuple(dict.fromkeys(statuses)),
+        type=query.type,
+        path_prefix=query.path_prefix,
+        project=None if everywhere else knowledge.project,
+    )
 
 
 def _with_related(
@@ -301,6 +280,7 @@ def _found(
     query: Query,
     through: str | None,
     pending: list[Document],
+    hit: Hit | None,
 ) -> Found:
     superseded_by = dict.fromkeys(found.links("superseded_by"))
     for other in [*collection.valid(collection.containing(found.name)), *pending]:
@@ -312,9 +292,10 @@ def _found(
         revision=collection.commit,
         link=knowledge.link(collection.commit, found.path),
         matched_terms=_matched_terms(found, query.terms),
-        sections=_sections(knowledge, collection.commit, found, query.terms),
+        sections=_sections(knowledge, collection.commit, found, query.terms, hit.lines if hit else ()),
         superseded_by=tuple(superseded_by),
         reached_through=through,
+        score=hit.score if hit else None,
     )
 
 
@@ -323,32 +304,38 @@ def _matched_terms(found: Document, terms: tuple[str, ...]) -> tuple[str, ...]:
     return tuple(term for term in terms if term in text)
 
 
-def _sections(knowledge: Knowledge, commit: str, found: Document, terms: tuple[str, ...]) -> tuple[FoundSection, ...]:
+def _sections(
+    knowledge: Knowledge, commit: str, found: Document, terms: tuple[str, ...], hit_lines: tuple[tuple[int, int], ...]
+) -> tuple[FoundSection, ...]:
+    """Return each section; it matches when it holds a term or overlaps a chunk the index ranked."""
     lines = found.body.lower().splitlines()
     link = knowledge.link(commit, found.path)
-    return tuple(
-        FoundSection(
-            heading=section.heading,
-            ancestry=section.ancestry,
-            lines=(section.start + found.body_offset, section.end + found.body_offset),
-            matched=any(term in line for line in lines[section.start - 1 : section.end] for term in terms),
-            link=f"{link}#{section.anchor}" if link else None,
+    result = []
+    for section in sections.split(found.body):
+        start, end = section.start + found.body_offset, section.end + found.body_offset
+        holds_term = any(term in line for line in lines[section.start - 1 : section.end] for term in terms)
+        ranked_chunk = any(first <= end and start <= last for first, last in hit_lines)
+        result.append(
+            FoundSection(
+                heading=section.heading,
+                ancestry=section.ancestry,
+                lines=(start, end),
+                matched=holds_term or ranked_chunk,
+                link=f"{link}#{section.anchor}" if link else None,
+            )
         )
-        for section in sections.split(found.body)
-    )
+    return tuple(result)
 
 
-def _pending(knowledge: Knowledge, collection: Collection, query: Query) -> tuple[list[Found], list[str]]:
-    """Return the matching documents on unmerged publication branches, and the branches closed without a merge."""
-    config = collection.config
+def _pending(
+    knowledge: Knowledge, config: Config, query: Query, hits: list[Hit], proposals: dict[str, build.Pending]
+) -> tuple[list[Found], list[str]]:
+    """Return the ranked documents of unmerged publication branches, and the branches closed without a merge."""
     look_up = _can_look_up(knowledge)
     pending, closed = [], []
-    for branch in publication_branches(knowledge.git):
-        proposed = collection.unmerged(branch)
-        if proposed is None or (query.terms and not _matched_terms(proposed, query.terms)):
-            continue
-        if not (_linkable(proposed, query) and _in_project(proposed, query, knowledge, config)):
-            continue
+    for hit in hits:
+        proposal = proposals[hit.branch or ""]
+        branch, proposed = proposal.branch, proposal.document
         pull = _pull(knowledge, branch.name) if look_up else None
         if _closed(pull):
             closed.append(branch.name)
@@ -360,9 +347,10 @@ def _pending(knowledge: Knowledge, collection: Collection, query: Query) -> tupl
                 revision=branch.commit,
                 link=knowledge.link(branch.commit, proposed.path),
                 matched_terms=_matched_terms(proposed, query.terms),
-                sections=_sections(knowledge, branch.commit, proposed, query.terms),
+                sections=_sections(knowledge, branch.commit, proposed, query.terms, hit.lines),
                 branch=branch.name,
                 pull_request=pull.url if pull else None,
+                score=hit.score,
             )
         )
     return pending, closed

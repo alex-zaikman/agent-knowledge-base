@@ -17,6 +17,10 @@ test *args:
 test-agent *args:
     uv run --all-extras pytest -m agent_eval {{args}}
 
+# Search with the real embedding model: retrieval quality and cold start. Downloads the model once.
+test-model *args:
+    uv run --all-extras pytest -m model {{args}}
+
 # The wheel and the source distribution.
 build:
     uv build

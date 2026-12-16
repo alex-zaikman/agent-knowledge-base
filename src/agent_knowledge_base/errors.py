@@ -64,6 +64,10 @@ class MissingExtraError(KnowledgeError):
     kind = "missing_extra"
 
 
+class ModelUnavailableError(KnowledgeError):
+    kind = "model_unavailable"
+
+
 def error_text(error: KnowledgeError) -> str:
     """Return a stop as sentences: what is wrong, then the correction, when the message does not hold one."""
     if not error.suggestion or "Suggested correction" in str(error):

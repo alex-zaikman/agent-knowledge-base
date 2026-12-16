@@ -7,7 +7,7 @@ import subprocess
 from typing import Any
 
 from tests.conftest import PLANNING_FILE
-from tests.kit import CODING_REPOSITORY, COMMAND, Workspace
+from tests.kit import CODING_REPOSITORY, COMMAND, Workspace, answer
 from tests.paths import REPO_ROOT
 from tests.plans import ISSUE
 
@@ -56,8 +56,8 @@ class TestPublishMergedPlan:
 
         assert same(shipped) == same(script["publication"])
         assert workspace.remote_state() == after_script
-        assert script["search"] == workspace.search(
-            "--term", script["publication"]["id"], "--type", "plan", "--all-projects"
+        assert answer(script["search"]) == answer(
+            workspace.search("--term", script["publication"]["id"], "--type", "plan", "--all-projects")
         )
         found = next(entry for entry in script["search"]["documents"] if entry["id"] == script["publication"]["id"])
         assert (found["labels"][0], found["branch"]) == ("pending review", script["publication"]["branch"])

@@ -15,8 +15,8 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
-        # The lowest supported Python, and the newest CPython uv provides.
-        python: ["3.11", "3.15"]
+        # The lowest supported Python, and the newest one onnxruntime, the model runtime, publishes wheels for.
+        python: ["3.11", "3.14"]
     runs-on: ${{ matrix.os }}
     env:
       UV_PYTHON: ${{ matrix.python }}

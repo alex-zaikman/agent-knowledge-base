@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 
 from agent_knowledge_base import scaffold
-from tests.kit import CONNECTION_FILE, KNOWLEDGE_REPOSITORY, PACKAGE, Workspace, connection
+from tests.kit import CONNECTION_FILE, KNOWLEDGE_REPOSITORY, PACKAGE, Workspace, answer, connection
 from tests.plans import NOTIFICATIONS
 from tests.test_search import PENDING, PENDING_ID, PENDING_PATH, by_name, pending_plan
 
@@ -77,7 +77,7 @@ class TestTools:
         async with workspace.mcp_session() as client:
             result = await call(client, "search", arguments)
 
-        assert result == workspace.search(*flags)
+        assert answer(result) == answer(workspace.search(*flags))
 
     async def test_a_document_comes_back_exactly_as_committed_at_the_revision_a_search_named(
         self, workspace: Workspace
@@ -223,7 +223,7 @@ class TestNothingChanges:
             extra = await call(client, "search", {"terms": ["webhook"]} | UNDECLARED)
             document = await call(client, "get_document", {"name": WEBHOOKS_ID} | UNDECLARED)
 
-        assert plain == extra and WEBHOOKS_ID in by_name(plain)
+        assert answer(plain) == answer(extra) and WEBHOOKS_ID in by_name(plain)
         assert "acme/public-wiki" in document["text"]
         assert (workspace.remote_state(remote), working_tree(workspace)) == before
 

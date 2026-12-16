@@ -6,7 +6,7 @@ Take a notification we deliberately made best effort. The code shows that a fail
 
 There are already tools for searching project docs and managing decision records. What I wanted was a small addition to the workflow I already use. When I approve a plan, one skill saves that exact plan as Markdown through my usual Git review process. When another agent needs the reasoning, a second skill finds the relevant passage, links to the approved revision, and checks whether a later decision replaced it. The same skills should work with your tracker, templates, and approval process.
 
-The basic setup needs a private Git repo, local text search, and the coding agent you already use. There’s no service to run or additional subscription to buy. Optional local vector search can help when the agent describes a problem in different words from the plan. Returning just the relevant passages can save input tokens compared with loading entire plans.
+The basic setup needs a private Git repo and the coding agent you already use. There’s no service to run or additional subscription to buy. Search runs locally on LanceDB, combining keyword and vector search, so the agent finds a plan even when it describes the problem in different words. Returning just the relevant passages can save input tokens compared with loading entire plans.
 
 > [!NOTE]
 > **Status: early.** Publishing and searching work today and are covered by tests and a live run on GitHub, and an optional MCP server serves search to agents that do not load skills. Semantic search is planned. See the [milestones](https://github.com/alex-zaikman/agent-knowledge-base/issues).

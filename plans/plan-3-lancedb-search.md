@@ -209,11 +209,31 @@ shared with #4. The timing is recorded in the pull request.
 
 ## 8. Definition of done
 
-- `git grep` appears nowhere in `src/`.
+- No search or list ranks through `git grep`. (`Collection.containing` keeps a literal lookup of IDs and hashes for `show` and `publish`; see section 9.)
 - `just ci` passes on ubuntu and macOS arm64, Python 3.11 and 3.15.
 - Every test in section 7 passes, including `just test-model`, and the output is shown in the pull request.
 - `docs/setup.md`, `docs/reference.md`, the README, and the search skill describe hybrid search, the model download, and the platform gap.
 - `CHANGELOG.md` has an entry for 0.3.0. No tag is pushed until #4 lands.
+
+## 9. As built
+
+Implemented on 2026-12-16. These are the places where the code departs from
+sections 4 to 8, and why:
+
+| Plan | Built | Why |
+| --- | --- | --- |
+| Pending proposals in an in-memory table per query (4.7) | Pending proposals are rows of the same table, with a `branch` column, reconciled like the ref | One query ranks both, so BM25 and vector scores share one corpus; rows leave when a branch lands or goes |
+| `(path, SHA-256)` | `(branch, path, blob)` with Git's blob ID | Git already has the content identity; no hashing |
+| `chunking.max_characters` setting | `chunking.MAX_CHARACTERS = 2000`, part of the build identity | No configuration change until someone needs it |
+| Model under the cache directory | The Hugging Face cache, at the pinned revision | One download shared by every repository and test |
+| Temporary table directory renamed into place (4.6) | Reconcile against the table's own rows | A half-applied build leaves rows missing or stale, and the next refresh repairs exactly those |
+| Both legs for every query | The vector leg runs only for a question; `--term` is BM25 only | An identifier's embedding is noise: the real model ranked other documents above the one holding the ID |
+| No floor on vector matches | `ModelSpec.min_similarity` (0.3 for MiniLM), measured on the sample collection | Without one, every search would return `max_results` documents and "nothing matched" would never be said |
+| A second test model selected "through the test settings" | `AKB_EMBEDDING_MODEL`, an operator setting with two values | The tests run the command as a subprocess; a setting is the honest seam |
+| `git grep` nowhere in `src/` | `Collection.containing` still finds a literal `id:` or `approved_hash:` line for `show`, `publish`, and supersession | It is an exact lookup, not search; replacing it would parse every document on each call |
+| Labelled set of 50 documents | The 12 documents of `tests/sample_collection`: 9 IDs and 9 questions | The 1,000-document generator covers scale; quality needs real plans, which come with use |
+| L12 under 2 s | 2.0 to 2.7 s for a fresh `search` process on macOS arm64 with 1,000 documents; the test's ceiling is 3 s | `import lancedb` takes about 1 s. #4 measures the target on a hosted Linux runner |
+| `CHANGELOG.md` 0.3.0 | An "Unreleased" section, version still 0.2.0 | The install commands pin the version's tag, and no tag is pushed until #4 lands |
 
 ## Implementation Prompt
 

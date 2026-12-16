@@ -42,12 +42,14 @@ reads. It never publishes or edits anything.
 ### 1. Search
 
 ```sh
-agent-knowledge-base search --term <word or phrase> --term <another>
+agent-knowledge-base search "<the question in plain words>"
 ```
 
-- Pick two to five terms that name the subject of the question: the nouns a
-  plan about it would contain, and their likely variants (`retry`, `retries`).
-  A document matches when it contains any term, so leave out general words.
+- Pass the question as the developer asked it. The command ranks documents by
+  its meaning and by its words, so a plan worded differently is still found.
+- Add `--term <exact text>` for each identifier the question names: a document
+  ID, a function, an error code, a file name. A term is matched by its words
+  only.
 - Add a flag only when the question asks for it:
 
   | The question | Flag |

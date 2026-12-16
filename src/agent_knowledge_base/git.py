@@ -47,6 +47,25 @@ class Git:
     def succeeds(self, *arguments: str) -> bool:
         return self.run(*arguments).returncode == 0
 
+    def blobs(self, objects: list[str]) -> dict[str, str]:
+        """Return the text of each blob, read in one `git cat-file --batch` process."""
+        if not objects:
+            return {}
+        completed = subprocess.run(
+            ["git", "-C", str(self.directory), "cat-file", "--batch"],
+            input="".join(f"{name}\n" for name in objects).encode(),
+            capture_output=True,
+            check=True,
+        )
+        texts, output, position = {}, completed.stdout, 0
+        for name in objects:
+            header_end = output.index(b"\n", position)
+            size = int(output[position:header_end].split()[2])
+            start = header_end + 1
+            texts[name] = output[start : start + size].decode("utf-8")
+            position = start + size + 1
+        return texts
+
     def show(self, commit: str, path: str) -> str | None:
         """Return a file's text at a commit, or None when the commit has no such file."""
         if not self.succeeds("cat-file", "-e", f"{commit}:{path}"):

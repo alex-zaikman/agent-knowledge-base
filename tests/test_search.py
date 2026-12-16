@@ -56,7 +56,7 @@ class TestSearch:
 
         found = by_name(result)[NOTIFICATIONS.id]
         decision = next(section for section in found["sections"] if section["heading"] == "Decision")
-        assert (result["revision"], result["ref"], result["ranked"]) == (revision, REF_BRANCH, False)
+        assert (result["revision"], result["ref"], result["ranked"]) == (revision, REF_BRANCH, True)
         assert (found["labels"], found["link"]) == ([CURRENT], f"{BLOB}/{revision}/{NOTIFICATIONS.path}")
         assert decision["link"] == f"{BLOB}/{revision}/{NOTIFICATIONS.path}#decision"
         assert (decision["matched"], decision["ancestry"]) == (True, [NOTIFICATIONS.frontmatter["title"]])
