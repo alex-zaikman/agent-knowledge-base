@@ -7,6 +7,8 @@ incompatibly.
 
 ## Unreleased
 
+## 0.3.1
+
 - The PyPI page links to the documentation, the changelog, and the issue
   tracker, lists keywords and supported Python versions, and shows the README
   with working links.

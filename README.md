@@ -87,14 +87,14 @@ You need Git, Python 3.11 or later, and [uv](https://docs.astral.sh/uv/). The [G
 
 ```sh
 # 1. Install the command
-uv tool install "agent-knowledge-base==0.3.0"
+uv tool install "agent-knowledge-base==0.3.1"
 
 # 2. In the repository that will hold the knowledge
 agent-knowledge-base init
 
 # 3. In each coding repository
 agent-knowledge-base init --repository your-org/your-knowledge --project your-app
-npx skills@1.10.1 add alex-zaikman/agent-knowledge-base@v0.3.0 --skill knowledge-publish --skill knowledge-search -a claude-code -a universal -y
+npx skills@1.10.1 add alex-zaikman/agent-knowledge-base@v0.3.1 --skill knowledge-publish --skill knowledge-search -a claude-code -a universal -y
 ```
 
 `init` only creates missing files and commits nothing, so you review what it wrote.
