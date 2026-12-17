@@ -7,6 +7,9 @@ incompatibly.
 
 ## Unreleased
 
+- The PyPI page links to the documentation, the changelog, and the issue
+  tracker, lists keywords and supported Python versions, and shows the README
+  with working links.
 - Install instructions, both skills, and the message for a missing `mcp`
   extra install the release from PyPI. Installing from Git stays documented
   for a commit that is not released.
