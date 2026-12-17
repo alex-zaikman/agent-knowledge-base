@@ -28,7 +28,7 @@ which the `knowledge-publish` skill owns.
 The server needs the optional `mcp` extra:
 
 ```sh
-uv tool install --force "agent-knowledge-base[mcp] @ git+https://github.com/alex-zaikman/agent-knowledge-base@v0.2.0"
+uv tool install --force "agent-knowledge-base[mcp] @ git+https://github.com/alex-zaikman/agent-knowledge-base@v0.3.0"
 ```
 
 Without the extra, `agent-knowledge-base mcp` stops and prints this command.
