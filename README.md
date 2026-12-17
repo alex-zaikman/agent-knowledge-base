@@ -9,7 +9,7 @@ There are already tools for searching project docs and managing decision records
 The basic setup needs a private Git repo and the coding agent you already use. There’s no service to run or additional subscription to buy. Search runs locally on LanceDB, combining keyword and vector search, so the agent finds a plan even when it describes the problem in different words. Returning just the relevant passages can save input tokens compared with loading entire plans.
 
 > [!NOTE]
-> **Status: early.** Publishing and searching work today and are covered by tests and a live run on GitHub, and an optional MCP server serves search to agents that do not load skills. Semantic search is planned. See the [milestones](https://github.com/alex-zaikman/agent-knowledge-base/issues).
+> **Status: early.** Publishing and searching work today and are covered by tests and a live run on GitHub, and an optional MCP server serves search to agents that do not load skills. Search ranks by meaning and by words, and a knowledge repository's CI can publish the search index so a new machine does not build it. The package is not on PyPI yet; install it from a release tag. See the [milestones](https://github.com/alex-zaikman/agent-knowledge-base/issues).
 
 ## How it works
 
@@ -102,6 +102,7 @@ npx skills@1.10.1 add alex-zaikman/agent-knowledge-base@v0.2.0 --skill knowledge
 | Read this | When you want to |
 | --- | --- |
 | [Setup guide](docs/setup.md) | Install, connect repositories, set permissions, and upgrade |
+| [Day-to-day use](docs/usage.md) | Save and find decisions, and fit them into your workflow |
 | [Reference](docs/reference.md) | Look up a configuration field, a document field, or what a result means |
 | [MCP server](docs/mcp.md) | Search from an agent that speaks MCP |
 | [Hosts](docs/hosts.md) | Configure Codex, Claude Code, or Cursor, and see what was checked on each |
@@ -126,14 +127,8 @@ npx skills@1.10.1 add alex-zaikman/agent-knowledge-base@v0.2.0 --skill knowledge
 
 ## Contributing
 
-```sh
-just check        # lint, format check, and deterministic tests, under a minute
-just ci           # what CI runs: check, then build and lint the workflow
-just test-agent   # paid tests that run a real agent; needs the Claude Code CLI
-```
-
-The implementation plans are in [plans/](plans/README.md). This repo uses `plan-issue`, `code-conventions`, and `test-conventions` from [alex-zaikman/skills](https://github.com/alex-zaikman/skills), pinned in [skills-lock.json](skills-lock.json). Codex and Claude Code share the same installed copies, which retain their [MIT license](.agents/skills/LICENSE).
+Questions, bugs, and ideas go to the [issue tracker](https://github.com/alex-zaikman/agent-knowledge-base/issues). [CONTRIBUTING.md](CONTRIBUTING.md) explains how to set up, run the checks, and open a pull request. Report a vulnerability privately, as [SECURITY.md](SECURITY.md) describes.
 
 ## License
 
-Copyright © 2026 Alexander Zaikman. Licensed under the [Apache License, Version 2.0](LICENSE).
+Copyright © 2026 Alexander Zaikman. Licensed under the [Apache License, Version 2.0](LICENSE). The development skills under `.agents/skills/` keep their [MIT license](.agents/skills/LICENSE).

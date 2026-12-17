@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from tests.corpus import write_corpus
-from tests.kit import CODING_REPOSITORY, CONNECTION_FILE, REF_BRANCH, Workspace, build_workspace, connection
+from tests.kit import CODING_REPOSITORY, CONNECTION_FILE, REF_BRANCH, TEST_MODEL, Workspace, build_workspace, connection
 from tests.paths import SAMPLE_COLLECTION
 from tests.plans import APPROVED_PLAN, PLAN_FILE
 
@@ -23,11 +23,19 @@ def workspace(tmp_path: Path) -> Workspace:
 
 
 @pytest.fixture
-def corpus_workspace(tmp_path: Path) -> Workspace:
+def embedding_model() -> str:
+    """The model a workspace searches with. A module that measures the real model overrides this."""
+    return TEST_MODEL
+
+
+@pytest.fixture
+def corpus_workspace(tmp_path: Path, embedding_model: str) -> Workspace:
     """A coding repository connected to the generated corpus, its index already built."""
     write_corpus(tmp_path / "corpus")
     (tmp_path / "workspace").mkdir()
-    workspace = build_workspace(tmp_path / "workspace", tmp_path / "corpus")
+    workspace = build_workspace(tmp_path / "workspace", tmp_path / "corpus").with_env(
+        AKB_EMBEDDING_MODEL=embedding_model
+    )
     assert workspace.run("build").returncode == 0
     return workspace
 

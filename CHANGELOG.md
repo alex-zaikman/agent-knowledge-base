@@ -7,6 +7,10 @@ incompatibly.
 
 ## Unreleased
 
+- `CONTRIBUTING.md`, `SECURITY.md`, and `docs/usage.md` say how to contribute,
+  how to report a vulnerability privately, and how to use the tools day to
+  day. `just ci` also checks that every relative link in the Markdown
+  resolves.
 - Search runs on LanceDB: BM25 full-text and vector search with
   `sentence-transformers/all-MiniLM-L6-v2`, fused by Reciprocal Rank Fusion.
   `git grep` no longer ranks anything. `search`, `list`, and the MCP `search`
