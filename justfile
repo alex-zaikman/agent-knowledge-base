@@ -39,6 +39,14 @@ docs-check:
 # What CI runs.
 ci: check build workflow-check docs-check
 
+# Fail unless TAG is `v` followed by the version the package, the skills, and the changelog carry.
+release-check tag:
+    RELEASE_TAG={{tag}} uv run --all-extras pytest tests/test_release_version.py
+
+# Upload dist/ to `pypi` or `testpypi` as this repository's trusted publisher. Only the release workflow can.
+publish index:
+    uv publish --trusted-publishing always {{ if index == "pypi" { "" } else if index == "testpypi" { "--publish-url https://test.pypi.org/legacy/ --check-url https://test.pypi.org/simple/" } else { error("index is pypi or testpypi") } }}
+
 # Install a public tag or commit with no credential, four ways, and check each install.
 install-check ref:
     scripts/install-check.sh {{ref}}

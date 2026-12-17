@@ -2,8 +2,14 @@
 
 from __future__ import annotations
 
+import os
 import re
+import subprocess
+import sys
 from importlib.metadata import version
+
+import pytest
+import yaml
 
 from agent_knowledge_base import scaffold
 from tests.paths import CHANGELOG, REPO_ROOT, SKILL_NAMES, SKILLS_ROOT
@@ -11,6 +17,9 @@ from tests.skills import skill_frontmatter
 
 CHANGELOG_ENTRY = re.compile(r"^## (\d+\.\d+\.\d+)$", re.MULTILINE)
 DISTRIBUTION = "agent-knowledge-base"
+# The tag a release was started by. `just release-check TAG` sets it.
+RELEASE_TAG = "RELEASE_TAG"
+RELEASE_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "release.yml"
 INSTALL_TAG = re.compile(r"agent-knowledge-base@v(\d+\.\d+\.\d+)")
 INSTALL_GUIDES = [
     REPO_ROOT / "README.md",
@@ -33,6 +42,33 @@ class TestReleaseVersion:
         pinned = {file.name: set(INSTALL_TAG.findall(file.read_text())) for file in INSTALL_GUIDES}
 
         assert all(tags == {released} for tags in pinned.values()), pinned
+
+    @pytest.mark.skipif(RELEASE_TAG not in os.environ, reason="no release is being checked")
+    def test_the_release_tag_names_the_package_version(self) -> None:
+        tag, released = os.environ[RELEASE_TAG], version(DISTRIBUTION)
+
+        assert tag == f"v{released}", f"the tag is {tag}, and the package version is {released}"
+
+    @pytest.mark.parametrize(("tag", "passes"), [(f"v{version(DISTRIBUTION)}", True), ("v0.0.0", False)])
+    def test_a_release_is_refused_unless_its_tag_names_the_package_version(self, tag: str, passes: bool) -> None:
+        checked = subprocess.run(
+            [sys.executable, "-m", "pytest", "-p", "no:randomly", "-k", "release_tag_names", __file__],
+            env=os.environ | {RELEASE_TAG: tag},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+        assert (checked.returncode == 0) == passes, checked.stdout
+        assert passes or f"the tag is {tag}, and the package version is {version(DISTRIBUTION)}" in checked.stdout
+
+    def test_only_the_approved_publish_job_can_ask_for_a_token_and_every_step_is_a_recipe(self) -> None:
+        jobs = yaml.safe_load(RELEASE_WORKFLOW.read_text())["jobs"]
+        commands = [step["run"] for job in jobs.values() for step in job["steps"] if "run" in step]
+
+        assert {name for name, job in jobs.items() if "id-token" in job["permissions"]} == {"publish"}
+        assert (jobs["publish"]["needs"], "environment" in jobs["publish"]) == ("build", True)
+        assert all(command.startswith("just ") for command in commands), commands
 
     def test_the_install_check_installs_from_the_repository_the_package_names(self) -> None:
         script = (REPO_ROOT / "scripts" / "install-check.sh").read_text()
