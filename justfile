@@ -35,6 +35,11 @@ workflow-check:
 # Every relative link in the Markdown resolves.
 docs-check:
     scripts/check-docs.sh
+    uv run python scripts/diagrams.py check
+
+# Draw the README's diagrams again as the images PyPI shows. Needs Node.js; run it after changing a diagram.
+diagrams:
+    uv run python scripts/diagrams.py render
 
 # What CI runs.
 ci: check build workflow-check docs-check

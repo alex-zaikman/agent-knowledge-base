@@ -15,6 +15,7 @@ The basic setup needs a private Git repo and the coding agent you already use. T
 
 You save a decision once, and any agent can find it later:
 
+<!-- diagram: how-it-works | How a decision is saved and later found -->
 ```mermaid
 flowchart TB
     subgraph save["Saving a decision"]
@@ -40,6 +41,7 @@ There are three parts, and you own all of them:
 
 The plans live in Git, and everything else is derived from them:
 
+<!-- diagram: where-the-data-lives | Where the plans, the published index, and the local cache live -->
 ```mermaid
 flowchart TB
     subgraph github["GitHub: your knowledge repository"]

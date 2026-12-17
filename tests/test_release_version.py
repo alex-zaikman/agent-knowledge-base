@@ -79,6 +79,7 @@ class TestReleaseVersion:
         relative = [target for target in LINK_TARGET.findall(page) if not target.startswith(("https://", "#"))]
 
         assert (relative, "```mermaid" in page, "[!NOTE]" in page) == ([], False, False)
+        assert page.count("![") == (REPO_ROOT / "README.md").read_text().count("```mermaid")
 
     def test_the_install_check_installs_from_the_repository_the_package_names(self) -> None:
         script = (REPO_ROOT / "scripts" / "install-check.sh").read_text()
