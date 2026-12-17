@@ -8,8 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.corpus import write_corpus
-from tests.kit import REAL_MODEL, Workspace, build_workspace, sample_document
+from tests.kit import REAL_MODEL, Workspace, sample_document
 
 pytestmark = pytest.mark.model
 
@@ -52,6 +51,11 @@ def real(workspace: Workspace) -> Workspace:
 
 
 @pytest.fixture
+def embedding_model() -> str:
+    return REAL_MODEL
+
+
+@pytest.fixture
 def searcher(workspace: Workspace) -> Workspace:
     return real(workspace)
 
@@ -75,15 +79,9 @@ def test_most_questions_find_their_plan_in_the_top_five(searcher: Workspace) -> 
     assert len(hits) >= CONCEPTUAL_SHARE * len(QUESTIONS), {q: found[q] for q in QUESTIONS if q not in hits}
 
 
-def test_a_first_search_in_a_fresh_process_is_fast_on_a_thousand_documents(tmp_path: Path) -> None:
-    corpus = tmp_path / "corpus"
-    write_corpus(corpus)
-    (tmp_path / "workspace").mkdir()
-    workspace = real(build_workspace(tmp_path / "workspace", corpus))
-    assert workspace.run("build").returncode == 0
-
+def test_a_first_search_in_a_fresh_process_is_fast_on_a_thousand_documents(corpus_workspace: Workspace) -> None:
     started = time.monotonic()
-    completed = workspace.run("search", "How do we verify webhook signatures?")
+    completed = corpus_workspace.run("search", "How do we verify webhook signatures?")
     elapsed = time.monotonic() - started
     LOGGER.info("First search in a fresh process: %.2f s", elapsed)
 

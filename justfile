@@ -32,8 +32,12 @@ build:
 workflow-check:
     uv run actionlint
 
+# Every relative link in the Markdown resolves.
+docs-check:
+    scripts/check-docs.sh
+
 # What CI runs.
-ci: check build workflow-check
+ci: check build workflow-check docs-check
 
 # Install a public tag or commit with no credential, four ways, and check each install.
 install-check ref:
