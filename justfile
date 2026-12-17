@@ -41,7 +41,7 @@ ci: check build workflow-check docs-check
 
 # Fail unless TAG is `v` followed by the version the package, the skills, and the changelog carry.
 release-check tag:
-    RELEASE_TAG={{tag}} uv run --all-extras pytest tests/test_release_version.py
+    RELEASE_TAG={{quote(tag)}} uv run --all-extras pytest tests/test_release_version.py
 
 # Upload dist/ to `pypi` or `testpypi` as this repository's trusted publisher. Only the release workflow can.
 publish index:
