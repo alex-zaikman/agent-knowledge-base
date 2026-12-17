@@ -9,7 +9,7 @@ There are already tools for searching project docs and managing decision records
 The basic setup needs a private Git repo and the coding agent you already use. There’s no service to run or additional subscription to buy. Search runs locally on LanceDB, combining keyword and vector search, so the agent finds a plan even when it describes the problem in different words. Returning just the relevant passages can save input tokens compared with loading entire plans.
 
 > [!NOTE]
-> **Status: early.** Publishing and searching work today and are covered by tests and a live run on GitHub, and an optional MCP server serves search to agents that do not load skills. Search ranks by meaning and by words, and a knowledge repository's CI can publish the search index so a new machine does not build it. The package is not on PyPI yet; install it from a release tag. See the [milestones](https://github.com/alex-zaikman/agent-knowledge-base/issues).
+> **Status: early.** Publishing and searching work today and are covered by tests and a live run on GitHub, and an optional MCP server serves search to agents that do not load skills. Search ranks by meaning and by words, and a knowledge repository's CI can publish the search index so a new machine does not build it. The package is on [PyPI](https://pypi.org/project/agent-knowledge-base/). See the [milestones](https://github.com/alex-zaikman/agent-knowledge-base/issues).
 
 ## How it works
 
