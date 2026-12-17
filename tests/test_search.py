@@ -344,7 +344,7 @@ class TestForPeople:
         asked = workspace.run("search", "why is it so")
 
         assert (asked.returncode, asked.stdout) == (1, "")
-        assert "why, is, it, so" in asked.stderr and "--term" in asked.stderr
+        assert "why, is, it, so" in asked.stderr and "as a term" in asked.stderr
 
     def test_a_search_with_no_match_says_what_to_try(self, workspace: Workspace) -> None:
         searched = workspace.run("search", "--term", "zeppelin").stdout
@@ -355,4 +355,4 @@ class TestForPeople:
         asked = workspace.run("search", "--term", " ")
 
         assert (asked.returncode, asked.stdout) == (2, "")
-        assert "give a question or at least one --term" in asked.stderr
+        assert "give a question or at least one term" in asked.stderr and "--term TERM" in asked.stderr

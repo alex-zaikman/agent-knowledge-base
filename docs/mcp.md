@@ -65,8 +65,13 @@ The arguments are the command's flags:
 | `limit` | `--limit` |
 | `name`, `revision`, `section` | `show NAME --revision REVISION --section HEADING` |
 
-A refusal is worded for the command line, so it names the flag. Read
-`--term` as the `terms` argument.
+Each tool publishes an output schema, so a client sees every field of the
+result and what the labels mean before it calls. The server checks every
+result against that schema.
+
+A refusal names no flag and no command the tools lack, so it reads the same
+from the command line and from a client. An unknown `type` or `statuses`
+value is refused with the configured ones.
 
 A search result names the sections that matched, with one line of each. To
 cite a section, append `#` and its `anchor` to the document's `link`. Pass

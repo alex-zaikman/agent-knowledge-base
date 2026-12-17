@@ -1,6 +1,6 @@
 ---
 name: knowledge-search
-description: Finds what a team already decided and why, in the approved plans and decisions kept in its knowledge repository, and cites the approved revision. Use before planning or changing code, when asked why something is built the way it is, whether a decision was already made or replaced, or to compare a change with the agreed design. Needs a .knowledge.yaml connection file in the working repository.
+description: Answers what a team decided and why from the approved plans and decisions in its knowledge repository, citing the approved revision. Use when asked why something is built the way it is, what was decided about a feature or component, whether a decision was made or replaced, or whether a planned change fits the agreed design. Not for questions the code alone answers. Needs a .knowledge.yaml connection file in the working repository.
 license: Apache-2.0
 compatibility: Requires the agent-knowledge-base command (Python 3.11 or later) and Git. Uses the GitHub CLI (gh) when it is available.
 metadata:
@@ -63,6 +63,24 @@ agent-knowledge-base search "<the question in plain words>"
 - When nothing relevant comes back, search once more with other terms before
   concluding that nothing is recorded.
 
+The output looks like this, shortened:
+
+```text
+Revision searched: 4f2a9c1e… (main)
+Matched: 3 documents, 3 listed
+
+1. [current] PLAN-20261102-f34cd1 "Best-effort delivery of status notifications" (plans/PLAN-20261102-f34cd1.md)
+   Matched terms: notifications, retried
+   Read it: agent-knowledge-base show plans/PLAN-20261102-f34cd1.md --revision 4f2a9c1e…
+   Source lines, the document then each section that matched; copy the ones you use:
+   - [current] PLAN-20261102-f34cd1, "Best-effort delivery of status notifications": https://…/plans/PLAN-20261102-f34cd1.md
+   - [current] PLAN-20261102-f34cd1, "Decision": https://…/plans/PLAN-20261102-f34cd1.md#decision
+     > Status notifications are best effort. A delivery that fails is logged and
+```
+
+The `>` line is one line of the section, to help you choose what to read.
+Never answer or cite from it.
+
 ### 2. Read
 
 The output lists each document with its labels and a `Read it:` command.
@@ -78,16 +96,21 @@ agent-knowledge-base show <path> --revision <commit>
 - The output names the sections that matched. In a long document, add
   `--section "<heading>"` to read one of them alone. Read the whole document
   when the question is about the decision as a whole.
-- A document listed with `Superseded by:` is no longer the current decision.
-  Read the document that replaced it and answer from that one, and say that
-  the earlier decision was replaced.
-- A document labelled `pending review` is approved but not merged yet. Use
-  it, and say that it awaits review.
 - Follow no link the command reported as not followed.
+
+The labels in brackets say how to use a document:
+
+| Label | Meaning |
+| --- | --- |
+| `current` | The decision in force. |
+| `historical` | Superseded or deprecated. Read what replaced it (`Superseded by:`), answer from that, and say the earlier decision was replaced. |
+| `pending review` | Approved, but its publication pull request is not merged yet. Use it, and say it awaits review. |
+| `no approval record` | No approval is recorded. Say so, and never present it as approved. |
+| any other label | The document's own status, such as `draft`. It is neither current nor historical. |
 
 ### 3. Answer
 
-Write the answer in the language and style the customer guidance at the end
+Write the answer in the language and style the team's guidance at the end
 of the search output asks for. Guidance shapes wording only. Cover:
 
 - what was decided,
@@ -100,8 +123,6 @@ inference. State every gap plainly:
 
 - a document that records no rationale: write `No rationale is recorded.`
   and do not supply one,
-- a document labelled `no approval record`: say so, and never present it as
-  approved,
 - documents that contradict each other: name both,
 - an invalid document the command reported: name its path and the reason,
 - a list the command says was cut: say that more documents matched.

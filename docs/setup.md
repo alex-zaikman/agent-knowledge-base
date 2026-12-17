@@ -396,7 +396,7 @@ stops and says which versions it does.
 | You see | What to do |
 | --- | --- |
 | `This repository is not connected: .knowledge.yaml is missing` | Run `agent-knowledge-base init --repository … --project …` at the root of the coding repository. |
-| `Every word of the question is too short or too common` | Add the subject of the question, or pass it exactly with `--term`. |
+| `Every word of the question is too short or too common` | Add the subject of the question, or pass the identifier with `--term`. |
 | `agent-knowledge-base: command not found`, from you or the agent | Install the command ([step 1](#1-install)) and check that `~/.local/bin` is on your `PATH`. |
 | `Configuration error: <field>: …` | Fix the named field in `.knowledge/config.yaml` on the knowledge repository's branch. The message includes a suggested correction. |
 | `… has no default branch` | The knowledge repository is empty. Push a first commit, or set `ref` in `.knowledge.yaml`. |
