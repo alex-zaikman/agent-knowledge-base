@@ -87,7 +87,7 @@ You need Git, Python 3.11 or later, and [uv](https://docs.astral.sh/uv/). The [G
 
 ```sh
 # 1. Install the command
-uv tool install "agent-knowledge-base @ git+https://github.com/alex-zaikman/agent-knowledge-base@v0.3.0"
+uv tool install "agent-knowledge-base==0.3.0"
 
 # 2. In the repository that will hold the knowledge
 agent-knowledge-base init

@@ -124,8 +124,7 @@ def skills_install_command() -> str:
 def package_install_command(extra: str | None = None) -> str:
     """Return the command that installs this release of the package, with an optional extra."""
     name = f"{resources.DISTRIBUTION}[{extra}]" if extra else resources.DISTRIBUTION
-    source = f"git+https://github.com/{SOURCE_REPOSITORY}@v{version(resources.DISTRIBUTION)}"
-    return f'uv tool install --force "{name} @ {source}"'
+    return f'uv tool install --force "{name}=={version(resources.DISTRIBUTION)}"'
 
 
 def _report_skills(root: Path, summary: Summary) -> None:

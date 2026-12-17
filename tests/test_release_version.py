@@ -20,7 +20,8 @@ DISTRIBUTION = "agent-knowledge-base"
 # The tag a release was started by. `just release-check TAG` sets it.
 RELEASE_TAG = "RELEASE_TAG"
 RELEASE_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "release.yml"
-INSTALL_TAG = re.compile(r"agent-knowledge-base@v(\d+\.\d+\.\d+)")
+# The package from PyPI (`==`), with or without an extra, and the skills from the Git tag (`@v`).
+INSTALL_TAG = re.compile(r"agent-knowledge-base(?:\[\w+\])?(?:==|@v)(\d+\.\d+\.\d+)")
 INSTALL_GUIDES = [
     REPO_ROOT / "README.md",
     REPO_ROOT / "docs" / "setup.md",

@@ -44,7 +44,7 @@ and so saves about a second on every search after the first.
 Install the command once on each machine:
 
 ```sh
-uv tool install "agent-knowledge-base @ git+https://github.com/alex-zaikman/agent-knowledge-base@v0.3.0"
+uv tool install "agent-knowledge-base==0.3.0"
 ```
 
 Check that it works:
@@ -57,11 +57,11 @@ Other ways to install the same release:
 
 | To | Run |
 | --- | --- |
-| Add the [MCP server](mcp.md) | `uv tool install --force "agent-knowledge-base[mcp] @ git+https://github.com/alex-zaikman/agent-knowledge-base@v0.3.0"` |
-| Install with pip, in an environment you manage | `pip install "agent-knowledge-base @ git+https://github.com/alex-zaikman/agent-knowledge-base@v0.3.0"` |
-| Pin a commit that is not released | Replace the tag after `@` with the full commit ID. |
+| Add the [MCP server](mcp.md) | `uv tool install --force "agent-knowledge-base[mcp]==0.3.0"` |
+| Install with pip, in an environment you manage | `pip install "agent-knowledge-base==0.3.0"` |
+| Install a commit that is not released | `uv tool install --force "agent-knowledge-base @ git+https://github.com/alex-zaikman/agent-knowledge-base@<commit ID>"` |
 
-The repository is public, so no credential is needed to install.
+The package is on [PyPI](https://pypi.org/project/agent-knowledge-base/), so no credential is needed to install.
 
 The skills are installed per coding repository, in [step 3](#3-connect-a-coding-repository).
 
@@ -359,10 +359,10 @@ agent-knowledge-base config
 
 ## Upgrade
 
-1. Install the command again with the new tag:
+1. Install the command again with the new version:
 
    ```sh
-   uv tool install --force "agent-knowledge-base @ git+https://github.com/alex-zaikman/agent-knowledge-base@<new tag>"
+   uv tool install --force "agent-knowledge-base==<new version>"
    ```
 
 2. In each coding repository, check for skills you edited locally:
