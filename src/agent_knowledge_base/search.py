@@ -9,17 +9,19 @@ import re
 from dataclasses import asdict, dataclass, replace
 from itertools import chain
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
+
+from pydantic import ConfigDict, Field, with_config
+from typing_extensions import TypedDict
 
 from agent_knowledge_base import document, pullrequests, sections
 from agent_knowledge_base.collection import Collection, publication_branches
 from agent_knowledge_base.config import KNOWLEDGE_DIRECTORY, Config
 from agent_knowledge_base.connection import Knowledge, connect
-from agent_knowledge_base.document import LINK_FIELDS, Document, Label
+from agent_knowledge_base.document import LABEL_MEANINGS, LINK_FIELDS, Document, Label
 from agent_knowledge_base.errors import ClosedPublicationError, KnowledgeError, NoSearchTermsError
 from agent_knowledge_base.index import build, chunking, distribution
 from agent_knowledge_base.index.query import Catalog, Entry, Filters, Hit, catalog, listed, ranked
-from agent_knowledge_base.resources import PROGRAM
 
 GUIDANCE_FILE = f"{KNOWLEDGE_DIRECTORY}/instructions/search.md"
 WORD = re.compile(r"\w[\w'-]*")
@@ -106,10 +108,10 @@ class Query:
             ignored = ", ".join(dict.fromkeys(ignored_words(question)))
             raise KnowledgeError(
                 f"Every word of the question is too short or too common to search for: {ignored}",
-                suggestion=f"Add the subject, or pass it exactly with --term. `{PROGRAM} list` shows every document",
+                suggestion="Add the subject, or pass the identifier you are looking for as a term",
             )
         if not terms:
-            raise NoSearchTermsError("give a question or at least one --term")
+            raise NoSearchTermsError("give a question or at least one term")
         return cls(terms=terms, question=question, **filters)
 
 
@@ -197,6 +199,12 @@ def search(knowledge: Knowledge, config: Config, query: Query) -> SearchResult:
     if query.type is not None and query.type not in config.documents:
         raise KnowledgeError(
             f"`{query.type}` is not a configured document type", suggestion=f"Use one of: {', '.join(config.documents)}"
+        )
+    unknown = [status for status in query.statuses if status not in config.lifecycle.statuses]
+    if unknown:
+        raise KnowledgeError(
+            f"`{unknown[0]}` is not a configured status",
+            suggestion=f"Use one of: {', '.join(config.lifecycle.statuses)}",
         )
     index = distribution.refreshed(knowledge, config)
     filters = _filters(query, knowledge, config)
@@ -466,7 +474,7 @@ def retrieve(directory: Path, name: str, revision: str | None = None, section: s
         )
     raise KnowledgeError(
         f"No document `{name}` exists on `{knowledge.ref}` or on a publication branch",
-        suggestion=f"Name it by its ID or path. `{PROGRAM} list` shows every document",
+        suggestion="Name it by the ID or path a search result gives",
     )
 
 
@@ -491,19 +499,100 @@ def _text(whole: str, found: Document, part: sections.Section | None) -> str:
     return "".join(lines[part.start + found.body_offset - 1 : part.end + found.body_offset])
 
 
-def document_data(found: Document | Entry) -> dict[str, Any]:
+# The plain-data shape of a result: the `--json` output, and the MCP tools' output schema, which the server checks
+# every result against. An unknown key is refused so that this shape and the result cannot drift apart.
+STRICT = ConfigDict(extra="forbid")
+LABELS_FIELD = Field(
+    description=" ".join(f"`{label}`: {meaning}." for label, meaning in LABEL_MEANINGS.items())
+    + " Any other label is the document's own status, such as draft."
+)
+
+
+@with_config(STRICT)
+class SectionData(TypedDict):
+    """A section that holds a term or a passage the index ranked."""
+
+    heading: str
+    lines: Annotated[tuple[int, int], Field(description="first and last line in the file, from 1")]
+    anchor: Annotated[str, Field(description="its link is the document's `link`, `#`, and this")]
+    excerpt: Annotated[str, Field(description="one line of its text, to choose what to read; never cite it")]
+
+
+@with_config(STRICT)
+class IdentityData(TypedDict):
+    path: str
+    id: str | None
+    title: str
+    type: str
+    project: str | None
+
+
+@with_config(STRICT)
+class DocumentData(IdentityData):
+    labels: Annotated[list[str], LABELS_FIELD]
+    revision: Annotated[str, Field(description="the commit it was read at; pass it to `get_document`")]
+    link: Annotated[str | None, Field(description="its permanent link at that commit, to cite")]
+    matched_terms: list[str]
+    sections: list[SectionData]
+    superseded_by: Annotated[list[str], Field(description="documents that replace it; read those")]
+    reached_through: Annotated[str | None, Field(description="the link it was reached through; null for a match")]
+    branch: Annotated[str | None, Field(description="for a plan awaiting review, its publication branch")]
+    pull_request: str | None
+    score: float | None
+
+
+@with_config(STRICT)
+class IndexData(TypedDict):
+    """What the search had to do to the local index first."""
+
+    revision: str
+    rebuilt: str | None
+    embedded: int
+    removed: int
+    invalid: list[tuple[str, str]]
+    published_index: str | None
+
+
+@with_config(STRICT)
+class ResultData(TypedDict):
+    revision: Annotated[str, Field(description="the fetched commit that was searched")]
+    ref: str
+    total_matched: int
+    truncated: Annotated[bool, Field(description="more documents matched than were returned")]
+    documents: list[DocumentData]
+    invalid_documents: Annotated[list[tuple[str, str]], Field(description="path and reason; not evidence")]
+    unresolved_links: list[str]
+    closed_publications: list[str]
+    instructions: Annotated[str | None, Field(description="the team's guidance, for wording and emphasis only")]
+    unknown_keys: list[str]
+    ranked: bool
+    index: IndexData | None
+
+
+@with_config(STRICT)
+class RetrievedData(IdentityData):
+    metadata: Annotated[dict[str, Any], Field(description="the whole frontmatter")]
+    labels: Annotated[list[str], LABELS_FIELD]
+    revision: str
+    text: Annotated[str, Field(description="the file as committed, or the one section asked for")]
+    branch: str | None
+    pull_request: str | None
+    section: Annotated[str | None, Field(description="the heading of the section returned; null for the file")]
+
+
+def document_data(found: Document | Entry) -> IdentityData:
     """Return a document's identity as plain data."""
     return {"path": found.path, "id": found.id, "title": found.title, "type": found.type, "project": found.project}
 
 
-def result_data(result: SearchResult) -> dict[str, Any]:
+def result_data(result: SearchResult) -> ResultData:
     """Return a search result as plain data: the `--json` output and the MCP `search` result."""
     data = asdict(result)
     data["documents"] = [{**document_data(found.entry), **_without(found, "entry")} for found in result.documents]
     return data
 
 
-def retrieved_data(retrieved: Retrieved) -> dict[str, Any]:
+def retrieved_data(retrieved: Retrieved) -> RetrievedData:
     """Return a retrieved document as plain data: the MCP `get_document` result."""
     found = retrieved.document
     return {**document_data(found), "metadata": found.meta, **_without(retrieved, "document")}

@@ -10,7 +10,9 @@ from typing import Any
 import pytest
 
 from agent_knowledge_base import scaffold
+from agent_knowledge_base.document import Label
 from tests.kit import CONNECTION_FILE, KNOWLEDGE_REPOSITORY, PACKAGE, Workspace, answer, connection
+from tests.paths import SKILLS_ROOT
 from tests.plans import NOTIFICATIONS
 from tests.test_search import PENDING, PENDING_ID, PENDING_PATH, by_name, pending_plan
 
@@ -56,6 +58,25 @@ class TestTools:
                 "get_document": True,
             }
             assert (client.protocol_version == LEGACY_PROTOCOL) == (mode == "legacy")
+
+    async def test_each_tool_says_what_it_returns_and_what_every_label_means_as_the_search_skill_does(
+        self, workspace: Workspace
+    ) -> None:
+        skill = (SKILLS_ROOT / "knowledge-search" / "SKILL.md").read_text()
+
+        async with workspace.mcp_session() as client:
+            tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+
+        documents = tools["search"].output_schema["$defs"]["DocumentData"]["properties"]
+        explained = {
+            "search": documents["labels"]["description"],
+            "get_document": tools["get_document"].output_schema["properties"]["labels"]["description"],
+            "skill": skill,
+        }
+        assert {"sections", "superseded_by", "link"} <= set(documents)
+        assert {
+            where: [str(label) for label in Label if f"`{label}`" not in text] for where, text in explained.items()
+        } == {where: [] for where in explained}
 
     @pytest.mark.parametrize(
         ("arguments", "flags"),
@@ -138,8 +159,9 @@ class TestRefusals:
     @pytest.mark.parametrize(
         ("tool", "arguments", "message"),
         [
-            ("search", {}, "give a question or at least one --term"),
-            ("search", {"terms": [" "]}, "give a question or at least one --term"),
+            ("search", {}, "give a question or at least one term"),
+            ("search", {"terms": [" "]}, "give a question or at least one term"),
+            ("search", {"terms": ["retry"], "statuses": ["drafted"]}, "`drafted` is not a configured status"),
             ("search", {"question": "why is it so"}, "too short or too common"),
             ("search", {"terms": ["retry"], "type": "memo"}, "not a configured document type"),
             ("get_document", {"name": "PLAN-19990101-000000"}, "No document"),

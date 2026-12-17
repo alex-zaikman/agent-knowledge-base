@@ -23,6 +23,16 @@ incompatibly.
   `metadata: null` and no `sections`. The index format is now 3.
 - A `--term` of several words matches them in that order; quotes no longer
   stop the search with an error.
+- The MCP tools publish an output schema, which says what each field and
+  label means, and every result is checked against it. Tool descriptions say
+  when to use each tool, and the evidence rule once per tool. A refusal no
+  longer names a command-line flag or the `list` command; an unknown status
+  is refused with the configured ones instead of matching nothing. Output
+  reads "the team's guidance" where it read "customer guidance".
+- The `knowledge-search` skill triggers on questions about decisions, not
+  on every change to code, shows a sample of the output, and explains every
+  label in one table. The `knowledge-publish` skill no longer runs `init`;
+  setting up is the developer's step.
 - A search result is less than half its former size as JSON. Each document
   lists only the sections that matched, each with an `excerpt`, one line of
   its text, and an `anchor` in place of its `link`; `matched` and `ancestry`

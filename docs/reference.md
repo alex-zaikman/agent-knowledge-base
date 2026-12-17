@@ -183,7 +183,7 @@ Configuration error: <field>: <what is wrong>. Suggested correction: <correction
 > An unknown key is not an error. It is reported and ignored, so a later
 > release can add keys without breaking this one.
 
-Customer guidance in `.knowledge/instructions/publish.md` and `search.md`
+The team's guidance in `.knowledge/instructions/publish.md` and `search.md`
 shapes wording, language, and emphasis. It cannot relax a rule, define an
 approval, select a destination, or change permissions.
 

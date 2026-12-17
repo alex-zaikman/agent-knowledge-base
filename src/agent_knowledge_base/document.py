@@ -45,6 +45,15 @@ class Label(StrEnum):
     NO_APPROVAL_RECORD = "no approval record"
 
 
+# What each label tells an agent to do with a document. Any other label is the document's own status, such as draft.
+LABEL_MEANINGS = {
+    Label.CURRENT: "the decision in force",
+    Label.HISTORICAL: "superseded or deprecated; answer from what replaced it",
+    Label.PENDING: "approved, but its publication pull request is not merged yet; say so",
+    Label.NO_APPROVAL_RECORD: "no approval is recorded; never present it as approved",
+}
+
+
 class State(StrEnum):
     PENDING = "pending review"
     PUBLISHED = "published"

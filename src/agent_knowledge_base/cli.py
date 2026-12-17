@@ -287,7 +287,7 @@ def _search_text(result: search.SearchResult) -> str:
     if not result.documents:
         lines += ["", NO_MATCH_HINT]
     elif result.instructions:
-        lines += ["", "Customer guidance for answering (wording and emphasis only):", result.instructions.strip()]
+        lines += ["", "The team's guidance for answering (wording and emphasis only):", result.instructions.strip()]
     return "\n".join(lines)
 
 
@@ -379,7 +379,7 @@ def _publish(options: argparse.Namespace, parser: argparse.ArgumentParser) -> in
     if options.guidance:
         template, guidance = publish.guidance(options.directory, options.type)
         print(f"Template for `{options.type}`:\n\n{template or 'none'}")
-        print(f"\nCustomer guidance for publishing:\n\n{guidance or 'none'}")
+        print(f"\nThe team's guidance for publishing:\n\n{guidance or 'none'}")
         return 0
     missing = [name for name, value in PUBLISH_NEEDS.items() if not getattr(options, value)]
     if missing:
