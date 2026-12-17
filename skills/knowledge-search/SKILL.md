@@ -32,7 +32,7 @@ reads. It never publishes or edits anything.
 - **Never check whether the command is installed.** Run it. Only if the shell
   answers that `agent-knowledge-base` is not found, stop and tell the
   developer to install it with
-  `uv tool install "agent-knowledge-base @ git+https://github.com/alex-zaikman/agent-knowledge-base@v0.3.0"`.
+  `uv tool install "agent-knowledge-base==0.3.0"`.
 - **When the command stops**, it exits with an error. Do not answer from
   memory or from the code. Write `Not searched: <the command's reason>`,
   repeat its suggested correction, and end the run.

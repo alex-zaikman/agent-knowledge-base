@@ -42,7 +42,7 @@ there is no connection, repeat the `init` command it suggests and stop.
 - **Never check whether the command is installed.** Run it. Only if the shell
   answers that `agent-knowledge-base` is not found, stop and tell the
   developer to install it with
-  `uv tool install "agent-knowledge-base @ git+https://github.com/alex-zaikman/agent-knowledge-base@v0.3.0"`.
+  `uv tool install "agent-knowledge-base==0.3.0"`.
 - **The result block is the command's output**, relayed unchanged. See
   [Result](#result).
 
