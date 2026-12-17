@@ -40,6 +40,7 @@ You need Git, Python 3.11 or later, [uv](https://docs.astral.sh/uv/), and
 ```sh
 just check        # lint, format check, and deterministic tests, under a minute
 just ci           # what CI runs: check, build, and lint the workflows and the doc links
+just diagrams     # after changing a diagram in the README: draw its picture again (needs Node.js)
 just test-model   # search with the real embedding model; downloads it once
 just test-agent   # paid tests that run a real agent; needs the Claude Code CLI
 ```

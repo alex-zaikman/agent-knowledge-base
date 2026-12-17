@@ -78,10 +78,10 @@ path = "README.md"
 pattern = '> \[!NOTE\]\n'
 replacement = ""
 
-# PyPI draws no Mermaid diagram.
+# PyPI draws no Mermaid diagram, so it shows the picture `just diagrams` drew of each one.
 [[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
-pattern = '(?s)```mermaid\n.*?\n```\n'
-replacement = "_The diagram is in the [README on GitHub](README.md#how-it-works)._\n"
+pattern = '(?s)<!-- diagram: (\S+) \| (.+?) -->\n```mermaid\n.*?\n```\n'
+replacement = '![\2](https://raw.githubusercontent.com/alex-zaikman/agent-knowledge-base/v$HFPR_VERSION/docs/images/\1.png)\n'
 
 # A relative link points at the file in the release that was installed.
 [[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
