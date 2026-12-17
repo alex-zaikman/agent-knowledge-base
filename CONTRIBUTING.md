@@ -55,6 +55,24 @@ npx skills@1.10.1 install    # restore them from skills-lock.json
 npx skills@1.10.1 update -p  # move the project's copies forward
 ```
 
+## Releasing
+
+One `vMAJOR.MINOR.PATCH` tag covers the package, both skills, and the index
+workflow. Only the maintainer releases.
+
+1. In one pull request, set the new version in `pyproject.toml`, both skills'
+   `metadata.version`, and every install command, and turn the changelog's
+   "Unreleased" into that version. `just check` fails until they all agree.
+2. Merge it, then push the tag on that commit: `git tag v0.3.0 && git push origin v0.3.0`.
+3. The [release workflow](.github/workflows/release.yml) runs `just ci`, refuses
+   a tag that does not name the package version, and waits for approval in the
+   `pypi` environment. Approve it, and it uploads the files it checked.
+
+To rehearse, start the workflow by hand: it uploads to TestPyPI and never to
+PyPI. Publishing uses PyPI trusted publishing, so no token is stored anywhere.
+A version that is on PyPI can never be replaced; fix a mistake with a new
+patch release.
+
 ## License
 
 Contributions are accepted under the [Apache License, Version 2.0](LICENSE), as
