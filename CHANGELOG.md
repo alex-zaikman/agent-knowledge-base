@@ -7,6 +7,8 @@ incompatibly.
 
 ## Unreleased
 
+## 0.3.2
+
 - The PyPI page shows the README's two diagrams as pictures. `just diagrams`
   draws them from the README, and `just ci` fails when a diagram changed
   since its picture was drawn.
