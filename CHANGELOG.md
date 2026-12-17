@@ -7,9 +7,11 @@ incompatibly.
 
 ## Unreleased
 
+## 0.3.0
+
 - A release workflow publishes a version tag to PyPI through trusted
   publishing, after `just ci` and the maintainer's approval. A manual run
-  rehearses on TestPyPI. Nothing is on PyPI yet.
+  rehearses on TestPyPI. This is the first version published to PyPI.
 - `CONTRIBUTING.md`, `SECURITY.md`, and `docs/usage.md` say how to contribute,
   how to report a vulnerability privately, and how to use the tools day to
   day. `just ci` also checks that every relative link in the Markdown
