@@ -1,9 +1,37 @@
 [project]
 name = "agent-knowledge-base"
 version = "0.3.0"
-description = "Publish approved plans to a Git knowledge repository and search them."
-readme = "README.md"
+description = "Save approved plans in Git so coding agents can find the reasoning behind a decision."
+dynamic = ["readme"]  # README.md, rewritten for PyPI below
 license = "Apache-2.0"
+authors = [{ name = "Alexander Zaikman" }]
+keywords = [
+    "adr",
+    "agent-skills",
+    "ai-agents",
+    "coding-agents",
+    "decision-records",
+    "git",
+    "knowledge-base",
+    "lancedb",
+    "mcp",
+    "semantic-search",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Software Development :: Documentation",
+    "Topic :: Software Development :: Version Control :: Git",
+    "Topic :: Text Processing :: Indexing",
+]
 requires-python = ">=3.11,<3.15"  # onnxruntime has no 3.15 wheels yet
 dependencies = [
     # Exact: its code pools and normalizes the vectors, so the release that indexed must be the one that asks.
@@ -19,6 +47,13 @@ dependencies = [
     "typing-extensions>=4.14,<5",
 ]
 
+[project.urls]
+Homepage = "https://github.com/alex-zaikman/agent-knowledge-base"
+Documentation = "https://github.com/alex-zaikman/agent-knowledge-base/blob/main/docs/setup.md"
+Changelog = "https://github.com/alex-zaikman/agent-knowledge-base/blob/main/CHANGELOG.md"
+Issues = "https://github.com/alex-zaikman/agent-knowledge-base/issues"
+Source = "https://github.com/alex-zaikman/agent-knowledge-base"
+
 [project.scripts]
 agent-knowledge-base = "agent_knowledge_base.cli:main"
 
@@ -28,8 +63,30 @@ mcp = [
 ]
 
 [build-system]
-requires = ["hatchling>=1.33,<2"]
+requires = ["hatchling>=1.33,<2", "hatch-fancy-pypi-readme>=25.1,<26"]
 build-backend = "hatchling.build"
+
+# PyPI renders plain Markdown and resolves no relative link, so the README is adapted when the package is built.
+[tool.hatch.metadata.hooks.fancy-pypi-readme]
+content-type = "text/markdown"
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.fragments]]
+path = "README.md"
+
+# A GitHub callout marker would show as text.
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '> \[!NOTE\]\n'
+replacement = ""
+
+# PyPI draws no Mermaid diagram.
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '(?s)```mermaid\n.*?\n```\n'
+replacement = "_The diagram is in the [README on GitHub](README.md#how-it-works)._\n"
+
+# A relative link points at the file in the release that was installed.
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '\]\((?!https?://|#)([^)]+)\)'
+replacement = '](https://github.com/alex-zaikman/agent-knowledge-base/blob/v$HFPR_VERSION/\1)'
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/agent_knowledge_base"]
@@ -37,6 +94,7 @@ packages = ["src/agent_knowledge_base"]
 [dependency-groups]
 dev = [
     "actionlint-py>=1.7,<2",
+    "hatch-fancy-pypi-readme>=25.1,<26",
     "pytest>=8",
     "pytest-randomly>=3.15",
     "pytest-xdist>=3.6",

@@ -22,6 +22,7 @@ RELEASE_TAG = "RELEASE_TAG"
 RELEASE_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "release.yml"
 # The package from PyPI (`==`), with or without an extra, and the skills from the Git tag (`@v`).
 INSTALL_TAG = re.compile(r"agent-knowledge-base(?:\[\w+\])?(?:==|@v)(\d+\.\d+\.\d+)")
+LINK_TARGET = re.compile(r"\]\(([^)]+)\)")
 INSTALL_GUIDES = [
     REPO_ROOT / "README.md",
     REPO_ROOT / "docs" / "setup.md",
@@ -70,6 +71,14 @@ class TestReleaseVersion:
         assert {name for name, job in jobs.items() if "id-token" in job["permissions"]} == {"publish"}
         assert (jobs["publish"]["needs"], "environment" in jobs["publish"]) == ("build", True)
         assert all(command.startswith("just ") for command in commands), commands
+
+    def test_the_page_pypi_shows_has_only_what_pypi_can_render(self) -> None:
+        page = subprocess.run(
+            [sys.executable, "-m", "hatch_fancy_pypi_readme"], cwd=REPO_ROOT, capture_output=True, text=True, check=True
+        ).stdout
+        relative = [target for target in LINK_TARGET.findall(page) if not target.startswith(("https://", "#"))]
+
+        assert (relative, "```mermaid" in page, "[!NOTE]" in page) == ([], False, False)
 
     def test_the_install_check_installs_from_the_repository_the_package_names(self) -> None:
         script = (REPO_ROOT / "scripts" / "install-check.sh").read_text()
