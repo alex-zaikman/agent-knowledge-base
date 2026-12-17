@@ -1,6 +1,6 @@
 [project]
 name = "agent-knowledge-base"
-version = "0.3.0"
+version = "0.3.1"
 description = "Save approved plans in Git so coding agents can find the reasoning behind a decision."
 dynamic = ["readme"]  # README.md, rewritten for PyPI below
 license = "Apache-2.0"

@@ -63,7 +63,7 @@ workflow. Only the maintainer releases.
 1. In one pull request, set the new version in `pyproject.toml`, both skills'
    `metadata.version`, and every install command, and turn the changelog's
    "Unreleased" into that version. `just check` fails until they all agree.
-2. Merge it, then push the tag on that commit: `git tag v0.3.0 && git push origin v0.3.0`.
+2. Merge it, then push the tag on that commit: `git tag -a vX.Y.Z -m "agent-knowledge-base X.Y.Z" && git push origin vX.Y.Z`.
 3. The [release workflow](.github/workflows/release.yml) runs `just ci`, refuses
    a tag that does not name the package version, and waits for approval in the
    `pypi` environment. Approve it, and it uploads the files it checked.
