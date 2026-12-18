@@ -26,11 +26,13 @@ Now the reviewer can check the actual requirement. Does each dropped notificatio
 
 ## How it works
 
-<!-- diagram: how-it-works | An approved plan reaches Git through review. A later question retrieves a passage with a commit link. -->
+The default workflow uses a pull request. A later search can also find unmerged plans, labelled `pending review`.
+
+<!-- diagram: how-it-works | An approved plan reaches Git through review. A later question retrieves a passage with its Git revision. -->
 ```mermaid
 flowchart LR
-    A("Approve a plan") --> B("Review the PR") --> C("Merge the plan")
-    D("Ask a question") --> E("Search the plans") --> F("Read the source")
+    A("Approve a plan") --> B("Push a branch") --> C("Review and merge")
+    D("Ask a question") --> E("Search the plans") --> F("Check the citation")
     class A,D start
     class B,E action
     class C,F result
@@ -42,7 +44,7 @@ flowchart LR
 
 ## Try it in your workflow
 
-In Claude Code and Cursor, use the slash commands below. In Codex, use `$knowledge-search` and `$knowledge-publish`.
+In Claude Code and Cursor, use the slash commands below. In the Codex CLI or IDE extension, use `$knowledge-search` and `$knowledge-publish`.
 
 | When | Ask your agent |
 | --- | --- |
@@ -73,13 +75,13 @@ agent-knowledge-base search --term PLAN-20261102-f34cd1
 
 ## What you control
 
-- **Approval.** The publish command checks the approved text against its hash. With the GitHub CLI signed in, the default workflow opens a pull request. Otherwise, you get a branch and a link to open it yourself.
+- **Approval.** The publish command checks the approved text against its hash. On GitHub, the default workflow opens a pull request through the signed-in GitHub CLI. Without it, you get a branch and a link to open the PR yourself. Other Git hosts get the branch only.
 - **Storage.** Plans stay in Git as Markdown. Search runs locally with a downloaded model. No hosted search service is required. [How search works](docs/search.md)
-- **Evidence.** The index ranks passages. Git supplies the text. [Result labels](docs/reference.md#results) distinguish current decisions, historical ones, pending reviews and missing approval records.
+- **Evidence.** Search ranks documents by their matching passages. Git supplies the text. [Result labels](docs/reference.md#results) distinguish current decisions, historical ones, pending reviews and missing approval records.
 
 ## How well does search work?
 
-In a [test run with the real model](https://github.com/alex-zaikman/agent-knowledge-base/actions/runs/50029109908), all nine document IDs ranked their own plan first. For at least eight of nine questions phrased differently from the titles, the expected plan appeared in the first five results. The [test at that revision](https://github.com/alex-zaikman/agent-knowledge-base/blob/1378d0fb5cf4e36e5e79bd0bfc730a283c959c59/tests/test_model.py) measures retrieval. Answer accuracy and time saved remain unmeasured.
+In a [test run with the real model](https://github.com/alex-zaikman/agent-knowledge-base/actions/runs/50029109908), all nine document IDs ranked their own plan first. For at least eight of nine questions phrased differently from the titles, the expected plan appeared in the first five results. The [test at that revision](https://github.com/alex-zaikman/agent-knowledge-base/blob/1378d0fb5cf4e36e5e79bd0bfc730a283c959c59/tests/test_model.py) measures retrieval. It doesn’t measure answer accuracy or time saved.
 
 [Research and limitations](docs/search.md#why-save-the-reasoning) · [Configuration reference](docs/reference.md) · [Automation examples](examples/README.md)
 

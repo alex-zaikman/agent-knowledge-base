@@ -1,11 +1,13 @@
 # How search works
 
-A search fetches the knowledge repository and updates the local index to match the fetched commit. LanceDB combines keyword and vector search to rank passages. The command reads the text from Git at that commit, so a citation still points to the version the agent read after the branch moves on.
+Search fetches the configured branch and publication branches, then updates the local index. For a question in plain language, it combines keyword and vector results from LanceDB to rank documents. A `--term` lookup on its own uses keyword search only.
+
+The command reads matching text from Git. Each result identifies the commit that supplied the text. On GitHub, it also links to the file at that commit. For a plan marked `pending review`, that’s the publication branch’s commit.
 
 ```mermaid
 flowchart LR
-    A("Git repository") --> B("Fetch a revision") --> C("Cite the commit")
-    D("CI index<br/>(optional)") -.-> E("Update index") --> F("Rank passages")
+    A("Git repository") --> B("Fetch branches") --> C("Read and cite")
+    D("CI index<br/>(optional)") -.-> E("Update index") --> F("Rank documents")
     B --> E
     F --> C
     class A,D start
@@ -17,7 +19,7 @@ flowchart LR
     linkStyle default stroke:#58869a,stroke-width:2px
 ```
 
-On a new machine, the first search can use an [index published by CI](setup.md#publish-the-search-index-from-ci). Without one, the command builds the index locally. Later searches embed only changed documents. See [setup](setup.md#before-you-start) for the model download and platform requirements.
+On a new machine, the first search can use an [index published by CI](setup.md#publish-the-search-index-from-ci). Without one, the command builds the index locally. With a compatible index, later searches embed only new or changed documents. Changing the model or a setting such as the default document status triggers a rebuild. See [setup](setup.md#before-you-start) for the model download and platform requirements.
 
 ## Why save the reasoning?
 
