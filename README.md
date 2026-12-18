@@ -8,7 +8,7 @@
 
 [Get started](docs/setup.md) · [Try the prompts](docs/usage.md) · [Connect via MCP](docs/mcp.md) · [Releases](CHANGELOG.md)
 
-![One coding agent saves an approved plan in Git and another finds it in a later session.](docs/images/decision-handoff.jpg)
+![Coding agents depicted as scribes at the Library of Alexandria save and retrieve an approved plan in Git.](docs/images/decision-handoff.jpg)
 
 ## Should we add a retry?
 
