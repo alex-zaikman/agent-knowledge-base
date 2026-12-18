@@ -3,19 +3,18 @@
 A search fetches the knowledge repository and updates the local index to match the fetched commit. LanceDB combines keyword and vector search to rank passages. The command reads the text from Git at that commit, so a citation still points to the version the agent read after the branch moves on.
 
 ```mermaid
-flowchart TB
-    subgraph github["GitHub: your knowledge repository"]
-        MAIN[("Main branch<br/>approved Markdown")]
-        ART[("Published index<br/>built by CI on every push")]
-    end
-    subgraph cache["Cache on your machine"]
-        CLONE[("Local clone<br/>at the fetched commit")]
-        IDX[("Local index<br/>embeds only what changed")]
-    end
-    MAIN -->|git fetch| CLONE
-    ART -.->|first use| IDX
-    CLONE -->|supplies the text| SEARCH["search command<br/>answers cite the commit"]
-    IDX -->|ranks passages| SEARCH
+flowchart LR
+    A("Git repository") --> B("Fetch a revision") --> C("Cite the commit")
+    D("CI index<br/>(optional)") -.-> E("Update index") --> F("Rank passages")
+    B --> E
+    F --> C
+    class A,D start
+    class B,E action
+    class C,F result
+    classDef start fill:#102846,stroke:#397799,color:#fff4d6,stroke-width:2px
+    classDef action fill:#e1ebf8,stroke:#7294bb,color:#132945,stroke-width:2px
+    classDef result fill:#cff5eb,stroke:#399788,color:#073b40,stroke-width:2px
+    linkStyle default stroke:#58869a,stroke-width:2px
 ```
 
 On a new machine, the first search can use an [index published by CI](setup.md#publish-the-search-index-from-ci). Without one, the command builds the index locally. Later searches embed only changed documents. See [setup](setup.md#before-you-start) for the model download and platform requirements.

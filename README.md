@@ -8,8 +8,6 @@
 
 [Get started](docs/setup.md) · [Try the prompts](docs/usage.md) · [Connect via MCP](docs/mcp.md) · [Releases](CHANGELOG.md)
 
-![Coding agents depicted as scribes at the Library of Alexandria save and retrieve an approved plan in Git.](docs/images/decision-handoff.jpg)
-
 ## Should we add a retry?
 
 A new agent spots a failed status notification that gets logged and dropped. Before changing the code, ask it to check the plan.
@@ -24,8 +22,6 @@ A new agent spots a failed status notification that gets logged and dropped. Bef
 >
 > [Read the sample plan at the cited revision](https://github.com/alex-zaikman/agent-knowledge-base/blob/1378d0fb5cf4e36e5e79bd0bfc730a283c959c59/tests/sample_collection/plans/PLAN-20261102-f34cd1.md#alternatives-considered)
 
-![Without context, the agent considers adding a retry. With the plan, it checks the delivery log.](docs/images/notification-review.jpg)
-
 Now the reviewer can check the actual requirement. Does each dropped notification log a warning with its delivery ID?
 
 ## How it works
@@ -33,14 +29,15 @@ Now the reviewer can check the actual requirement. Does each dropped notificatio
 <!-- diagram: how-it-works | An approved plan reaches Git through review. A later question retrieves a passage with a commit link. -->
 ```mermaid
 flowchart LR
-    A("Approved plan") -->|Publish for review| B("Pull request")
-    B -->|Merge| C[("Markdown<br/>in Git")]
-    D("New session") -->|Search| C
-    C -->|Cite| E("Decision +<br/>commit link")
-    classDef git fill:#12524b,color:#fff,stroke:#12524b
-    classDef result fill:#d1fae5,color:#064e3b,stroke:#059669
-    class C git
-    class E result
+    A("Approve a plan") --> B("Review the PR") --> C("Merge the plan")
+    D("Ask a question") --> E("Search the plans") --> F("Read the source")
+    class A,D start
+    class B,E action
+    class C,F result
+    classDef start fill:#102846,stroke:#397799,color:#fff4d6,stroke-width:2px
+    classDef action fill:#e1ebf8,stroke:#7294bb,color:#132945,stroke-width:2px
+    classDef result fill:#cff5eb,stroke:#399788,color:#073b40,stroke-width:2px
+    linkStyle default stroke:#58869a,stroke-width:2px
 ```
 
 ## Try it in your workflow
