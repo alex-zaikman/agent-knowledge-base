@@ -64,7 +64,7 @@ Prefer the command line? From a connected repository, try a question in your own
 
 ```sh
 agent-knowledge-base list
-agent-knowledge-base search "How long can a user stay idle before being logged out?"
+agent-knowledge-base search "Why don’t we retry failed status notifications?"
 agent-knowledge-base search --term PLAN-20261102-f34cd1
 ```
 
