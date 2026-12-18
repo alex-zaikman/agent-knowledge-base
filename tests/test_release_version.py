@@ -80,7 +80,13 @@ class TestReleaseVersion:
 
         assert (relative, "```mermaid" in page, "[!NOTE]" in page) == ([], False, False)
         readme = (REPO_ROOT / "README.md").read_text()
-        assert page.count("![") == readme.count("![") + readme.count("```mermaid")
+        illustrations = re.findall(r"!\[[^\]]*\]\((docs/images/[^)]+)\)", readme)
+        diagrams = re.findall(r"<!-- diagram: (\S+)", readme)
+        # The preview CLI substitutes a placeholder version. The wheel uses its release tag.
+        raw = re.escape(f"https://raw.githubusercontent.com/{scaffold.SOURCE_REPOSITORY}/v")
+        images = re.findall(rf"!\[[^\]]*\]\({raw}[\d.]+/(docs/images/[^)]+)\)", page)
+        assert sorted(images) == sorted(illustrations + [f"docs/images/{name}.png" for name in diagrams])
+        assert page.count("![") == readme.count("![") + len(diagrams)
 
     def test_the_install_check_installs_from_the_repository_the_package_names(self) -> None:
         script = (REPO_ROOT / "scripts" / "install-check.sh").read_text()

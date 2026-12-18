@@ -81,7 +81,12 @@ replacement = ""
 # PyPI draws no Mermaid diagram, so it shows the picture `just diagrams` drew of each one.
 [[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
 pattern = '(?s)<!-- diagram: (\S+) \| (.+?) -->\n```mermaid\n.*?\n```\n'
-replacement = '![\2](https://raw.githubusercontent.com/alex-zaikman/agent-knowledge-base/v$HFPR_VERSION/docs/images/\1.png)\n'
+replacement = '![\2](docs/images/\1.png)\n'
+
+# Images need the file itself, before the link rule below points readers to GitHub's HTML view.
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '(!\[[^\]]*\]\()(docs/images/[^)]+)\)'
+replacement = '\1https://raw.githubusercontent.com/alex-zaikman/agent-knowledge-base/v$HFPR_VERSION/\2)'
 
 # A relative link points at the file in the release that was installed.
 [[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]

@@ -8,6 +8,8 @@
 
 [Get started](docs/setup.md) · [Try the prompts](docs/usage.md) · [Connect via MCP](docs/mcp.md) · [Releases](CHANGELOG.md)
 
+![One coding agent saves an approved plan in Git and another finds it in a later session.](docs/images/decision-handoff.jpg)
+
 ## Should we add a retry?
 
 A new agent spots a failed status notification that gets logged and dropped. Before changing the code, ask it to check the plan.
@@ -22,7 +24,11 @@ A new agent spots a failed status notification that gets logged and dropped. Bef
 >
 > [Read the sample plan at the cited revision](https://github.com/alex-zaikman/agent-knowledge-base/blob/1378d0fb5cf4e36e5e79bd0bfc730a283c959c59/tests/sample_collection/plans/PLAN-20261102-f34cd1.md#alternatives-considered)
 
-That changes the review question. Does each dropped notification log a warning with its delivery ID?
+![Without context, the agent considers adding a retry. With the plan, it checks the delivery log.](docs/images/notification-review.jpg)
+
+Now the reviewer can check the actual requirement. Does each dropped notification log a warning with its delivery ID?
+
+## How it works
 
 <!-- diagram: how-it-works | An approved plan reaches Git through review. A later question retrieves a passage with a commit link. -->
 ```mermaid
