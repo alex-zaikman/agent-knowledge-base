@@ -71,6 +71,7 @@ DRAFT_PLAN = (
 )
 
 PLAN_WITHOUT_TEMPLATE_SECTIONS = APPROVED_PLAN[: APPROVED_PLAN.index("## Constraints")]
+PLAN_WITH_NA_SECTIONS = PLAN_WITHOUT_TEMPLATE_SECTIONS + "## Constraints\n\nn/a\n\n## Consequences\n\nn/a\n"
 
 NOTIFICATIONS = sample_document("Best-effort delivery of status notifications")
 NOTIFICATIONS_FILE = (SAMPLE_COLLECTION / NOTIFICATIONS.path).read_text()

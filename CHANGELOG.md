@@ -7,6 +7,11 @@ incompatibly.
 
 ## Unreleased
 
+- A required publication field can be recorded as `n/a` when the developer
+  says to record `n/a`. A missing template section can be added with body
+  `n/a` and approved again. The command still refuses a missing value or
+  heading, and the agent still never invents `n/a` or adds the sections.
+
 ## 0.3.2
 
 - The PyPI page shows the README's two diagrams as pictures. `just diagrams`

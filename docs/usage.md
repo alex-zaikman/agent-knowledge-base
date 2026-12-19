@@ -20,6 +20,10 @@ When a plan is final, tell the agent so and ask it to publish:
   [The states a publication reports](setup.md#4-publish-and-search).
 - To amend or replace a published plan, say which one. To retire one, edit
   its status. [Change or retire a published document](setup.md#change-or-retire-a-published-document).
+- When a required field or template section does not apply, say to record
+  `n/a`. The agent never invents that value. A missing template heading still
+  has to be added to the text and approved again.
+  [What counts as approved](setup.md#what-counts-as-approved).
 
 ## Find a decision
 

@@ -127,8 +127,8 @@ that sets it gets only the types it lists. Inside `lifecycle`, `publish`, and
 | `documents.<type>` | The key matches `[a-z][a-z0-9-]*`. |
 | `documents.<type>.directory` | Required. A relative path with no `..` segment, outside `.knowledge`, and not equal to or nested in another type's directory. |
 | `documents.<type>.path` | Optional. Where a new document goes inside the directory; see [File layout](#file-layout). |
-| `documents.<type>.template` | Optional. A path under `.knowledge/` that exists on the ref branch. A text published as this type must have the template's level-two headings. |
-| `documents.<type>.required_metadata` | Optional. A list of frontmatter fields a new document of this type must carry. |
+| `documents.<type>.template` | Optional. A path under `.knowledge/` that exists on the ref branch. A text published as this type must have the template's level-two headings. A section that does not apply still needs its heading; its body may be `n/a`. |
+| `documents.<type>.required_metadata` | Optional. A list of frontmatter fields a new document of this type must carry. A field may be recorded as `n/a` when the developer says to record `n/a`. |
 | `lifecycle.statuses` | Not empty, no value twice. |
 | `lifecycle.default_status` | One of `statuses`. |
 | `lifecycle.current` | Not empty. Every value is in `statuses`. |

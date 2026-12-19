@@ -31,7 +31,8 @@ there is no connection, repeat the `init` command it suggests and stop.
   command as a file. When the command says the text lacks something, the
   developer changes it and approves it again.
 - **Never invent a value.** A missing issue, source, or other required field
-  is a question for the developer.
+  is a question for the developer. Pass `n/a` only when they say to record
+  `n/a`. A statement that the field is missing is not that instruction.
 - **Only the command writes to the knowledge repository.** Do not run Git or
   `gh` against it yourself, and never look for another way in when the
   command stops.
@@ -79,7 +80,9 @@ Publication goes ahead only on one of these two:
   not approved.
 
 Read the text once. Whatever the approval, it does not pass the gate when it
-is marked as a draft, or has unanswered open questions or placeholders.
+is marked as a draft, or has unanswered open questions or placeholders. A
+developer-approved section whose body is `n/a` records that the section does
+not apply; that is not an unanswered placeholder.
 
 When the gate does not pass, do not run `publish`. Say that nothing was
 published, and ask the developer to confirm that the text with the printed
@@ -94,9 +97,9 @@ add only the flags below that apply:
 | Flag | Value |
 | --- | --- |
 | `--type` | In place of `TYPE`: the document type the developer names, else `plan`. |
-| `--source` | In place of `URL`: the URL of the approved text or of its tracker issue. When none is known, ask. |
+| `--source` | In place of `URL`: the URL of the approved text or of its tracker issue. When none is known, ask. If the developer says to record `n/a`, pass `n/a`. |
 | `--approved-by` | Only a name the developer stated, and only when the printed command has none. Otherwise the command records the signed-in account. |
-| `--issue` | The tracker identifier exactly as the developer wrote it (`issue 42` gives `42`), when they gave one and the source is not an issue URL. |
+| `--issue` | The tracker identifier exactly as the developer wrote it (`issue 42` gives `42`), when they gave one and the source is not an issue URL. If they say to record `n/a`, pass `n/a`. |
 | `--title` | Only when the text has no level-one heading. |
 | `--tag` | Tags the developer asked for. |
 | `--id` | Only an ID the developer asked for. |
@@ -115,8 +118,8 @@ reason, and only in these ways:
 | Reason | What to do |
 | --- | --- |
 | The source already has published documents | The text amends one of them and the outcome is the same: run again with `--revises <id>`. The outcome changed: run again with `--supersedes <id>`. Decide from what the developer said. When they did not say, or more than one document is listed, ask which is meant. |
-| A required field has no value | Ask the developer for it. Never derive one. |
-| The text lacks the template's sections | Tell the developer which sections. Do not add them. |
+| A required field has no value | Ask the developer for it. If they say to record `n/a`, run again with `n/a`. Never derive one. |
+| The text lacks the template's sections | Tell the developer which sections. They may add each missing heading with body `n/a` and approve the text again. Do not add them. |
 | The hash differs from the approved hash | The text changed after its approval. Ask the developer to approve it as it is now. |
 | Write access, a conflict, a closed pull request, the configuration, or the connection | Report it with the command's suggested correction. Do not retry and do not try another route. |
 

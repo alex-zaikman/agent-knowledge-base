@@ -239,7 +239,10 @@ def _check_template(template: str | None, text: str) -> None:
     if missing:
         raise DocumentError(
             f"The text lacks the template's sections: {', '.join(missing)}",
-            suggestion="Have the developer add the sections and approve the text again; never add them yourself",
+            suggestion=(
+                "Have the developer add the sections and approve the text again, "
+                "using `n/a` as the body of a section that does not apply; never add them yourself"
+            ),
         )
 
 
@@ -392,7 +395,10 @@ def _check_required(frontmatter: Any, required: tuple[str, ...]) -> None:
         raise KnowledgeError(
             f"The configuration requires `{missing[0]}` for this document type, and none was given",
             field=missing[0],
-            suggestion=f"Ask the developer for it and pass --{missing[0]} or --meta {missing[0]}=VALUE; never invent one",
+            suggestion=(
+                f"Ask the developer for it and pass --{missing[0]} or --meta {missing[0]}=VALUE, "
+                "or `n/a` if they say to record `n/a`; never invent one"
+            ),
         )
 
 
