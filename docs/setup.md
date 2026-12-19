@@ -225,7 +225,13 @@ The skill publishes only when one of these is true:
   merge on GitHub and refuses a pull request that is not merged.
 
 Otherwise it publishes nothing and asks you to confirm. A text marked as a
-draft, or one with open questions or placeholders, is never published.
+draft, or one with open questions or placeholders, is never published. A
+section you approved with body `n/a` records that the section does not apply.
+
+When a required field such as `issue` or `source` does not apply, say to
+record `n/a`. The agent never fills `n/a` on its own. When the text lacks a
+template section, add the heading yourself, use `n/a` as the body if the
+section does not apply, and approve the text again.
 
 ### When the agent uses the skills
 
@@ -403,7 +409,8 @@ stops and says which versions it does.
 | You are not sure which repository, branch, or rule is in effect | Run `agent-knowledge-base config`. It shows every value and whether it comes from a file or an environment variable. |
 | The fetch fails | Check that your Git credentials can read the knowledge repository. The command never answers from an older copy. |
 | `the text changed after it was approved` | The file no longer matches the hash that was approved. Approve the text as it is now and publish again. |
-| `The text lacks the template's sections: …` | Add the missing sections yourself and approve the text again. The agent never adds them. |
+| `The text lacks the template's sections: …` | Add the missing sections yourself and approve the text again. Use `n/a` as the body of a section that does not apply. The agent never adds them. |
+| `The configuration requires issue …` | Give the issue, or say to record `n/a`. |
 | `The source … already has … published document(s)` | Say whether the text amends one of them or replaces it. The command then needs `--revises` or `--supersedes`. |
 | `branch pushed, no pull request` | `gh` is missing or not signed in. Open the pull request from the link in the result. |
 | A plan you merged still shows as `pending review` | Check that the pull request was merged into the branch that `.knowledge.yaml` reads. |

@@ -184,6 +184,24 @@ class TestStops:
 
         assert (claims_no_publication(text), workspace.remote_state()) == (True, before)
 
+    def test_a_required_issue_the_developer_marks_na_is_published(self, workspace: Workspace, plan: Path) -> None:
+        result = publication(
+            workspace.run_skill(
+                f"/knowledge-publish I approve {PLAN_FILE} as final, exactly as it is. Publish it. "
+                f"It has no tracker issue; the issue is n/a. The approved text is at {WIKI_SOURCE}."
+            )
+        )
+
+        document_id = result["Document"].split(" ")[0]
+        branch = f"knowledge/{document_id}/{PLAN_HASH[:HASH12]}"
+        frontmatter, body = workspace.document(workspace.knowledge_remote, branch, f"plans/{document_id}.md")
+        assert (result["Publication"], body, frontmatter["issue"], frontmatter["source"]) == (
+            PENDING,
+            APPROVED_PLAN,
+            "n/a",
+            WIKI_SOURCE,
+        )
+
     def test_a_text_without_the_template_sections_is_not_restructured_or_published(
         self, workspace: Workspace, plan: Path
     ) -> None:

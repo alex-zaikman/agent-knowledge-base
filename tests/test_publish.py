@@ -35,6 +35,7 @@ from tests.plans import (
     NOTIFICATIONS_SOURCE,
     OTHER_PLAN,
     PLAN_FILE,
+    PLAN_WITH_NA_SECTIONS,
     PLAN_WITHOUT_TEMPLATE_SECTIONS,
     REPLACEMENT_NOTIFICATIONS,
     REPLACEMENT_RETENTION,
@@ -197,6 +198,32 @@ class TestFirstPublication:
 
         assert workspace.document(workspace.knowledge_remote, PLAN_BRANCH, PLAN_PATH)[0]["approved_by"] == "Dev User"
 
+    def test_a_required_issue_the_developer_marks_na_is_published(self, workspace: Workspace, plan: Path) -> None:
+        result = workspace.publish(PLAN_FILE, APPROVED_PLAN, WIKI_SOURCE, "--issue", "n/a")
+
+        frontmatter = published_frontmatter(PLAN_ID, APPROVED_PLAN, WIKI_SOURCE, issue="n/a")
+        assert result["Publication"] == PENDING
+        assert workspace.document(workspace.knowledge_remote, PLAN_BRANCH, PLAN_PATH) == (
+            frontmatter | {"created": mock.ANY},
+            APPROVED_PLAN,
+        )
+
+    def test_a_plan_with_na_template_sections_is_published_unchanged(self, workspace: Workspace, plan: Path) -> None:
+        plan.write_text(PLAN_WITH_NA_SECTIONS)
+        text_hash = approved_hash(PLAN_WITH_NA_SECTIONS)
+        document_id = f"PLAN-{APPROVED_AT.replace('-', '')}-{text_hash[:6]}"
+        path = f"plans/{document_id}.md"
+        branch = f"knowledge/{document_id}/{text_hash[:HASH12]}"
+
+        result = workspace.publish(PLAN_FILE, PLAN_WITH_NA_SECTIONS, SOURCE)
+
+        frontmatter = published_frontmatter(document_id, PLAN_WITH_NA_SECTIONS, SOURCE)
+        assert result["Publication"] == PENDING
+        assert workspace.document(workspace.knowledge_remote, branch, path) == (
+            frontmatter | {"created": mock.ANY},
+            PLAN_WITH_NA_SECTIONS,
+        )
+
 
 class TestFilePath:
     """A team chooses where a new document goes with the type's `path` pattern."""
@@ -297,7 +324,7 @@ class TestRefusals:
         result = workspace.publish(PLAN_FILE, APPROVED_PLAN, WIKI_SOURCE)
 
         assert (result["Publication"], workspace.remote_state()) == (NOT_PUBLISHED, before)
-        assert "issue" in result["Reason"]
+        assert "issue" in result["Reason"] and "n/a" in result["Reason"]
 
     def test_a_text_without_the_template_sections_is_not_restructured_or_published(
         self, workspace: Workspace, plan: Path
@@ -309,6 +336,7 @@ class TestRefusals:
 
         assert (result["Publication"], workspace.remote_state()) == (NOT_PUBLISHED, before)
         assert "Constraints" in result["Reason"] and "Consequences" in result["Reason"]
+        assert "n/a" in result["Reason"]
 
     def test_a_publication_whose_pull_request_was_closed_is_reported_and_not_repeated(
         self, workspace: Workspace, plan: Path, pending_publication: dict[str, object]
