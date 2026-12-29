@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from importlib.metadata import version
 from pathlib import Path
+from typing import Any
 
 from agent_knowledge_base import config, document, resources, yamlio
-from agent_knowledge_base.connection import CONNECTION_FILE
+from agent_knowledge_base.connection import CONNECTION_FILE, require_own_repository
 from agent_knowledge_base.errors import ConfigurationError, DocumentError, KnowledgeError
 from agent_knowledge_base.git import Git, GitError
 
@@ -22,6 +24,11 @@ INSTRUCTION_FILES = ("AGENTS.md", "CLAUDE.md")
 WORKFLOW_HEADING = "## Knowledge base"
 INDEX_WORKFLOW = ".github/workflows/knowledge.yml"
 KEEP_FILE = ".gitkeep"
+# The types `init` adds on request. A type is on when the configuration defines it; these are off in the starter.
+OPTIONAL_TYPES: dict[str, dict[str, Any]] = {
+    "plan": {"directory": "plans", "required_metadata": ["project", "issue", "status"]},
+    "doc": {"directory": "docs"},
+}
 CREATED, KEPT, DIFFERS, CONFLICT = "created", "kept", "kept, differs from the starter", "conflict"
 
 
@@ -46,10 +53,15 @@ def root_of(directory: Path) -> Path:
         ) from error
 
 
-def scaffold(root: Path, summary: Summary) -> None:
-    """Create the missing starter files and document directories of a knowledge repository."""
-    for name, content in resources.starter_files().items():
-        _create(root, f"{config.KNOWLEDGE_DIRECTORY}/{name}", content, summary)
+def scaffold(root: Path, summary: Summary, optional_types: Sequence[str] = ()) -> None:
+    """Create the missing starter files and document directories of a knowledge repository.
+
+    A configuration that is created also defines the optional types asked for.
+    """
+    files = {f"{config.KNOWLEDGE_DIRECTORY}/{name}": content for name, content in resources.starter_files().items()}
+    files[config.CONFIGURATION_FILE] = _with_types(files[config.CONFIGURATION_FILE], optional_types)
+    for path, content in files.items():
+        _create(root, path, content, summary)
     _create(
         root, INDEX_WORKFLOW, resources.caller_workflow(SOURCE_REPOSITORY, version(resources.DISTRIBUTION)), summary
     )
@@ -63,11 +75,31 @@ def scaffold(root: Path, summary: Summary) -> None:
     for directory in loaded.directories:
         if not (root / directory).is_dir():
             _create(root, f"{directory}/{KEEP_FILE}", "", summary)
+    for name in optional_types:
+        if name not in loaded.documents:
+            summary.notes.append(
+                f"Not turned on: `{name}`. `{config.CONFIGURATION_FILE}` was already there, "
+                "so add the type under `documents` by hand."
+            )
     _count_documents(root, loaded, summary)
+
+
+def _with_types(configuration: str, optional_types: Sequence[str]) -> str:
+    """Return the starter configuration with some optional types defined after its own."""
+    if not optional_types:
+        return configuration
+    loaded = yamlio.load(configuration)
+    for name in optional_types:
+        rules = yamlio.mapping()
+        for key, value in OPTIONAL_TYPES[name].items():
+            rules[key] = yamlio.flow_list(value) if isinstance(value, list) else value
+        loaded["documents"][name] = rules
+    return yamlio.dump(loaded)
 
 
 def connect(root: Path, repository: str, project: str, ref: str | None, summary: Summary) -> None:
     """Write the connection file, add the workflow instructions once, and report on the skills."""
+    require_own_repository(repository)
     wanted = {"repository": repository, "project": project} | ({"ref": ref} if ref else {})
     file = root / CONNECTION_FILE
     if file.exists():

@@ -436,7 +436,7 @@ def _pull(knowledge: Knowledge, branch: str) -> pullrequests.PullRequest | None:
 def retrieve(directory: Path, name: str, revision: str | None = None, section: str | None = None) -> Retrieved:
     """Return a document by ID or path at the latest fetched commit or a publication branch, labelled as search does.
 
-    Without a revision, the latest commit is read first, then each publication branch. A plan whose publication
+    Without a revision, the latest commit is read first, then each publication branch. A document whose publication
     was closed without a merge is refused: it is not knowledge. With a section, the text is that section alone.
     """
     knowledge = connect(directory)
@@ -536,7 +536,7 @@ class DocumentData(IdentityData):
     sections: list[SectionData]
     superseded_by: Annotated[list[str], Field(description="documents that replace it; read those")]
     reached_through: Annotated[str | None, Field(description="the link it was reached through; null for a match")]
-    branch: Annotated[str | None, Field(description="for a plan awaiting review, its publication branch")]
+    branch: Annotated[str | None, Field(description="for a document awaiting review, its publication branch")]
     pull_request: str | None
     score: float | None
 

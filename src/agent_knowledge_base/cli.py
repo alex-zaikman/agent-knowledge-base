@@ -31,7 +31,7 @@ PUBLISH_NEEDS = {"FILE": "file", "--approved-hash": "approved_hash", "--source":
 NO_MATCH_HINT = "Nothing matched. Try other words, --all-projects, or --historical."
 
 
-DESCRIPTION = "Save approved plans in a Git knowledge repository and find them again, with the reasons."
+DESCRIPTION = "Keep a team's approved decisions in a Git knowledge repository and find them again, with the reasons."
 EPILOG = "Run it in a repository that has a .knowledge.yaml file. `init` creates one."
 
 
@@ -64,11 +64,18 @@ def _command(commands: Any, name: str, summary: str) -> argparse.ArgumentParser:
 
 def _add_init(commands: Any) -> None:
     init = _command(commands, "init", "set up a knowledge repository, or connect a coding repository to one")
-    init.add_argument(
-        "--repository", help="the knowledge repository: owner/name, a Git URL, or `.` for this repository"
-    )
+    init.add_argument("--repository", help="the knowledge repository to connect to: owner/name or a Git URL")
     init.add_argument("--project", help="the name this coding repository's documents are filed under")
     init.add_argument("--ref", help="the branch to read; the knowledge repository's default branch when omitted")
+    for flag, name, kept in (("--with-plans", "plan", "whole plans"), ("--with-docs", "doc", "reference documents")):
+        init.add_argument(
+            flag,
+            dest="optional_types",
+            action="append_const",
+            const=name,
+            default=[],
+            help=f"in a new knowledge repository, also define the `{name}` type, which keeps {kept}",
+        )
 
 
 def _add_search(commands: Any) -> None:
@@ -94,7 +101,7 @@ def _add_list(commands: Any) -> None:
 
 
 def _add_filters(command: argparse.ArgumentParser) -> None:
-    command.add_argument("--type", help="only documents of this type, such as plan")
+    command.add_argument("--type", help="only documents of this type, such as decision")
     command.add_argument(
         "--status", action="append", default=[], help="also return documents with this status; repeatable"
     )
@@ -131,7 +138,7 @@ def _add_approved_text(commands: Any) -> None:
 def _add_publish(commands: Any) -> None:
     send = _command(commands, "publish", "publish an approved text, unchanged, through the configured review")
     send.add_argument("file", type=Path, nargs="?", help="the approved text")
-    send.add_argument("--type", required=True, help="the document type, such as plan")
+    send.add_argument("--type", required=True, help="the document type, such as decision")
     send.add_argument("--guidance", action="store_true", help="print the type's template and guidance; publish nothing")
     send.add_argument("--approved-hash", help="the hash `approved-text` printed; the file must still match it")
     send.add_argument("--source", help="the URL of the approved text or of its tracker issue")
@@ -186,9 +193,11 @@ def _init(options: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         parser.error("--repository and --project go together")
     root = scaffold.root_of(options.directory)
     summary = scaffold.Summary()
-    if options.repository is None or options.repository == ".":
-        scaffold.scaffold(root, summary)
-    if options.repository:
+    if options.repository and options.optional_types:
+        parser.error("--with-plans and --with-docs set up a knowledge repository; they do not go with --repository")
+    if options.repository is None:
+        scaffold.scaffold(root, summary, options.optional_types)
+    else:
         scaffold.connect(root, options.repository, options.project, options.ref, summary)
     for path, action in summary.files:
         print(f"{action}: {path}")
@@ -262,6 +271,7 @@ def _search_text(result: search.SearchResult) -> str:
         labels = ", ".join(found.labels)
         name = found.entry.name
         lines += ["", f'{number}. [{labels}] {name} "{found.entry.title}" ({found.entry.path})']
+        lines.append(f"   Type: {found.entry.type}")
         if found.entry.project:
             lines.append(f"   Project: {found.entry.project}")
         if found.matched_terms:
@@ -305,7 +315,8 @@ def _notices(result: search.SearchResult) -> list[str]:
 
 
 def _build(options: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
-    knowledge = connect(options.directory, needs_project=False)
+    # The index workflow builds in a checkout of the knowledge repository, which names itself.
+    knowledge = connect(options.directory, needs_project=False, own_checkout=True)
     index = distribution.refreshed(knowledge, knowledge.configuration(), options.archive, build.LATEST_ONLY)
     engine.provision(index.model)
     report = index.report

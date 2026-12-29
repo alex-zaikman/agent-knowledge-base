@@ -89,16 +89,21 @@ class Collection:
             return by_path[0]
         return next((found for found in self.valid(self.containing(f"id: {name}")) if found.id == name), None)
 
-    def with_hash(self, text_hash: str) -> Document | None:
+    def with_hash(self, text_hash: str, document_type: str) -> Document | None:
+        """Return the document of a type whose approved text has a hash."""
         candidates = self.valid(self.containing(f"{HASH_FIELD}{text_hash}"))
-        return next((found for found in candidates if found.approved_hash == text_hash), None)
-
-    def landed(self, text_hash: str) -> str | None:
-        """Return the newest commit in this commit's history that added or removed a hash, if any."""
-        needle = f"{HASH_FIELD}{text_hash[:BRANCH_HASH_LENGTH]}"
-        return (
-            self.git.out("log", "-1", "--format=%H", f"-S{needle}", self.commit, "--", *self.config.directories) or None
+        return next(
+            (found for found in candidates if found.approved_hash == text_hash and found.type == document_type), None
         )
+
+    def landed(self, text_hash: str, document_type: str | None = None) -> str | None:
+        """Return the newest commit in this commit's history that added or removed a hash, if any.
+
+        With a type, only that type's documents count; without one, every configured type's.
+        """
+        needle = f"{HASH_FIELD}{text_hash[:BRANCH_HASH_LENGTH]}"
+        directories = [self.config.documents[document_type].directory] if document_type else self.config.directories
+        return self.git.out("log", "-1", "--format=%H", f"-S{needle}", self.commit, "--", *directories) or None
 
     def unmerged(self, branch: PublicationBranch) -> Document | None:
         """Return the document a publication branch proposes, or None when the branch has landed."""

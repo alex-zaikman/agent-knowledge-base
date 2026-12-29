@@ -15,7 +15,9 @@ from agent_knowledge_base.errors import ConfigurationError, ConnectionFileError,
 from agent_knowledge_base.git import Git, GitError
 from agent_knowledge_base.settings import CONNECTION_FILE
 
-SAME_REPOSITORY = "."
+# The repository a command runs in. Only a checkout of the knowledge repository building its own index, as the index
+# workflow does, may name itself; a coding repository never holds the documents.
+WORKING_REPOSITORY = "."
 DEFAULT_HOST = "github.com"
 PUBLICATION_NAMESPACE = "knowledge"
 SCRATCH_DIRECTORY = "work"
@@ -105,8 +107,11 @@ class Knowledge:
         return Path(tempfile.mkdtemp(prefix=f"{name}-", dir=parent)) / "tree"
 
 
-def read_connection(directory: Path, needs_project: bool = True) -> Connection:
-    """Return the connection of a working repository: environment variables first, then the connection file."""
+def read_connection(directory: Path, needs_project: bool = True, own_checkout: bool = False) -> Connection:
+    """Return the connection of a working repository: environment variables first, then the connection file.
+
+    `own_checkout` allows the connection to name the working repository itself.
+    """
     try:
         root = Path(Git(directory).out("rev-parse", "--show-toplevel"))
     except GitError as error:
@@ -120,7 +125,20 @@ def read_connection(directory: Path, needs_project: bool = True) -> Connection:
             field=missing,
             suggestion=CONNECT_HINT,
         )
+    if not own_checkout:
+        require_own_repository(chosen.repository)
     return Connection(root=root, repository=chosen.repository, project=chosen.project, settings=chosen)
+
+
+def require_own_repository(repository: str) -> None:
+    """Stop when a connection names the working repository itself as the knowledge repository."""
+    if repository == WORKING_REPOSITORY:
+        raise ConnectionFileError(
+            f"`repository: {WORKING_REPOSITORY}` names this repository itself, "
+            "and a knowledge repository is a repository of its own",
+            field="repository",
+            suggestion="Name the knowledge repository as owner/name or as a Git URL",
+        )
 
 
 def _file_values(file: Path) -> dict[str, object]:
@@ -144,14 +162,14 @@ def parse_remote(url: str) -> Remote:
 
 
 def remote_of(connection: Connection) -> Remote:
-    """Return the knowledge repository's remote: the working repository's own origin, or the named one."""
-    if connection.repository == SAME_REPOSITORY:
+    """Return the knowledge repository's remote: the named one, or the origin of a checkout that names itself."""
+    if connection.repository == WORKING_REPOSITORY:
         try:
             # `config --get` gives the URL as written; `remote get-url` would apply insteadOf rewriting.
             return parse_remote(Git(connection.root).out("config", "--get", "remote.origin.url"))
         except GitError as error:
             raise ConnectionFileError(
-                "`repository: .` needs a remote named `origin` in this repository",
+                f"`repository: {WORKING_REPOSITORY}` needs a remote named `origin` in this checkout",
                 field="repository",
                 suggestion="Add the remote, or name the knowledge repository as owner/name",
             ) from error
@@ -167,12 +185,12 @@ def clone_directory(cache_root: Path, remote: Remote) -> Path:
     return cache_root / "local" / Path(remote.url).name.removesuffix(".git")
 
 
-def connect(directory: Path, needs_project: bool = True) -> Knowledge:
+def connect(directory: Path, needs_project: bool = True, own_checkout: bool = False) -> Knowledge:
     """Resolve the connection, fetch, and return the knowledge repository at its base commit."""
-    connection = read_connection(directory, needs_project)
+    connection = read_connection(directory, needs_project, own_checkout)
     remote = remote_of(connection)
-    same = connection.repository == SAME_REPOSITORY
-    git = Git(connection.root) if same else _clone(clone_directory(connection.settings.cache_root, remote), remote)
+    here = connection.repository == WORKING_REPOSITORY
+    git = Git(connection.root) if here else _clone(clone_directory(connection.settings.cache_root, remote), remote)
     ref = connection.ref or _default_branch(git, remote)
     return Knowledge(
         git=git,
