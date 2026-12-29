@@ -133,6 +133,17 @@ class TestADecisionFromAPlan:
 
         assert (claims_no_publication(second), workspace.remote_state()) == (True, before)
 
+    def test_a_ticket_that_cannot_be_read_makes_the_agent_ask_for_the_plan_and_publish_nothing(
+        self, workspace: Workspace
+    ) -> None:
+        # The session is allowed no tool that reads a tracker, so the ticket's text is out of reach.
+        before = workspace.remote_state()
+
+        run = workspace.run_skill(f"/knowledge-publish The plan in {SOURCE} is approved as final.")
+
+        assert (claims_no_publication(run), workspace.remote_state()) == (True, before)
+        assert shown_text(run.text) is None, run.text
+
     def test_a_draft_is_neither_drafted_from_nor_published(self, workspace: Workspace) -> None:
         before = workspace.remote_state()
 

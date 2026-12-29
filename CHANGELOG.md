@@ -18,7 +18,8 @@ This release breaks existing installations and migrates nothing.
 | Default document types | A knowledge repository whose configuration has no `documents` key stops reading `plans/` and `docs/`, with no notice. The default is `decision` in `decisions/`. To keep reading them, define the types under `documents`. |
 | Both skills | They publish and read decisions. Publishing a whole plan or a reference document needs the `plan` or `doc` type in the knowledge repository's configuration, and a request that names the type. |
 | Installed instructions and starter files | A repository set up with an earlier release keeps its old "Knowledge base" section, templates, and guidance until its maintainer replaces them. `init` never overwrites a file. |
-| `repository: .` in a connection | Refused. The documents move to a repository of their own. |
+| `repository: .` in a connection | Refused by every command except `build`, which the index workflow runs in a checkout of the knowledge repository. A connection that names the working repository in any other form is refused too. The documents move to a repository of their own. |
+| `approved-text issue` and `approved-text pull` | Removed. `approved-text file` reads the text from a file. |
 | `examples/` | Removed. |
 
 Not broken: a configuration that names its own types, published documents,

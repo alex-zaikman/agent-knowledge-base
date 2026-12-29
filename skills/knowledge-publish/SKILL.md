@@ -78,6 +78,13 @@ correction, which says who turns a type on and where, and stop.
 
 ### 2. Get the text
 
+**When you are handed a link to a ticket and no plan text**, read the plan
+from the ticket: its description and its comments, with the tool this
+session has for that tracker. For GitHub, run
+`gh issue view <number> --repo <owner>/<name> --comments`. The plan may be
+the description or a comment. When the ticket cannot be read, ask the
+developer to paste the plan, and publish nothing until they do.
+
 **From an approved plan, draft the decision.** The plan itself is not
 published.
 

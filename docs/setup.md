@@ -162,8 +162,10 @@ Approve a plan in its ticket, and tell the agent:
 /knowledge-publish The plan in https://github.com/your-org/your-app/issues/42 is approved as final.
 ```
 
-1. The agent drafts the decision from the plan, in the sections the
-   [template](#change-the-template) names.
+1. The agent reads the plan from the ticket, its description or a comment,
+   and drafts the decision in the sections the
+   [template](#change-the-template) names. When it cannot read the ticket, it
+   asks you to paste the plan.
 2. It shows you the exact text once. Say yes, ask for a change and see the
    text again, or say no.
 3. On your yes, the command pushes a branch `knowledge/<id>/<hash>` in the
@@ -311,8 +313,10 @@ call, add this to `.claude/settings.json`:
 
 The publish skill runs the same program. It also runs `mktemp -d`, writes the
 confirmed text into that temporary directory, and removes the directory with
-`rm -r` when it is done. Neither skill needs a general `git` or `gh`
-permission.
+`rm -r` when it is done. Handed a link to a ticket, it reads the ticket with
+the tool your session has for that tracker: for GitHub,
+`gh issue view <number> --repo <owner>/<name> --comments`. Neither skill needs
+any other `git` or `gh` permission.
 
 The command uses the Git credentials already in your environment and stores
 none. A sandboxed or cloud agent needs a credential that can read the

@@ -16,7 +16,9 @@ When a plan is final, say so:
 /knowledge-publish The plan in https://github.com/your-org/your-app/issues/42 is approved as final.
 ```
 
-The agent drafts the decision, shows you the exact text once, and waits.
+The agent reads the plan from the ticket, where it may be the description or
+a comment, drafts the decision, shows you the exact text once, and waits. When
+it cannot read the ticket, it asks you to paste the plan.
 
 | You answer | What happens |
 | --- | --- |

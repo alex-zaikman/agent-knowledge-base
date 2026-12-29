@@ -31,7 +31,7 @@ The agent then plans around the decision, or the developer decides to replace it
 
 ## How it works
 
-A plan lives in its ticket. When you approve it, the agent drafts the decision, shows you the exact text once, and publishes it on your yes as a pull request in the knowledge repository. A later search reads it from Git.
+A plan lives in its ticket. When you approve it, the agent reads it there, drafts the decision, shows you the exact text once, and publishes it on your yes as a pull request in the knowledge repository. A later search reads it from Git.
 
 <!-- diagram: how-it-works | An approved plan becomes a short decision that the developer confirms and the team reviews in Git. Before a later change, the agent searches the decisions and cites the one that applies at its revision. -->
 ```mermaid
@@ -80,7 +80,7 @@ agent-knowledge-base search "Why are failed status notifications not retried?"
 
 ## What you control
 
-- **Approval.** Nothing is published before you say yes to the exact text, and the command refuses a text that differs from the one you confirmed. On GitHub, the publication is a pull request your team reviews.
+- **Approval.** Nothing is published before you say yes to the exact text. The agent writes that text to a file, and the command guarantees that the published body is exactly the text whose hash it was given. On GitHub, the publication is a pull request your team reviews.
 - **Structure.** A template names the sections a decision must have and allows any others. [Change it or remove it](docs/setup.md#change-the-template).
 - **What is stored.** Decisions, by default. [Whole plans and reference documents](docs/setup.md#turn-on-whole-plans-or-reference-documents) are document types you turn on. A type that is off is not published, searched, or read.
 - **Storage.** Documents stay in Git as Markdown. Search runs on your machine with a downloaded model, and no hosted service is involved. [How search works](docs/search.md).
