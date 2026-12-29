@@ -8,33 +8,30 @@ import pytest
 import yaml
 
 from agent_knowledge_base import document
+from tests.kit import DOCUMENT_DIRECTORIES
 from tests.paths import SAMPLE_COLLECTION, STARTER_ROOT
-from tests.skills import split_frontmatter
+from tests.skills import sections, split_frontmatter
 
 SAMPLE_KNOWLEDGE = SAMPLE_COLLECTION / ".knowledge"
 SAMPLE_DOCUMENTS = sorted(
     path.relative_to(SAMPLE_COLLECTION)
-    for directory in ("plans", "decisions", "docs")
+    for directory in DOCUMENT_DIRECTORIES
     for path in (SAMPLE_COLLECTION / directory).glob("*.md")
 )
+SAMPLE_DECISIONS = [path for path in SAMPLE_DOCUMENTS if path.parts[0] == "decisions"]
+DECISION_SECTIONS = ["Context", "Decision", "Alternatives considered", "Constraints", "Consequences"]
 APPROVED_SAMPLE_DOCUMENTS = [
     path for path in SAMPLE_DOCUMENTS if "approved_hash" in split_frontmatter((SAMPLE_COLLECTION / path).read_text())[0]
 ]
 GUIDANCE_AND_TEMPLATES = sorted(path.relative_to(STARTER_ROOT) for path in STARTER_ROOT.rglob("*.md"))
-ISSUE_EXAMPLE_CONFIGURATION = {
+STARTER_CONFIGURATION = {
     "version": 1,
     "documents": {
-        "plan": {
-            "directory": "plans",
-            "template": "templates/plan.md",
-            "required_metadata": ["project", "issue", "status"],
-        },
         "decision": {
             "directory": "decisions",
             "template": "templates/decision.md",
             "required_metadata": ["project", "status"],
         },
-        "doc": {"directory": "docs"},
     },
     "lifecycle": {
         "statuses": ["active", "superseded", "deprecated"],
@@ -48,8 +45,19 @@ ISSUE_EXAMPLE_CONFIGURATION = {
 
 
 class TestStarterFiles:
-    def test_starter_configuration_is_the_documented_example(self) -> None:
-        assert yaml.safe_load((STARTER_ROOT / "config.yaml").read_text()) == ISSUE_EXAMPLE_CONFIGURATION
+    def test_starter_configuration_defines_decisions_alone(self) -> None:
+        assert yaml.safe_load((STARTER_ROOT / "config.yaml").read_text()) == STARTER_CONFIGURATION
+
+    def test_the_decision_template_names_the_five_sections(self) -> None:
+        template = (STARTER_ROOT / "templates" / "decision.md").read_text()
+
+        assert sections(template) == DECISION_SECTIONS
+
+    @pytest.mark.parametrize("path", SAMPLE_DECISIONS, ids=str)
+    def test_every_sample_decision_holds_the_template_s_sections(self, path: Path) -> None:
+        _, body = split_frontmatter((SAMPLE_COLLECTION / path).read_text())
+
+        assert [section for section in DECISION_SECTIONS if section not in sections(body)] == []
 
     @pytest.mark.parametrize("knowledge_root", [STARTER_ROOT, SAMPLE_KNOWLEDGE], ids=["starter", "sample"])
     def test_every_configured_template_exists(self, knowledge_root: Path) -> None:

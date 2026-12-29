@@ -23,7 +23,6 @@ from tests.peer import HOST, GitHubPeer, PeerError  # noqa: E402
 STATE_VARIABLE = "FAKE_GH_STATE"
 REMOTES_VARIABLE = "FAKE_GH_REMOTES"
 REPOSITORY = r"repos/(?P<repository>[^/]+/[^/]+)"
-ISSUE_PATH = re.compile(REPOSITORY + r"/issues/(?P<number>\d+)")
 REPOSITORY_PATH = re.compile(REPOSITORY)
 ARTIFACTS_PATH = re.compile(REPOSITORY + r"/actions/artifacts\?name=(?P<name>[^&]+)&per_page=\d+")
 ARTIFACT_PATH = re.compile(REPOSITORY + r"/actions/artifacts/(?P<number>\d+)")
@@ -90,11 +89,6 @@ def build_parser() -> Parser:
     listing.add_argument("--state", "-s", choices=STATE_FILTERS, default="open")
     listing.add_argument("--json", required=True)
     listing.add_argument("--jq", "-q")
-    view = pr.add_parser("view")
-    view.add_argument("selector")
-    view.add_argument("--repo", "-R", required=True)
-    view.add_argument("--json", required=True)
-    view.add_argument("--jq", "-q")
     return parser
 
 
@@ -103,8 +97,6 @@ def api(peer: GitHubPeer, login: str, arguments: argparse.Namespace) -> str | by
     path = arguments.path
     if path == "user":
         return apply_jq({"login": login}, arguments.jq)
-    if found := ISSUE_PATH.fullmatch(path):
-        return apply_jq(peer.issue(found["repository"], found["number"]), arguments.jq)
     if found := REPOSITORY_PATH.fullmatch(path):
         return apply_jq({"default_branch": peer.default_branch(found["repository"])}, arguments.jq)
     if found := ARTIFACTS_PATH.fullmatch(path):
@@ -141,9 +133,6 @@ def run(peer: GitHubPeer, arguments: argparse.Namespace) -> str | bytes:
                 if pull["headRefName"] == arguments.head and wanted in ("ALL", pull["state"])
             ]
             return apply_jq(pulls, arguments.jq)
-        case ("pr", "view"):
-            pull = peer.pull(arguments.repo, arguments.selector)
-            return apply_jq(select_fields(pull, arguments.json), arguments.jq)
     raise PeerError(f"fake gh: unsupported command: {arguments.command}")
 
 

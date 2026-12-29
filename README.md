@@ -4,35 +4,40 @@
 [![Model tests](https://github.com/alex-zaikman/agent-knowledge-base/actions/workflows/model.yml/badge.svg?branch=main)](https://github.com/alex-zaikman/agent-knowledge-base/actions/workflows/model.yml)
 [![PyPI release](https://img.shields.io/pypi/v/agent-knowledge-base.svg)](https://pypi.org/project/agent-knowledge-base/)
 
-**Give your coding agent the reasons behind the code.** Save approved plans in Git. In a fresh session, your agent can find the decision, check whether it still applies, and cite the exact revision.
+**Keep the decisions your team approved where your coding agent can find them.** Each decision says what was chosen, what was rejected, and what must stay true. It is short, reviewed in Git, and cited by revision. A coding agent writes one when a plan is approved and consults them when a change could break one.
 
 [Get started](docs/setup.md) · [Try the prompts](docs/usage.md) · [Connect via MCP](docs/mcp.md) · [Releases](CHANGELOG.md)
 
 ## Should we add a retry?
 
-A new agent spots a failed status notification that gets logged and dropped. Before changing the code, ask it to check the plan.
+An agent is asked to make status notifications more reliable. A failed delivery is logged and dropped, and a retry queue looks like the obvious fix. Before it plans the change, it searches the decisions.
 
 ```text
-/knowledge-search Why don’t we retry failed status notifications?
+/knowledge-search We plan to retry failed status notifications. Which decisions apply?
 ```
 
-> **Example answer · current**
+> **Example answer**
 >
-> Keep logging and dropping failed notifications. The console polls every ten seconds, so it catches up on its own. A delayed retry could overwrite newer status with older information.
+> One constraint applies. Status notifications are best effort: a failed delivery is logged and dropped, and is never retried. A retry queue was rejected, because a retried notification can arrive after a newer one and show a stale state. What must stay true: every dropped delivery is logged at warning level with its delivery identifier.
 >
-> [Read the sample plan at the cited revision](https://github.com/alex-zaikman/agent-knowledge-base/blob/1378d0fb5cf4e36e5e79bd0bfc730a283c959c59/tests/sample_collection/plans/PLAN-20261102-f34cd1.md#alternatives-considered)
+> ```text
+> Revision searched: 4f2a9c1e… (main)
+> Matched: 1 document, 1 read in full
+> Sources:
+> - [current] DECISION-20261102-f34cd1, "Constraints": https://github.com/your-org/your-knowledge/blob/4f2a9c1e…/decisions/DECISION-20261102-f34cd1.md#constraints
+> ```
 
-Now the reviewer can check the actual requirement. Does each dropped notification log a warning with its delivery ID?
+The agent then plans around the decision, or the developer decides to replace it. The example comes from the [sample collection](tests/sample_collection/README.md) the tests use.
 
 ## How it works
 
-The default workflow uses a pull request. A later search can also find unmerged plans, labelled `pending review`.
+A plan lives in its ticket. When you approve it, the agent reads it there, drafts the decision, shows you the exact text once, and publishes it on your yes as a pull request in the knowledge repository. A later search reads it from Git.
 
-<!-- diagram: how-it-works | An approved plan reaches Git through review. A later question retrieves a passage with its Git revision. -->
+<!-- diagram: how-it-works | An approved plan becomes a short decision that the developer confirms and the team reviews in Git. Before a later change, the agent searches the decisions and cites the one that applies at its revision. -->
 ```mermaid
 flowchart LR
-    A("Approve a plan") --> B("Push a branch") --> C("Review and merge")
-    D("Ask a question") --> E("Search the plans") --> F("Check the citation")
+    A("Approve a plan") --> B("Confirm the drafted decision") --> C("Review and merge in Git")
+    D("Plan a change") --> E("Search the decisions") --> F("Cite the revision")
     class A,D start
     class B,E action
     class C,F result
@@ -42,48 +47,47 @@ flowchart LR
     linkStyle default stroke:#58869a,stroke-width:2px
 ```
 
-## Try it in your workflow
+## When the agent uses it
 
-In Claude Code and Cursor, use the slash commands below. In the Codex CLI or IDE extension, use `$knowledge-search` and `$knowledge-publish`.
+`init` adds a short section to your agent instructions. It ties a search to what a change does, not to what the task is called: the agent searches once before planning a change that alters behavior others rely on, and runs no search for a change that leaves behavior as it is. It publishes when you approve a plan, checks the decisions a plan cites before implementing it, and searches when a review disputes a design choice. [The moments](docs/setup.md#5-the-moments) has the text.
+
+You can also ask at any time. In Claude Code and Cursor, use the slash commands below. In the Codex CLI or IDE extension, use `$knowledge-search` and `$knowledge-publish`. [Day-to-day use](docs/usage.md) has more prompts.
 
 | When | Ask your agent |
 | --- | --- |
-| After approval | `/knowledge-publish plan.md is final and approved. Publish it for https://github.com/your-org/your-app/issues/42` |
-| Before implementation | `/knowledge-search Can uploading the same file twice create a duplicate?` |
-| During review | `/knowledge-search Search across projects. Does the gateway retry policy also apply to tool calls? Cite the scope of each decision.` |
-| Revisiting a decision | `/knowledge-search Include historical plans. Why did we switch from HTTP long polling to NATS?` |
+| A plan is approved | `/knowledge-publish The plan in https://github.com/your-org/your-app/issues/42 is approved as final.` |
+| Before a change | `/knowledge-search We plan to raise the upload size limit. Which decisions apply?` |
+| A choice is disputed in review | `/knowledge-search Why are failed status notifications not retried?` |
 
 ## Get started
 
-Early release for Linux and Apple silicon Macs. You’ll need Git, Python 3.11–3.14 and [uv](https://docs.astral.sh/uv/).
+For Linux and Apple silicon Macs. You need Git, Python 3.11 to 3.14, and [uv](https://docs.astral.sh/uv/).
 
 ```sh
-uv tool install "agent-knowledge-base==0.3.2"
+uv tool install "agent-knowledge-base==0.4.0"
 ```
 
-1. In the Git repository that will store your plans, run `agent-knowledge-base init`. Review and merge the generated files. You can use your existing repository or a separate private one.
-2. [Connect your coding repository and install the skills](docs/setup.md#3-connect-a-coding-repository) for [Codex, Claude Code or Cursor](docs/hosts.md). Agents that use MCP can [search through the read-only server](docs/mcp.md).
-3. [Publish an approved plan](docs/setup.md#4-publish-and-search), merge its pull request, then ask a question in a fresh session.
+1. [Create a knowledge repository](docs/setup.md#2-create-a-knowledge-repository): a Git repository of its own, set up with `agent-knowledge-base init`.
+2. [Connect your coding repository and install the two skills](docs/setup.md#3-connect-a-coding-repository) for [Codex, Claude Code, or Cursor](docs/hosts.md). An agent that speaks MCP can [search through the read-only server](docs/mcp.md).
+3. [Publish a first decision](docs/setup.md#4-publish-a-first-decision), merge its pull request, and ask about it in a fresh session.
 
-Prefer the command line? From a connected repository, try a question in your own words or look up a known ID. Replace the [sample ID](tests/sample_collection/README.md) below with an ID from your list.
+The command also works without an agent:
 
 ```sh
 agent-knowledge-base list
-agent-knowledge-base search "Why don’t we retry failed status notifications?"
-agent-knowledge-base search --term PLAN-20261102-f34cd1
+agent-knowledge-base search "Why are failed status notifications not retried?"
 ```
 
 ## What you control
 
-- **Approval.** The publish command checks the approved text against its hash. On GitHub, the default workflow opens a pull request through the signed-in GitHub CLI. Without it, you get a branch and a link to open the PR yourself. Other Git hosts get the branch only.
-- **Storage.** Plans stay in Git as Markdown. Search runs locally with a downloaded model. No hosted search service is required. [How search works](docs/search.md)
-- **Evidence.** Search ranks documents by their matching passages. Git supplies the text. [Result labels](docs/reference.md#results) distinguish current decisions, historical ones, pending reviews and missing approval records.
+- **Approval.** Nothing is published before you say yes to the exact text. The agent writes that text to a file, and the command guarantees that the published body is exactly the text whose hash it was given. On GitHub, the publication is a pull request your team reviews.
+- **Structure.** A template names the sections a decision must have and allows any others. [Change it or remove it](docs/setup.md#change-the-template).
+- **What is stored.** Decisions, by default. [Whole plans and reference documents](docs/setup.md#turn-on-whole-plans-or-reference-documents) are document types you turn on. A type that is off is not published, searched, or read.
+- **Storage.** Documents stay in Git as Markdown. Search runs on your machine with a downloaded model, and no hosted service is involved. [How search works](docs/search.md).
 
-## How well does search work?
+## Evidence and limits
 
-In a [test run with the real model](https://github.com/alex-zaikman/agent-knowledge-base/actions/runs/50029109908), all nine document IDs ranked their own plan first. For at least eight of nine questions phrased differently from the titles, the expected plan appeared in the first five results. The [test at that revision](https://github.com/alex-zaikman/agent-knowledge-base/blob/1378d0fb5cf4e36e5e79bd0bfc730a283c959c59/tests/test_model.py) measures retrieval. It doesn’t measure answer accuracy or time saved.
-
-[Research and limitations](docs/search.md#why-save-the-reasoning) · [Configuration reference](docs/reference.md) · [Automation examples](examples/README.md)
+Studies of context files that an agent always loads found a higher cost with no significant change in success. Studies of automatic agent memory found that it helps on tasks the agent fails without it and hurts on tasks it already solves. None of them tested a searchable store of decisions a person approved, so they explain the defaults here and do not measure this tool. [The evidence, what it does not show, and how to measure it on your team](docs/search.md#why-decisions-are-the-default).
 
 ## Contributing
 

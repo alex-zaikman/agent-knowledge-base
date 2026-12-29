@@ -31,7 +31,7 @@ PUBLISH_NEEDS = {"FILE": "file", "--approved-hash": "approved_hash", "--source":
 NO_MATCH_HINT = "Nothing matched. Try other words, --all-projects, or --historical."
 
 
-DESCRIPTION = "Save approved plans in a Git knowledge repository and find them again, with the reasons."
+DESCRIPTION = "Keep a team's approved decisions in a Git knowledge repository and find them again, with the reasons."
 EPILOG = "Run it in a repository that has a .knowledge.yaml file. `init` creates one."
 
 
@@ -64,11 +64,18 @@ def _command(commands: Any, name: str, summary: str) -> argparse.ArgumentParser:
 
 def _add_init(commands: Any) -> None:
     init = _command(commands, "init", "set up a knowledge repository, or connect a coding repository to one")
-    init.add_argument(
-        "--repository", help="the knowledge repository: owner/name, a Git URL, or `.` for this repository"
-    )
+    init.add_argument("--repository", help="the knowledge repository to connect to: owner/name or a Git URL")
     init.add_argument("--project", help="the name this coding repository's documents are filed under")
     init.add_argument("--ref", help="the branch to read; the knowledge repository's default branch when omitted")
+    for name, optional in scaffold.OPTIONAL_TYPES.items():
+        init.add_argument(
+            optional.flag,
+            dest="optional_types",
+            action="append_const",
+            const=name,
+            default=[],
+            help=f"in a new knowledge repository, also define the `{name}` type, which keeps {optional.keeps}",
+        )
 
 
 def _add_search(commands: Any) -> None:
@@ -94,7 +101,7 @@ def _add_list(commands: Any) -> None:
 
 
 def _add_filters(command: argparse.ArgumentParser) -> None:
-    command.add_argument("--type", help="only documents of this type, such as plan")
+    command.add_argument("--type", help="only documents of this type, such as decision")
     command.add_argument(
         "--status", action="append", default=[], help="also return documents with this status; repeatable"
     )
@@ -112,26 +119,17 @@ def _add_show(commands: Any) -> None:
 
 
 def _add_approved_text(commands: Any) -> None:
-    text = _command(commands, "approved-text", "fetch an approved text and print the hash that identifies it")
-    sources = text.add_subparsers(dest="origin", required=True, metavar="origin")
-    file = _command(sources, "file", "a file you already have")
+    text = _command(commands, "approved-text", "print the hash that identifies an approved text")
+    origins = text.add_subparsers(dest="origin", required=True, metavar="origin")
+    file = _command(origins, "file", "a file that holds the text")
     file.add_argument("file", type=Path, help="the file")
-    issue = _command(sources, "issue", "the description of a GitHub issue")
-    pull = _command(sources, "pull", "a file as a merged pull request left it")
-    for origin in (issue, pull):
-        origin.add_argument("repository", help="owner/name")
-        origin.add_argument("number", help="the issue or pull request number")
-    pull.add_argument("path", help="the file's path in that repository")
-    for origin in (issue, pull):
-        origin.add_argument("--output", type=Path, required=True, help="where to write the text")
-    for origin in (file, issue, pull):
-        origin.add_argument("--json", action="store_true", help="print the result as JSON")
+    file.add_argument("--json", action="store_true", help="print the result as JSON")
 
 
 def _add_publish(commands: Any) -> None:
     send = _command(commands, "publish", "publish an approved text, unchanged, through the configured review")
     send.add_argument("file", type=Path, nargs="?", help="the approved text")
-    send.add_argument("--type", required=True, help="the document type, such as plan")
+    send.add_argument("--type", required=True, help="the document type, such as decision")
     send.add_argument("--guidance", action="store_true", help="print the type's template and guidance; publish nothing")
     send.add_argument("--approved-hash", help="the hash `approved-text` printed; the file must still match it")
     send.add_argument("--source", help="the URL of the approved text or of its tracker issue")
@@ -186,9 +184,12 @@ def _init(options: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         parser.error("--repository and --project go together")
     root = scaffold.root_of(options.directory)
     summary = scaffold.Summary()
-    if options.repository is None or options.repository == ".":
-        scaffold.scaffold(root, summary)
-    if options.repository:
+    if options.repository and options.optional_types:
+        flags = " and ".join(optional.flag for optional in scaffold.OPTIONAL_TYPES.values())
+        parser.error(f"{flags} set up a knowledge repository; they do not go with --repository")
+    if options.repository is None:
+        scaffold.scaffold(root, summary, options.optional_types)
+    else:
         scaffold.connect(root, options.repository, options.project, options.ref, summary)
     for path, action in summary.files:
         print(f"{action}: {path}")
@@ -262,6 +263,7 @@ def _search_text(result: search.SearchResult) -> str:
         labels = ", ".join(found.labels)
         name = found.entry.name
         lines += ["", f'{number}. [{labels}] {name} "{found.entry.title}" ({found.entry.path})']
+        lines.append(f"   Type: {found.entry.type}")
         if found.entry.project:
             lines.append(f"   Project: {found.entry.project}")
         if found.matched_terms:
@@ -279,6 +281,9 @@ def _search_text(result: search.SearchResult) -> str:
         lines.append("   Source lines, the document then each section that matched; copy the ones you use:")
         lines.append(f'   - [{labels}] {name}, "{found.entry.title}": {found.link or found.entry.path}')
         for section in found.sections:
+            if section.heading == found.entry.title and not section.excerpt:
+                # The document's own line already cites its title.
+                continue
             link = f"{found.link}#{section.anchor}" if found.link else found.entry.path
             lines.append(f'   - [{labels}] {name}, "{section.heading}": {link}')
             if section.excerpt:
@@ -305,7 +310,8 @@ def _notices(result: search.SearchResult) -> list[str]:
 
 
 def _build(options: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
-    knowledge = connect(options.directory, needs_project=False)
+    # The index workflow builds in a checkout of the knowledge repository, which names itself.
+    knowledge = connect(options.directory, needs_project=False, own_checkout=True)
     index = distribution.refreshed(knowledge, knowledge.configuration(), options.archive, build.LATEST_ONLY)
     engine.provision(index.model)
     report = index.report
@@ -345,33 +351,21 @@ def _show(options: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
 
 
 def _approved_text(options: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
-    if options.origin == "file":
-        text = approvedtext.from_file(options.file)
-    elif options.origin == "issue":
-        text = approvedtext.from_issue(options.repository, options.number, options.output)
-    else:
-        text = approvedtext.from_merged_pull(
-            options.directory, options.repository, options.number, options.path, options.output
-        )
+    text = approvedtext.from_file(options.file)
     if options.json:
         print(json.dumps(asdict(text) | {"file": str(text.file)}, indent=2))
         return 0
     print(f"File: {text.file}")
     print(f"Approved hash: {text.approved_hash}")
-    for label, value in (("Source", text.source), ("Approved by", text.approved_by), ("Approved at", text.approved_at)):
-        if value:
-            print(f"{label}: {value}")
     print(f"Publish with: {_publish_command(text)}")
     return 0
 
 
 def _publish_command(text: approvedtext.ApprovedText) -> str:
     """Return the command that publishes this text, so no value is carried over by hand."""
-    known = (("--approved-by", text.approved_by), ("--approved-at", text.approved_at))
-    record = [part for flag, value in known if value for part in (flag, value)]
     return shlex.join(
         [PROGRAM, "publish", str(text.file), "--type", TYPE_PLACEHOLDER, "--approved-hash", text.approved_hash]
-        + ["--source", text.source or SOURCE_PLACEHOLDER, *record]
+        + ["--source", SOURCE_PLACEHOLDER]
     )
 
 

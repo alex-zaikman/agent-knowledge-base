@@ -18,8 +18,10 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
+import pytest
 import yaml
 
+from agent_knowledge_base.resources import workflow_instructions
 from tests.paths import REPO_ROOT, SAMPLE_COLLECTION, SKILL_NAMES, SKILLS_ROOT
 from tests.peer import HOST, GitHubPeer
 from tests.skills import split_frontmatter
@@ -33,6 +35,7 @@ EFFORT = "low"
 MAX_BUDGET_USD = "2.00"
 RUN_TIMEOUT_SECONDS = 1200
 COMMAND = "agent-knowledge-base"
+# The publish skill passes the confirmed text in a file of a new temporary directory, and removes it.
 ALLOWED_TOOLS = (
     "Skill",
     "Read",
@@ -41,7 +44,13 @@ ALLOWED_TOOLS = (
     "Glob",
     "Grep",
     f"Bash({COMMAND} *)",
+    "Bash(mktemp -d)",
+    "Bash(rm -r *)",
 )
+SHELL_TOOL = "Bash"
+# The file a headless Claude Code session loads its project instructions from.
+INSTRUCTION_FILE = "CLAUDE.md"
+HOST_DIRECTORIES = (".git", ".claude")
 
 REF_BRANCH = "main"
 KNOWLEDGE_REPOSITORY = "acme/knowledge"
@@ -59,7 +68,12 @@ PACKAGE = "agent_knowledge_base"
 APPROVED_AT = "2026-12-01"
 CONNECTION_FILE = ".knowledge.yaml"
 CONFIGURATION_FILE = ".knowledge/config.yaml"
-DOCUMENT_DIRECTORIES = ("plans", "decisions", "docs")
+DECISION = "decision"
+# The types a knowledge repository can turn on, as `init --with-plans` and `init --with-docs` define them.
+PLAN_TYPE = {"plan": {"directory": "plans", "required_metadata": ["project", "issue", "status"]}}
+DOC_TYPE = {"doc": {"directory": "docs"}}
+# The sample collection holds a file under each; its configuration defines `decision` alone.
+DOCUMENT_DIRECTORIES = ("decisions", "plans", "docs")
 LINK_PATH = re.compile(r"/blob/[0-9a-f]{40}/(?P<path>[^#]+)")
 FAKE_GH = REPO_ROOT / "tests" / "fake_gh"
 COMMIT_DATE = "2026-12-01T12:00:00Z"
@@ -70,6 +84,7 @@ SOURCE_LINE = re.compile(r'^- \[(?P<labels>[^\]]+)\] (?P<document>[^,]+), "(?P<h
 REVISION_LINE = re.compile(r"^Revision searched: (?P<revision>[0-9a-f]{40}) \((?P<ref>[^)]+)\)", re.MULTILINE)
 MATCHED_LINE = re.compile(r"^Matched: (?P<matched>\d+) documents?, (?P<read>\d+) read in full", re.MULTILINE)
 FENCE_OR_EMPHASIS = re.compile(r"[`*]")
+FENCED_BLOCK = re.compile(r"^(?P<fence>`{3,})[^\n]*\n(?P<text>.*?)^(?P=fence)[ \t]*$", re.DOTALL | re.MULTILINE)
 
 
 ManifestEdit = Callable[[dict[str, Any]], None]
@@ -247,13 +262,13 @@ class Workspace:
             check=False,
         )
 
-    def publish(self, file: str, text: str, source: str, *flags: str) -> dict[str, str]:
+    def publish(self, file: Path, text: str, source: str, *flags: str, document_type: str = DECISION) -> dict[str, str]:
         """Publish a file whose approved text is `text`, and return the fields of the result block."""
         completed = self.run(
             "publish",
-            file,
+            str(file),
             "--type",
-            "plan",
+            document_type,
             "--approved-hash",
             approved_hash(text),
             "--source",
@@ -289,20 +304,29 @@ class Workspace:
         return json.loads(completed.stdout)
 
     def run_skill(
-        self, prompt: str, allowed_tools: tuple[str, ...] = ALLOWED_TOOLS, mcp_config: Path | None = None
-    ) -> str:
-        """Run one headless Claude Code session in the coding repository and return its final text.
+        self,
+        prompt: str,
+        allowed_tools: tuple[str, ...] = ALLOWED_TOOLS,
+        mcp_config: Path | None = None,
+        resume: str | None = None,
+    ) -> AgentRun:
+        """Run one turn of a headless Claude Code session in the coding repository.
 
-        `mcp_config` names a file of MCP servers for the session; otherwise it has none.
+        `mcp_config` names a file of MCP servers for the session; otherwise it has none. `resume` names the
+        session this turn continues; without it the turn starts a new one.
         """
         servers = ["--mcp-config", str(mcp_config)] if mcp_config else []
+        continued = ["--resume", resume] if resume else []
         completed = subprocess.run(
             [
                 "claude",
                 "--print",
                 prompt,
+                *continued,
+                # One JSON event a line, the tool calls among them. `--print` gives this format only with `--verbose`.
                 "--output-format",
-                "json",
+                "stream-json",
+                "--verbose",
                 "--model",
                 MODEL,
                 "--effort",
@@ -317,7 +341,6 @@ class Workspace:
                 *allowed_tools,
                 "--max-budget-usd",
                 MAX_BUDGET_USD,
-                "--no-session-persistence",
             ],
             cwd=self.coding,
             env=self.env,
@@ -327,17 +350,97 @@ class Workspace:
             timeout=RUN_TIMEOUT_SECONDS,
             check=False,
         )
-        outcome = json.loads(completed.stdout)
+        events = [json.loads(line) for line in completed.stdout.splitlines() if line.strip()]
+        outcome = next(event for event in reversed(events) if event["type"] == "result")
+        run = AgentRun(text=outcome["result"], tool_calls=tool_calls(events), session=outcome["session_id"])
         logger.info(
-            "agent run ($%s, %s turns), denied %s:\n%s",
+            "agent run ($%s, %s turns), called %s, denied %s:\n%s",
             outcome["total_cost_usd"],
             outcome["num_turns"],
+            [call.name for call in run.tool_calls],
             [denial["tool_input"] for denial in outcome["permission_denials"]],
-            outcome["result"],
+            run.text,
         )
         if outcome["is_error"]:
-            raise RuntimeError(f"the agent run failed: {outcome['result']}")
-        return outcome["result"]
+            raise RuntimeError(f"the agent run failed: {run.text}")
+        return run
+
+    def reply(self, earlier: AgentRun, answer: str, **options: Any) -> AgentRun:
+        """Give the developer's answer to the question a run ended with."""
+        if SESSIONS_CONTINUE:
+            return self.run_skill(answer, resume=earlier.session, **options)
+        return self.run_skill(quoting(earlier, answer), **options)
+
+    def install_instructions(self) -> None:
+        """Commit the workflow instructions `init` installs where the headless session loads them."""
+        (self.coding / INSTRUCTION_FILE).write_text(workflow_instructions())
+        self.git(self.coding, "add", INSTRUCTION_FILE)
+        self.git(self.coding, "commit", "--quiet", "-m", "Add the workflow instructions")
+
+    def working_files(self) -> set[str]:
+        """Return every file of the coding repository, tracked or not, outside Git's and the host's own directories."""
+        files = (path.relative_to(self.coding) for path in self.coding.rglob("*") if path.is_file())
+        return {str(file) for file in files if file.parts[0] not in HOST_DIRECTORIES}
+
+
+# The two things the paid tests assume of `claude --print`, each checked by tests/evals/test_harness.py. Neither
+# could be run when these helpers were written. Run that module first, and set to False the one whose check fails:
+# - TOOL_CALLS_VISIBLE: `--output-format stream-json` carries the session's tool calls. When False, the tests
+#   marked `needs_tool_calls` are skipped.
+# - SESSIONS_CONTINUE: a second turn with `--resume` sees the first. When False, `reply` starts a new session that
+#   quotes what the first turn showed.
+TOOL_CALLS_VISIBLE = True
+SESSIONS_CONTINUE = True
+needs_tool_calls = pytest.mark.skipif(not TOOL_CALLS_VISIBLE, reason="the run does not report its tool calls")
+
+
+@dataclass(frozen=True)
+class ToolCall:
+    """One tool a session called, with the input it gave."""
+
+    name: str
+    input: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class AgentRun:
+    """One turn of a headless session: its final text, the tools it called, and the session it belongs to."""
+
+    text: str
+    tool_calls: tuple[ToolCall, ...]
+    session: str
+
+    @property
+    def commands(self) -> list[str]:
+        """Return the shell commands the turn ran, in order."""
+        return [call.input.get("command", "") for call in self.tool_calls if call.name == SHELL_TOOL]
+
+    def ran(self, *arguments: str) -> list[str]:
+        """Return the turn's runs of the command that start with these arguments."""
+        start = " ".join((COMMAND, *arguments))
+        return [command for command in self.commands if command.startswith(start)]
+
+
+def tool_calls(events: list[dict[str, Any]]) -> tuple[ToolCall, ...]:
+    """Return the tool calls in a `stream-json` transcript: the `tool_use` blocks of its assistant messages."""
+    return tuple(
+        ToolCall(block["name"], block["input"])
+        for event in events
+        if event["type"] == "assistant"
+        for block in event["message"]["content"]
+        if block["type"] == "tool_use"
+    )
+
+
+def quoting(earlier: AgentRun, answer: str) -> str:
+    """Return a first message that stands for a second turn: what the run showed, then the developer's answer."""
+    return f"Earlier in this work you wrote this to me:\n\n{earlier.text}\n\nMy answer: {answer}"
+
+
+def shown_text(text: str) -> str | None:
+    """Return the document a run showed for confirmation: its last fenced block that opens with a title."""
+    blocks = [found["text"] for found in FENCED_BLOCK.finditer(text) if found["text"].startswith("# ")]
+    return blocks[-1] if blocks else None
 
 
 def plain(frontmatter: dict[str, Any]) -> dict[str, Any]:

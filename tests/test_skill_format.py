@@ -1,4 +1,4 @@
-"""Each shipped skill, and the example skill, is a valid Agent Skill that any specification host can load."""
+"""Each shipped skill is a valid Agent Skill that any specification host can load."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from tests.paths import REPO_ROOT, SKILL_NAMES, SKILLS_ROOT
+from tests.paths import SKILL_NAMES, SKILLS_ROOT
 from tests.skills import relative_links, split_frontmatter
 
 SPECIFICATION_KEYS = {"name", "description", "license", "compatibility", "metadata", "allowed-tools"}
@@ -18,10 +18,7 @@ MAX_NAME_LENGTH = 64
 MAX_DESCRIPTION_LENGTH = 1024
 MAX_SKILL_LINES = 500
 MAX_LINK_DEPTH = 2
-SKILL_DIRECTORIES = [
-    *(SKILLS_ROOT / name for name in SKILL_NAMES),
-    REPO_ROOT / "examples" / "custom-skill" / "publish-merged-plan",
-]
+SKILL_DIRECTORIES = [SKILLS_ROOT / name for name in SKILL_NAMES]
 
 
 def frontmatter(skill: Path) -> dict[str, Any]:

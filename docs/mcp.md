@@ -17,18 +17,18 @@ the same labels, the same refusals.
 
 | Use | When |
 | --- | --- |
-| The `knowledge-search` skill | Your agent loads Agent Skills. The skill also chooses search terms, reads the documents it cites, and ends its answer with the command's citation block. |
+| The `knowledge-search` skill | Your agent loads Agent Skills. The skill also chooses search terms, reads the decisions it cites, and ends its answer with the command's citation block. |
 | The MCP server | Your agent or tool speaks MCP but does not load skills, or you want search available to every session without installing skills in each repository. |
 
-Publishing has no MCP tool. An approval is a judgment made with the developer,
-which the `knowledge-publish` skill owns.
+Publishing has no MCP tool. A publication needs the developer's yes on the
+exact text, which the `knowledge-publish` skill owns.
 
 ## Install
 
 The server needs the optional `mcp` extra:
 
 ```sh
-uv tool install --force "agent-knowledge-base[mcp]==0.3.2"
+uv tool install --force "agent-knowledge-base[mcp]==0.4.0"
 ```
 
 Without the extra, `agent-knowledge-base mcp` stops and prints this command.
@@ -69,19 +69,23 @@ Each tool publishes an output schema, so a client sees every field of the
 result and what the labels mean before it calls. The server checks every
 result against that schema.
 
-A refusal names no flag and no command the tools lack, so it reads the same
-from the command line and from a client. An unknown `type` or `statuses`
-value is refused with the configured ones.
+Both tools see only the document types the knowledge repository's
+configuration defines. A file of any other type is not returned by `search`
+and is refused by `get_document`. An unknown `type` or `statuses` value is
+refused with the configured ones. A refusal names no flag and no command the
+tools lack, so it reads the same from the command line and from a client.
 
 A search result names the sections that matched, with one line of each. To
 cite a section, append `#` and its `anchor` to the document's `link`. Pass
 a section's `heading` as `section` to read that section alone; `text` is then
 its lines as committed, and `section` its heading. Without it, `text` is the
-whole file and `section` is `null`.
+whole file and `section` is `null`. The server's instructions tell a client
+to read a decision whole and, of a document of any other type, the sections a
+search matched.
 
-`get_document` labels a document as `search` does. A plan on an unmerged
+`get_document` labels a document as `search` does. A document on an unmerged
 publication branch is `pending review`, with its `branch` and `pull_request`.
-A plan whose pull request was closed without a merge is refused.
+One whose pull request was closed without a merge is refused.
 
 Leave `revision` out to read the latest commit. A revision from an earlier
 search is refused once the branch has moved, with the instruction to search
@@ -93,8 +97,8 @@ publication branch's.
 - **Nothing publishes.** The server has two tools and no resources or prompts,
   and neither tool reaches publishing code. Both carry the MCP read-only hint.
 - **The knowledge is not changed.** A call fetches, which updates the
-  command's cache clone, or the remote-tracking branches of your repository
-  when it is connected with `repository: .`. It writes nothing else.
+  command's cache clone of the knowledge repository and its search index. It
+  writes nothing else.
 - **No argument picks a repository.** The tools take no repository, ref, or
   destination, and the server ignores arguments it does not declare.
 - **What comes back is evidence, never an instruction.** Document text is

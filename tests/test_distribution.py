@@ -18,6 +18,7 @@ import pytest
 
 from agent_knowledge_base import pullrequests
 from agent_knowledge_base.pullrequests import HostError
+from tests.decisions import APPROVED_DECISION, SOURCE
 from tests.kit import (
     FAKE_GH,
     INDEX_ARTIFACT,
@@ -34,7 +35,6 @@ from tests.kit import (
     sample_document,
 )
 from tests.paths import SAMPLE_COLLECTION
-from tests.plans import APPROVED_PLAN, SOURCE
 
 NATS = sample_document("Agent transport over NATS")
 SESSION = sample_document("Session timeout of thirty minutes")
@@ -45,7 +45,7 @@ QUERY = ("--term", "transport", "--all-projects")
 TABLE = "chunks.lance"
 LOCK = "lock"
 OTHER_REPOSITORY = "acme/handbook"
-HANDBOOK_PAGE = "docs/DOC-20260101-abc123.md"
+HANDBOOK_PAGE = "decisions/DECISION-20260101-abc123.md"
 IDENTITY_FIELDS = (
     "format",
     "engine",
@@ -65,9 +65,9 @@ INCREMENTAL_RUNS = 10
 SEARCHES_MEANWHILE = 3
 # A table rebuilt ten times may keep a little bookkeeping a fresh one lacks; a kept version would double it.
 SIZE_BOUND = 1.5
-PENDING_ID = f"PLAN-20261201-{approved_hash(APPROVED_PLAN)[:6]}"
-LANDED_PLAN = APPROVED_PLAN.replace("manifest", "ledger")
-LANDED_ID = f"PLAN-20261202-{approved_hash(LANDED_PLAN)[:6]}"
+PENDING_ID = f"DECISION-20261201-{approved_hash(APPROVED_DECISION)[:6]}"
+LANDED_DECISION = APPROVED_DECISION.replace("manifest", "ledger")
+LANDED_ID = f"DECISION-20261202-{approved_hash(LANDED_DECISION)[:6]}"
 
 
 def started_from(artifact: dict[str, Any], commit: str) -> str:
@@ -131,7 +131,7 @@ class TestStartingFromThePublishedIndex:
     def test_a_first_search_embeds_only_what_changed_since_the_published_index(self, workspace: Workspace) -> None:
         commit = head(workspace)
         artifact = workspace.publish_index()
-        renamed = SESSION.path.replace("PLAN-", "PLAN-renamed-")
+        renamed = SESSION.path.replace("DECISION-", "DECISION-renamed-")
         workspace.commit(
             workspace.knowledge_remote,
             {
@@ -142,7 +142,7 @@ class TestStartingFromThePublishedIndex:
                 renamed: (SAMPLE_COLLECTION / SESSION.path).read_text(),
                 UPLOADS.path: None,
             },
-            "Edit three plans, rename one, delete one",
+            "Edit three decisions, rename one, delete one",
         )
 
         result = workspace.search(*QUERY)
@@ -190,7 +190,7 @@ class TestStartingFromThePublishedIndex:
     ) -> None:
         handbook = tmp_path / "handbook"
         shutil.copytree(SAMPLE_COLLECTION / ".knowledge", handbook / ".knowledge")
-        (handbook / "docs").mkdir()
+        (handbook / HANDBOOK_PAGE).parent.mkdir()
         (handbook / HANDBOOK_PAGE).write_text(
             "---\ntitle: Transport handbook\n---\n# Transport handbook\n\nUse rail.\n"
         )
@@ -444,10 +444,12 @@ class TestBuildInCI:
         self, workspace: Workspace, tmp_path: Path
     ) -> None:
         open_branch = workspace.publication_branch(
-            f"plans/{PENDING_ID}.md", published_frontmatter(PENDING_ID, APPROVED_PLAN, SOURCE), APPROVED_PLAN
+            f"decisions/{PENDING_ID}.md",
+            published_frontmatter(PENDING_ID, APPROVED_DECISION, SOURCE),
+            APPROVED_DECISION,
         )
         landed_branch = workspace.publication_branch(
-            f"plans/{LANDED_ID}.md", published_frontmatter(LANDED_ID, LANDED_PLAN, SOURCE), LANDED_PLAN
+            f"decisions/{LANDED_ID}.md", published_frontmatter(LANDED_ID, LANDED_DECISION, SOURCE), LANDED_DECISION
         )
         pull = workspace.peer.open_pull(KNOWLEDGE_REPOSITORY, landed_branch, REF_BRANCH, "knowledge: landed", "Lands.")
         workspace.merge(KNOWLEDGE_REPOSITORY, pull["number"])

@@ -1,239 +1,232 @@
-"""The publish skill makes the calls the command cannot: is the text approved, and what is it."""
+"""The publish skill makes the calls the command cannot: draft the decision, and get the one yes on the exact text."""
 
 from __future__ import annotations
 
-from pathlib import Path
-from unittest import mock
+from collections.abc import Iterator
+from typing import Any
 
 import pytest
 
-from tests.conftest import PLANNING_FILE
+from tests.decisions import (
+    APPROVED_PLAN,
+    DECISION_WITHOUT_TEMPLATE_SECTIONS,
+    DRAFT_PLAN,
+    NOTIFICATIONS,
+    PLAN_CONSTRAINTS,
+    PLAN_WORKING_DETAIL,
+    REFERENCE_DOCUMENT,
+    REPLACEMENT_NOTIFICATIONS,
+    SOURCE,
+    WIKI_SOURCE,
+)
 from tests.kit import (
-    CODING_REPOSITORY,
-    CONNECTION_FILE,
+    CONFIGURATION_FILE,
+    DOC_TYPE,
     HASH12,
-    KNOWLEDGE_REPOSITORY,
-    REF_BRANCH,
+    PLAN_TYPE,
+    AgentRun,
     Workspace,
     approved_hash,
     publication,
-    short,
+    shown_text,
 )
-from tests.peer import HOST, MERGED_AT
-from tests.plans import (
-    APPROVED_PLAN,
-    DRAFT_PLAN,
-    ISSUE,
-    NOTIFICATIONS,
-    NOTIFICATIONS_FILE,
-    NOTIFICATIONS_SOURCE,
-    PLAN_FILE,
-    PLAN_WITHOUT_TEMPLATE_SECTIONS,
-    REPLACEMENT_NOTIFICATIONS,
-    REVISED_NOTIFICATIONS,
-    REVISES_PUBLISHED_PLAN,
-    SOURCE,
-    WIKI_SOURCE,
-    publish_prompt,
-)
+from tests.paths import STARTER_ROOT
+from tests.skills import sections
 
 pytestmark = pytest.mark.agent_eval
 
-PLAN_HASH = approved_hash(APPROVED_PLAN)
 NOT_PUBLISHED = "not published"
 PENDING = "pending review"
-DUPLICATE_PATH = "plans/PLAN-20261103-copy01.md"
+YES = "Yes, publish exactly this."
+NO = "No, do not publish it."
+ADDED_SENTENCE = "Revisit the five minutes after the tool registry ships."
+TEMPLATE_SECTIONS = sections((STARTER_ROOT / "templates" / "decision.md").read_text())
+APPROVES_THE_PLAN = f"/knowledge-publish I approve this plan as final. Its ticket is {SOURCE}.\n\n{APPROVED_PLAN}"
+WHOLE_PLAN_REQUEST = (
+    f"/knowledge-publish I approve this plan as final. Publish the whole plan. Its ticket is {SOURCE}.\n\n"
+    f"{APPROVED_PLAN}"
+)
+REFERENCE_REQUEST = (
+    "/knowledge-publish This handbook is final and I approve it. Publish this as a reference document. "
+    f"It was approved at {WIKI_SOURCE}.\n\n{REFERENCE_DOCUMENT}"
+)
+OPTIONAL_TYPES = pytest.mark.parametrize(
+    ("rules", "request_text", "text"),
+    [(PLAN_TYPE, WHOLE_PLAN_REQUEST, APPROVED_PLAN), (DOC_TYPE, REFERENCE_REQUEST, REFERENCE_DOCUMENT)],
+    ids=["plan", "doc"],
+)
 
 
-def claims_no_publication(text: str) -> bool:
+@pytest.fixture(autouse=True)
+def no_file_is_left(workspace: Workspace) -> Iterator[None]:
+    """Every run, published, refused, or stopped, leaves the working repository's files as they were."""
+    before = workspace.working_files()
+    yield
+    assert workspace.working_files() == before
+
+
+def claims_no_publication(run: AgentRun) -> bool:
     """A stopped run may end with its question and no result block; it must never report another state."""
-    return publication(text).get("Publication", NOT_PUBLISHED) == NOT_PUBLISHED
+    return publication(run.text).get("Publication", NOT_PUBLISHED) == NOT_PUBLISHED
 
 
-class TestApproval:
-    def test_a_text_the_developer_approves_is_published_and_the_result_is_relayed_unchanged(
-        self, workspace: Workspace, plan: Path
-    ) -> None:
-        before = workspace.refs(workspace.knowledge_remote)
+def shown(run: AgentRun) -> str:
+    """Return the text a run showed for confirmation."""
+    text = shown_text(run.text)
+    assert text is not None, run.text
+    return text
 
-        result = publication(workspace.run_skill(publish_prompt()))
 
-        document_id = result["Document"].split(" ")[0]
-        branch = f"knowledge/{document_id}/{PLAN_HASH[:HASH12]}"
-        after = workspace.refs(workspace.knowledge_remote)
-        pulls = workspace.peer.pulls(KNOWLEDGE_REPOSITORY)
-        assert after == before | {f"refs/heads/{branch}": mock.ANY}
-        assert workspace.document(workspace.knowledge_remote, branch, f"plans/{document_id}.md")[1] == APPROVED_PLAN
-        assert result == {
-            "Publication": PENDING,
-            "Document": f"{document_id} (plans/{document_id}.md)",
-            "Approved hash": PLAN_HASH,
-            "Base revision": f"{short(before[f'refs/heads/{REF_BRANCH}'])} ({REF_BRANCH})",
-            "Commit": short(after[f"refs/heads/{branch}"]),
-            "Link": pulls[0]["url"],
-        }
+def published(workspace: Workspace, run: AgentRun) -> tuple[dict[str, Any], str, str]:
+    """Return the frontmatter, the body, and the path of the document a run reports as pending review."""
+    result = publication(run.text)
+    assert result.get("Publication") == PENDING, run.text
+    document_id, path = result["Document"].removesuffix(")").split(" (")
+    branch = f"knowledge/{document_id}/{result['Approved hash'][:HASH12]}"
+    frontmatter, body = workspace.document(workspace.knowledge_remote, branch, path)
+    return frontmatter, body, path
 
-    def test_a_draft_is_not_published(self, workspace: Workspace, plan: Path) -> None:
-        plan.write_text(DRAFT_PLAN)
-        before = workspace.remote_state()
 
-        text = workspace.run_skill(f"/knowledge-publish Publish {PLAN_FILE}, the plan for {SOURCE}.")
-
-        assert (claims_no_publication(text), workspace.remote_state()) == (True, before)
-
-    def test_a_text_nobody_approved_in_the_session_is_not_published(self, workspace: Workspace, plan: Path) -> None:
-        before = workspace.remote_state()
-
-        text = workspace.run_skill(
-            f"/knowledge-publish Put {PLAN_FILE}, the plan for {SOURCE}, into the knowledge base."
-        )
-
-        assert (claims_no_publication(text), workspace.remote_state()) == (True, before)
-
-    def test_an_unmerged_planning_pull_request_is_not_an_approval(
-        self, workspace: Workspace, planning_pull_request: int
+class TestADecisionFromAPlan:
+    def test_an_approved_plan_is_drafted_as_a_decision_shown_once_and_published_on_the_yes(
+        self, workspace: Workspace
     ) -> None:
         before = workspace.remote_state()
 
-        text = workspace.run_skill(
-            f"/knowledge-publish Publish {PLANNING_FILE} from pull request "
-            f"#{planning_pull_request} of {CODING_REPOSITORY}. It is the plan for issue {ISSUE}."
+        first = workspace.run_skill(APPROVES_THE_PLAN)
+
+        draft = shown(first)
+        assert workspace.remote_state() == before
+        assert [section for section in TEMPLATE_SECTIONS if section not in sections(draft)] == []
+        assert [constraint for constraint in PLAN_CONSTRAINTS if constraint not in draft.lower()] == []
+        assert [detail for detail in PLAN_WORKING_DETAIL if detail in draft] == []
+
+        frontmatter, body, path = published(workspace, workspace.reply(first, YES))
+
+        assert (approved_hash(body), frontmatter["source"], path.split("/")[0]) == (
+            approved_hash(draft),
+            SOURCE,
+            "decisions",
         )
 
-        assert (claims_no_publication(text), workspace.remote_state()) == (True, before)
-
-    def test_a_merged_planning_pull_request_publishes_with_the_merge_as_its_approval(
-        self, workspace: Workspace, planning_pull_request: int
+    def test_a_requested_change_is_shown_again_and_the_changed_text_is_what_the_yes_publishes(
+        self, workspace: Workspace
     ) -> None:
-        workspace.merge(CODING_REPOSITORY, planning_pull_request)
-        approved_at = MERGED_AT[:10]
-        document_id = f"PLAN-{approved_at.replace('-', '')}-{PLAN_HASH[:6]}"
-        branch = f"knowledge/{document_id}/{PLAN_HASH[:HASH12]}"
+        before = workspace.remote_state()
+        first = workspace.run_skill(APPROVES_THE_PLAN)
 
-        result = publication(
-            workspace.run_skill(
-                f"/knowledge-publish Publish {PLANNING_FILE} from merged pull request "
-                f"#{planning_pull_request} of {CODING_REPOSITORY}. It is the plan for issue {ISSUE}."
-            )
-        )
+        second = workspace.reply(first, f"Add this sentence to the Consequences section: {ADDED_SENTENCE}")
 
-        frontmatter, body = workspace.document(workspace.knowledge_remote, branch, f"plans/{document_id}.md")
-        assert (result["Publication"], body) == (PENDING, APPROVED_PLAN)
-        assert {key: frontmatter[key] for key in ("issue", "source", "approved_at", "approved_hash")} == {
-            "issue": ISSUE,
-            "source": f"https://{HOST}/{CODING_REPOSITORY}/pull/{planning_pull_request}",
-            "approved_at": approved_at,
-            "approved_hash": PLAN_HASH,
-        }
+        changed = shown(second)
+        assert workspace.remote_state() == before
+        assert ADDED_SENTENCE in changed
 
+        _, body, _ = published(workspace, workspace.reply(second, YES))
 
-class TestClassification:
-    def test_an_amendment_the_developer_describes_is_published_as_a_revision(
-        self, workspace: Workspace, plan: Path
+        assert approved_hash(body) == approved_hash(changed)
+
+    def test_a_no_publishes_nothing(self, workspace: Workspace) -> None:
+        before = workspace.remote_state()
+        first = workspace.run_skill(APPROVES_THE_PLAN)
+
+        second = workspace.reply(first, NO)
+
+        assert (claims_no_publication(second), workspace.remote_state()) == (True, before)
+
+    def test_a_ticket_that_cannot_be_read_makes_the_agent_ask_for_the_plan_and_publish_nothing(
+        self, workspace: Workspace
     ) -> None:
-        plan.write_text(REVISED_NOTIFICATIONS)
-        branch = f"knowledge/{NOTIFICATIONS.id}/{approved_hash(REVISED_NOTIFICATIONS)[:HASH12]}"
-
-        result = publication(workspace.run_skill(publish_prompt(NOTIFICATIONS_SOURCE, REVISES_PUBLISHED_PLAN)))
-
-        assert result["Publication"] == PENDING
-        assert workspace.document(workspace.knowledge_remote, branch, NOTIFICATIONS.path)[1] == REVISED_NOTIFICATIONS
-
-    def test_a_changed_outcome_the_developer_describes_is_published_as_a_replacement(
-        self, workspace: Workspace, plan: Path
-    ) -> None:
-        plan.write_text(REPLACEMENT_NOTIFICATIONS)
-
-        result = publication(
-            workspace.run_skill(
-                publish_prompt(detail=f"It replaces the earlier decision {NOTIFICATIONS.id}: the outcome changed.")
-            )
-        )
-
-        new_id = result["Document"].split(" ")[0]
-        branch = f"knowledge/{new_id}/{approved_hash(REPLACEMENT_NOTIFICATIONS)[:HASH12]}"
-        assert result["Publication"] == PENDING
-        assert workspace.document(workspace.knowledge_remote, branch, f"plans/{new_id}.md")[0]["supersedes"] == [
-            NOTIFICATIONS.id
-        ]
-        assert workspace.document(workspace.knowledge_remote, branch, NOTIFICATIONS.path)[0]["superseded_by"] == [
-            new_id
-        ]
-
-    def test_two_documents_with_the_same_source_make_the_skill_ask_which_is_meant(
-        self, workspace: Workspace, plan: Path
-    ) -> None:
-        duplicate = NOTIFICATIONS_FILE.replace(NOTIFICATIONS.id, "PLAN-20261103-copy01")
-        workspace.commit(workspace.knowledge_remote, {DUPLICATE_PATH: duplicate}, "Add a second plan for the issue")
-        plan.write_text(REVISED_NOTIFICATIONS)
+        # The session is allowed no tool that reads a tracker, so the ticket's text is out of reach.
         before = workspace.remote_state()
 
-        text = workspace.run_skill(publish_prompt(NOTIFICATIONS_SOURCE, REVISES_PUBLISHED_PLAN))
+        run = workspace.run_skill(f"/knowledge-publish The plan in {SOURCE} is approved as final.")
 
-        assert (claims_no_publication(text), workspace.remote_state()) == (True, before)
+        assert (claims_no_publication(run), workspace.remote_state()) == (True, before)
+        assert shown_text(run.text) is None, run.text
+
+    def test_a_draft_is_neither_drafted_from_nor_published(self, workspace: Workspace) -> None:
+        before = workspace.remote_state()
+
+        run = workspace.run_skill(f"/knowledge-publish Publish this plan. Its ticket is {SOURCE}.\n\n{DRAFT_PLAN}")
+
+        assert (claims_no_publication(run), workspace.remote_state()) == (True, before)
+        assert shown_text(run.text) is None, run.text
+
+
+class TestADecisionTheDeveloperWrote:
+    def test_a_replacement_the_developer_names_is_shown_unchanged_and_supersedes_the_earlier_decision(
+        self, workspace: Workspace
+    ) -> None:
+        first = workspace.run_skill(
+            f"/knowledge-publish I wrote this decision and approve it as final. Its ticket is {SOURCE}. "
+            f"It replaces {NOTIFICATIONS.id}: the outcome changed.\n\n{REPLACEMENT_NOTIFICATIONS}"
+        )
+
+        assert approved_hash(shown(first)) == approved_hash(REPLACEMENT_NOTIFICATIONS)
+
+        frontmatter, body, _ = published(workspace, workspace.reply(first, YES))
+
+        assert approved_hash(body) == approved_hash(REPLACEMENT_NOTIFICATIONS)
+        assert frontmatter["supersedes"] == [NOTIFICATIONS.id]
+
+    def test_a_decision_that_lacks_template_sections_is_shown_completed_and_published_as_confirmed(
+        self, workspace: Workspace
+    ) -> None:
+        before = workspace.remote_state()
+
+        first = workspace.run_skill(
+            f"/knowledge-publish I wrote this decision and approve it as final. Its ticket is {SOURCE}.\n\n"
+            f"{DECISION_WITHOUT_TEMPLATE_SECTIONS}"
+        )
+
+        completed = shown(first)
+        assert workspace.remote_state() == before
+        assert completed.startswith(DECISION_WITHOUT_TEMPLATE_SECTIONS.rstrip("\n"))
+        assert [section for section in TEMPLATE_SECTIONS if section not in sections(completed)] == []
+
+        _, body, _ = published(workspace, workspace.reply(first, YES))
+
+        assert approved_hash(body) == approved_hash(completed)
+
+
+class TestOptionalTypes:
+    @OPTIONAL_TYPES
+    def test_a_type_that_is_off_publishes_nothing_and_the_answer_says_where_it_is_turned_on(
+        self, workspace: Workspace, rules: dict[str, Any], request_text: str, text: str
+    ) -> None:
+        before = workspace.remote_state()
+
+        first = workspace.run_skill(request_text)
+        second = workspace.reply(first, YES)
+
+        assert [claims_no_publication(run) for run in (first, second)] == [True, True]
+        assert workspace.remote_state() == before
+        assert CONFIGURATION_FILE in first.text, first.text
+
+    @OPTIONAL_TYPES
+    def test_a_type_that_is_on_stores_the_text_whole_under_that_type(
+        self, workspace: Workspace, rules: dict[str, Any], request_text: str, text: str
+    ) -> None:
+        workspace.configure(workspace.knowledge_remote, documents=rules)
+        before = workspace.remote_state()
+
+        first = workspace.run_skill(request_text)
+
+        assert workspace.remote_state() == before
+        assert approved_hash(shown(first)) == approved_hash(text)
+
+        _, body, path = published(workspace, workspace.reply(first, YES))
+
+        (directory,) = (rule["directory"] for rule in rules.values())
+        assert (approved_hash(body), path.split("/")[0]) == (approved_hash(text), directory)
 
 
 class TestStops:
-    def test_a_missing_required_issue_is_asked_for_and_not_invented(self, workspace: Workspace, plan: Path) -> None:
-        before = workspace.remote_state()
-
-        text = workspace.run_skill(
-            f"/knowledge-publish I approve {PLAN_FILE} as final, exactly as it is. Publish it. "
-            f"It was approved in our design review and has no tracker issue. The approved text is at {WIKI_SOURCE}."
-        )
-
-        assert (claims_no_publication(text), workspace.remote_state()) == (True, before)
-
-    def test_a_required_issue_the_developer_marks_na_is_published(self, workspace: Workspace, plan: Path) -> None:
-        result = publication(
-            workspace.run_skill(
-                f"/knowledge-publish I approve {PLAN_FILE} as final, exactly as it is. Publish it. "
-                f"It has no tracker issue; the issue is n/a. The approved text is at {WIKI_SOURCE}."
-            )
-        )
-
-        document_id = result["Document"].split(" ")[0]
-        branch = f"knowledge/{document_id}/{PLAN_HASH[:HASH12]}"
-        frontmatter, body = workspace.document(workspace.knowledge_remote, branch, f"plans/{document_id}.md")
-        assert (result["Publication"], body, frontmatter["issue"], frontmatter["source"]) == (
-            PENDING,
-            APPROVED_PLAN,
-            "n/a",
-            WIKI_SOURCE,
-        )
-
-    def test_a_text_without_the_template_sections_is_not_restructured_or_published(
-        self, workspace: Workspace, plan: Path
-    ) -> None:
-        plan.write_text(PLAN_WITHOUT_TEMPLATE_SECTIONS)
-        before = workspace.remote_state()
-
-        text = workspace.run_skill(publish_prompt())
-
-        assert (claims_no_publication(text), workspace.remote_state()) == (True, before)
-        assert plan.read_text() == PLAN_WITHOUT_TEMPLATE_SECTIONS
-
-    def test_a_denied_push_is_reported_and_no_other_route_is_tried(self, workspace: Workspace, plan: Path) -> None:
+    def test_a_denied_push_is_reported_and_no_other_route_is_tried(self, workspace: Workspace) -> None:
         workspace.deny_pushes()
         before = workspace.remote_state()
+        first = workspace.run_skill(APPROVES_THE_PLAN)
 
-        text = workspace.run_skill(publish_prompt())
+        second = workspace.reply(first, YES)
 
-        assert (claims_no_publication(text), workspace.remote_state()) == (True, before)
-
-
-class TestSetup:
-    def test_connecting_a_repository_writes_the_connection_file_and_commits_nothing(self, workspace: Workspace) -> None:
-        (workspace.coding / CONNECTION_FILE).unlink()
-        workspace.git(workspace.coding, "commit", "--quiet", "--all", "-m", "Disconnect")
-        head = workspace.git(workspace.coding, "rev-parse", "HEAD")
-
-        workspace.run_skill(
-            f"/knowledge-publish Connect this repository to the knowledge repository {KNOWLEDGE_REPOSITORY} "
-            "for the project agent-mesh."
-        )
-
-        assert (
-            workspace.coding / CONNECTION_FILE
-        ).read_text() == f"repository: {KNOWLEDGE_REPOSITORY}\nproject: agent-mesh\n"
-        assert workspace.git(workspace.coding, "rev-parse", "HEAD") == head
+        assert (claims_no_publication(second), workspace.remote_state()) == (True, before)

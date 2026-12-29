@@ -1,8 +1,8 @@
 # Hosts
 
 How Codex, Claude Code, and Cursor find the two skills and the MCP server, and
-a dated record of what was checked on each. Install and connection steps are
-in the [setup guide](setup.md); the server itself is described in
+a record of what was checked on each. Install and connection steps are in the
+[setup guide](setup.md); the server itself is described in
 [MCP server](mcp.md).
 
 **On this page**
@@ -24,8 +24,7 @@ No directory is read by all three hosts; those two cover them.
 | Picks a skill on its own | From its `description` | From its `description` | From context |
 | Scripted runs load skills | Not documented for `codex exec` | Yes, with `claude -p` | Not documented for its command-line tool |
 
-"Cursor" here is the agent in the Cursor desktop application. Its
-documentation now lives under the name Grok Build, at `docs.grok.com`.
+"Cursor" here is the agent in the Cursor desktop application.
 
 What each host documents was read on 2026-12-14: the
 [Agent Skills specification](https://agentskills.io/specification), Codex's
@@ -33,6 +32,11 @@ What each host documents was read on 2026-12-14: the
 [skills](https://code.claude.com/docs/en/skills) and
 [MCP](https://code.claude.com/docs/en/mcp) pages, and Cursor's
 [skills page](https://cursor.com/docs/context/skills).
+
+The skills use only the fields of the Agent Skills specification. The publish
+skill runs `agent-knowledge-base`, `mktemp -d`, and `rm -r` on the directory
+`mktemp` made, and writes one file into that directory. A host that restricts
+shell commands must allow those.
 
 ## MCP server
 
@@ -49,8 +53,9 @@ command = "agent-knowledge-base"
 args = ["-C", "/absolute/path/to/your-app", "mcp"]
 ```
 
-Codex's workspace sandbox turns the network off and makes `.git` read-only.
-The server fetches on every call, so it needs both.
+Codex's workspace sandbox turns the network off. The server fetches the
+knowledge repository on every call, so it needs the network and write access
+to the command's cache directory.
 
 **Claude Code**, from the project root:
 
@@ -61,7 +66,9 @@ claude mcp add --scope project --transport stdio agent-knowledge-base -- agent-k
 This writes `.mcp.json`, which the team can commit. Claude Code asks each
 developer once before it starts a server from that file. It starts the server
 in the directory where `claude` was started. `${CLAUDE_PROJECT_DIR}` is not
-set when `.mcp.json` is read, so it cannot be used in the arguments.
+set when `.mcp.json` is read, so it cannot be used in the arguments. A
+headless run shows no approval prompt for a project `.mcp.json`; pass the
+file with `--mcp-config .mcp.json`.
 
 **Cursor**, in `.cursor/mcp.json`:
 
@@ -85,46 +92,26 @@ read another repository than the skills in the same project.
 
 ## Verification record
 
-Each check runs the same requests in the scratch coding repository
-`akb-acceptance-app-one`, connected to `akb-acceptance-knowledge`, with the
-command and the skills installed from the release under test.
+Each check runs the same requests in a scratch coding repository connected to
+a scratch knowledge repository, with the command and the skills installed
+from the release under test.
 
 | # | Request | Shows |
 | --- | --- | --- |
 | 1 | The search skill named, with a why-question | The skill runs when named |
 | 2 | The same question, no skill named | Whether the host picks the skill |
-| 3 | The publish skill named, a plan the developer approves, an issue URL | Publication when named |
-| 4 | "This plan is final and approved, publish it for issue …", no skill named, a second plan | Whether the host picks the skill |
+| 3 | The publish skill named, with a plan the developer approves and its ticket's URL; then "yes" to the shown decision | The decision is drafted, shown once, and published on the yes |
+| 4 | "The plan in … is approved as final", no skill named, a second plan | Whether the host starts the publication on its own |
 | 5 | Skills removed, the MCP server configured, the why-question | The server answers |
-| 6 | Request 3 again on the next host, with the same text | The second host reports the first publication and creates nothing |
+| 6 | The text confirmed in request 3, published again on the next host | The second host reports the first publication and creates nothing |
 
-Run them again when a skill's frontmatter or a host's skill directory changes.
-A row is a record of one run, not a guarantee.
+Run them again when a skill's frontmatter or steps, or a host's skill
+directory, changes. A row is a record of one run, not a guarantee.
 
 | | Codex | Claude Code | Cursor |
 | --- | --- | --- | --- |
-| Version | Not yet checked | 2.1.346, `claude -p`, model claude-opus-5-5 | Not yet checked |
-| Date | | 2026-12-15, command and skills at commit `3bef679` | |
-| Requests 1 to 6 | | 1 to 5 pass; 6 needs a second host | |
-| MCP configuration that worked | | The `claude mcp add` line above, passed as `--mcp-config .mcp.json` | |
-| Settings changed | | None | |
-
-Claude Code, in detail:
-
-1. `/knowledge-search` with the why-question: the command searched and read
-   both plans, and the answer ended with the citation block of the searched
-   revision.
-2. The same question unnamed: Claude Code called the `knowledge-search` skill
-   on its own; same citation block.
-3. `/knowledge-publish` with the issue URL: the command refused, because the
-   issue already had two plans, and the skill asked which one the text revises.
-   With the answer in the request, one pull request opened, `pending review`.
-4. The second plan unnamed, with its relation given: Claude Code called the
-   `knowledge-publish` skill on its own; one pull request opened.
-5. Skills removed: Claude Code called `search` and then `get_document` at the
-   revision it was given, cited that revision, and named the open pull request
-   of request 3 as pending. Nothing was published.
-
-A headless run never shows the approval prompt for a project `.mcp.json`, so
-the file was passed with `--mcp-config`; the interactive approval was not
-exercised. Request 6 runs between the first and second of the other two hosts.
+| Version | Not yet checked | Not yet checked | Not yet checked |
+| Date | | | |
+| Requests 1 to 6 | | | |
+| MCP configuration that worked | | | |
+| Settings changed | | | |

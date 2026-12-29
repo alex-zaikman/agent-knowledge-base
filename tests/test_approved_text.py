@@ -1,4 +1,4 @@
-"""An approved text reaches a file unchanged, and its hash ignores how it was fetched."""
+"""An approved text has one hash, however its lines end, and the command prints it with the command to publish."""
 
 from __future__ import annotations
 
@@ -9,14 +9,11 @@ import pytest
 
 from agent_knowledge_base import document
 from agent_knowledge_base.errors import DocumentError
-from tests.conftest import PLANNING_FILE
-from tests.kit import CODING_REPOSITORY, COMMAND, Workspace, approved_hash
+from tests.decisions import APPROVED_DECISION
+from tests.kit import COMMAND, Workspace, approved_hash
 from tests.paths import VECTORS_ROOT
-from tests.peer import DEFAULT_LOGIN, HOST, MERGED_AT
-from tests.plans import APPROVED_PLAN, ISSUE
 
 VECTORS = json.loads((VECTORS_ROOT / "vectors.json").read_text())
-OUTPUT = "approved.md"
 
 
 def vector(name: str) -> str:
@@ -42,80 +39,27 @@ class TestHash:
         with pytest.raises(DocumentError):
             document.split(vector("document-unclosed.md"))
 
-    def test_an_empty_text_has_no_hash(self, workspace: Workspace) -> None:
-        (workspace.coding / "empty.md").write_bytes((VECTORS_ROOT / "empty.md").read_bytes())
+    def test_an_empty_text_has_no_hash(self, workspace: Workspace, approved_file: Path) -> None:
+        approved_file.write_bytes((VECTORS_ROOT / "empty.md").read_bytes())
 
-        done = workspace.run("approved-text", "file", "empty.md")
+        done = workspace.run("approved-text", "file", str(approved_file))
 
         assert (done.returncode, done.stdout) == (1, "")
 
-    def test_the_command_prints_the_hash_of_a_file(self, workspace: Workspace, plan: Path) -> None:
-        done = workspace.run("approved-text", "file", plan.name)
+    def test_the_command_prints_the_hash_of_a_file_and_the_command_that_publishes_it(
+        self, workspace: Workspace, approved_file: Path
+    ) -> None:
+        done = workspace.run("approved-text", "file", str(approved_file))
 
-        assert printed(done.stdout)["Approved hash"] == approved_hash(APPROVED_PLAN)
-
-
-class TestSources:
-    def test_an_issue_body_is_written_to_the_file_unchanged(self, workspace: Workspace) -> None:
-        workspace.peer.add_issue(CODING_REPOSITORY, ISSUE, APPROVED_PLAN.replace("\n", "\r\n"))
-
-        done = workspace.run("approved-text", "issue", CODING_REPOSITORY, ISSUE, "--output", OUTPUT)
-
-        assert (workspace.coding / OUTPUT).read_bytes().decode().replace("\r", "").rstrip("\n") == APPROVED_PLAN.rstrip(
-            "\n"
-        )
-        source = f"https://{HOST}/{CODING_REPOSITORY}/issues/{ISSUE}"
         assert printed(done.stdout) == {
-            "File": OUTPUT,
-            "Approved hash": approved_hash(APPROVED_PLAN),
-            "Source": source,
-            "Publish with": f"{COMMAND} publish {OUTPUT} --type TYPE --approved-hash {approved_hash(APPROVED_PLAN)} --source {source}",
+            "File": str(approved_file),
+            "Approved hash": approved_hash(APPROVED_DECISION),
+            "Publish with": f"{COMMAND} publish {approved_file} --type TYPE "
+            f"--approved-hash {approved_hash(APPROVED_DECISION)} --source URL",
         }
 
-    def test_a_merged_pull_request_gives_the_text_and_the_approval_record(
-        self, workspace: Workspace, planning_pull_request: int
-    ) -> None:
-        workspace.merge(CODING_REPOSITORY, planning_pull_request)
+    def test_json_carries_the_values_the_printed_lines_carry(self, workspace: Workspace, approved_file: Path) -> None:
+        lines = printed(workspace.run("approved-text", "file", str(approved_file)).stdout)
+        data = json.loads(workspace.run("approved-text", "file", str(approved_file), "--json").stdout)
 
-        done = workspace.run(
-            "approved-text", "pull", CODING_REPOSITORY, str(planning_pull_request), PLANNING_FILE, "--output", OUTPUT
-        )
-
-        assert (workspace.coding / OUTPUT).read_text() == APPROVED_PLAN
-        source = f"https://{HOST}/{CODING_REPOSITORY}/pull/{planning_pull_request}"
-        assert printed(done.stdout) == {
-            "File": OUTPUT,
-            "Approved hash": approved_hash(APPROVED_PLAN),
-            "Source": source,
-            "Approved by": DEFAULT_LOGIN,
-            "Approved at": MERGED_AT[:10],
-            "Publish with": f"{COMMAND} publish {OUTPUT} --type TYPE --approved-hash {approved_hash(APPROVED_PLAN)} "
-            f"--source {source} --approved-by {DEFAULT_LOGIN} --approved-at {MERGED_AT[:10]}",
-        }
-
-    def test_json_carries_the_values_the_printed_lines_carry(
-        self, workspace: Workspace, planning_pull_request: int
-    ) -> None:
-        workspace.merge(CODING_REPOSITORY, planning_pull_request)
-        arguments = ("approved-text", "pull", CODING_REPOSITORY, str(planning_pull_request), PLANNING_FILE)
-
-        lines = printed(workspace.run(*arguments, "--output", OUTPUT).stdout)
-        data = json.loads(workspace.run(*arguments, "--output", OUTPUT, "--json").stdout)
-
-        assert data == {
-            "file": lines["File"],
-            "approved_hash": lines["Approved hash"],
-            "source": lines["Source"],
-            "approved_by": lines["Approved by"],
-            "approved_at": lines["Approved at"],
-        }
-
-    def test_an_unmerged_pull_request_is_not_an_approval(
-        self, workspace: Workspace, planning_pull_request: int
-    ) -> None:
-        done = workspace.run(
-            "approved-text", "pull", CODING_REPOSITORY, str(planning_pull_request), PLANNING_FILE, "--output", OUTPUT
-        )
-
-        assert (done.returncode, done.stdout, (workspace.coding / OUTPUT).exists()) == (1, "", False)
-        assert "not merged" in done.stderr
+        assert data == {"file": lines["File"], "approved_hash": lines["Approved hash"]}

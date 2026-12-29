@@ -11,7 +11,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError, ValidationInfo, field_validator
 
 from agent_knowledge_base import yamlio
-from agent_knowledge_base.errors import ConfigurationError
+from agent_knowledge_base.errors import ConfigurationError, KnowledgeError
 
 KNOWLEDGE_DIRECTORY = ".knowledge"
 CONFIGURATION_FILE = f"{KNOWLEDGE_DIRECTORY}/config.yaml"
@@ -26,8 +26,8 @@ MISSING = "the key is missing"
 # Keyed by the field with the document type written as <type>.
 CORRECTIONS = {
     "version": f"Set `version: 1`, or upgrade agent-knowledge-base. {UPGRADE_NOTE}",
-    "documents.<type>": "Rename the type in lower case, for example `plan`",
-    "documents.<type>.directory": "Give each type its own top-level directory, for example `plans`",
+    "documents.<type>": "Rename the type in lower case, for example `decision`",
+    "documents.<type>.directory": "Give each type its own top-level directory, for example `decisions`",
     "documents.<type>.path": "Use a pattern such as `{year}/{id}-{slug}.md`",
     "documents.<type>.template": "Add the template file, fix the path, or remove the key",
     "documents.<type>.required_metadata": "Write a YAML list, for example `[project, status]`",
@@ -172,10 +172,7 @@ TypeName = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9-]*$")]
 class Config(Section):
     version: int
     # Replaced as a whole: a file that sets `documents` gets only the types it lists.
-    documents: dict[TypeName, DocumentType] = {
-        "plan": DocumentType(directory="plans"),
-        "doc": DocumentType(directory="docs"),
-    }
+    documents: dict[TypeName, DocumentType] = {"decision": DocumentType(directory="decisions")}
     lifecycle: Lifecycle = Lifecycle()
     publish: Publish = Publish()
     search: Search = Search()
@@ -187,6 +184,16 @@ class Config(Section):
     @property
     def unknown_keys(self) -> tuple[str, ...]:
         return tuple(_unknown_keys(self, ""))
+
+    def require_type(self, document_type: str) -> None:
+        """Stop when a type is not defined here, which is how a type is off."""
+        if document_type not in self.documents:
+            raise KnowledgeError(
+                f"`{document_type}` is not a configured document type",
+                field="type",
+                suggestion=f"Use one of: {', '.join(self.documents)}. Only a maintainer of the knowledge repository "
+                f"turns another type on, by defining it under `documents` in `{CONFIGURATION_FILE}`",
+            )
 
     def type_of(self, path: str) -> str | None:
         """Return the type whose directory holds a path."""

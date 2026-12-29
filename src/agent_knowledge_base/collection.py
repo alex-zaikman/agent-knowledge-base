@@ -89,23 +89,28 @@ class Collection:
             return by_path[0]
         return next((found for found in self.valid(self.containing(f"id: {name}")) if found.id == name), None)
 
-    def with_hash(self, text_hash: str) -> Document | None:
+    def with_hash(self, text_hash: str, document_type: str) -> Document | None:
+        """Return the document of a type whose approved text has a hash."""
         candidates = self.valid(self.containing(f"{HASH_FIELD}{text_hash}"))
-        return next((found for found in candidates if found.approved_hash == text_hash), None)
-
-    def landed(self, text_hash: str) -> str | None:
-        """Return the newest commit in this commit's history that added or removed a hash, if any."""
-        needle = f"{HASH_FIELD}{text_hash[:BRANCH_HASH_LENGTH]}"
-        return (
-            self.git.out("log", "-1", "--format=%H", f"-S{needle}", self.commit, "--", *self.config.directories) or None
+        return next(
+            (found for found in candidates if found.approved_hash == text_hash and found.type == document_type), None
         )
 
+    def landed(self, text_hash: str, document_type: str) -> str | None:
+        """Return the newest commit in this commit's history that added or removed a hash under a type, if any."""
+        needle = f"{HASH_FIELD}{text_hash[:BRANCH_HASH_LENGTH]}"
+        directory = self.config.documents[document_type].directory
+        return self.git.out("log", "-1", "--format=%H", f"-S{needle}", self.commit, "--", directory) or None
+
     def unmerged(self, branch: PublicationBranch) -> Document | None:
-        """Return the document a publication branch proposes, or None when the branch has landed."""
-        if self.landed(branch.hash_prefix):
-            return None
+        """Return the document a publication branch proposes, or None when it has landed under its type."""
         changed = self.git.lines(
             "diff", "--name-only", f"{self.commit}...{branch.commit}", "--", *self.config.directories
         )
-        proposed = Collection(self.git, branch.commit, self.config).valid(changed)
-        return next((found for found in proposed if (found.approved_hash or "").startswith(branch.hash_prefix)), None)
+        candidates = Collection(self.git, branch.commit, self.config).valid(changed)
+        proposed = next(
+            (found for found in candidates if (found.approved_hash or "").startswith(branch.hash_prefix)), None
+        )
+        if proposed is None or self.landed(branch.hash_prefix, proposed.type):
+            return None
+        return proposed

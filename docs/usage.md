@@ -4,78 +4,145 @@ Once the [setup guide](setup.md) is done, you mostly talk to your agent. This
 page is the map: what to ask for, what comes back, and where each detail
 lives.
 
-## Save a decision
+In Claude Code and Cursor a skill is named with a slash, as below. In the
+Codex CLI or IDE extension, write `$knowledge-publish` and
+`$knowledge-search`. [Hosts](hosts.md) has the details.
 
-When a plan is final, tell the agent so and ask it to publish:
+## Record a decision
+
+When a plan is final, say so:
 
 ```text
-/knowledge-publish plan.md is final and approved, publish it for issue https://github.com/your-org/your-app/issues/42
+/knowledge-publish The plan in https://github.com/your-org/your-app/issues/42 is approved as final.
 ```
 
-- The agent publishes only a text you called final in the conversation, or
-  one your instructions name an approval event for, such as a merged planning
-  pull request. [What counts as approved](setup.md#what-counts-as-approved).
-- It opens a pull request in the knowledge repository. Review and merge it as
-  usual; until then search labels the plan `pending review`.
-  [The states a publication reports](setup.md#4-publish-and-search).
-- To amend or replace a published plan, say which one. To retire one, edit
-  its status. [Change or retire a published document](setup.md#change-or-retire-a-published-document).
-- When a required field or template section does not apply, say to record
-  `n/a`. The agent never invents that value. A missing template heading still
-  has to be added to the text and approved again.
-  [What counts as approved](setup.md#what-counts-as-approved).
+The agent reads the plan from the ticket, where it may be the description or
+a comment, drafts the decision, shows you the exact text once, and waits. When
+it cannot read the ticket, it asks you to paste the plan.
 
-## Find a decision
+| You answer | What happens |
+| --- | --- |
+| Yes | That text is published, unchanged, as a pull request in the knowledge repository. |
+| A change, such as "add the limit of five retries to the constraints" | The agent shows the changed text and asks again. |
+| No | Nothing is published. |
+
+Other requests go through the same one confirmation:
+
+```text
+/knowledge-publish Publish this decision for https://github.com/your-org/your-app/issues/57: <your text>
+```
+
+```text
+/knowledge-publish The plan in issue 61 is final. Its decision replaces DECISION-20261102-f34cd1: the outcome changed.
+```
+
+```text
+/knowledge-publish The plan in issue 63 is final. Its decision amends DECISION-20261102-f34cd1: same outcome, one more constraint.
+```
+
+- A draft, a text with open questions, or a plan nobody called final is never
+  published. The agent says so and asks.
+- When a required field does not apply, say to record `n/a`. The agent never
+  fills in a value on its own.
+- A decision you wrote is stored as you wrote it. When it lacks a section the
+  template names, the agent shows it with that section added and asks.
+- To change or retire a published decision, see
+  [Change or retire a decision](setup.md#change-or-retire-a-decision).
+- "Publish the whole plan" and "publish this as a reference document" work
+  only where the knowledge repository
+  [turned those types on](setup.md#turn-on-whole-plans-or-reference-documents).
+
+The result names one of the [publication states](reference.md#publication-states).
+Review and merge the pull request as usual; until then search labels the
+decision `pending review`.
+
+## Ask what was decided
 
 Ask the question as you would ask a colleague:
 
 ```text
-/knowledge-search why are failed status notifications not retried?
+/knowledge-search Why are failed status notifications not retried?
 ```
 
-The answer says what was decided, why, and which alternatives were rejected,
-and ends with the commit it searched and a source link for each passage it
-used. A source carries a label:
+```text
+/knowledge-search We plan to raise the upload size limit. Which decisions apply?
+```
 
-| Label | Meaning |
-| --- | --- |
-| `current` | The decision in force. |
-| `historical` | Superseded or deprecated. The answer names what replaced it. |
-| `pending review` | Approved, with its pull request not merged yet. |
-| `no approval record` | No approval is recorded. Treat it as unapproved. |
+```text
+/knowledge-search Include historical decisions. Why did we move from HTTP long polling to NATS?
+```
 
-Labels are defined in the [reference](reference.md#results). Past decisions
-are left out unless you ask about the past.
+```text
+/knowledge-search Search every project. Does the gateway's retry policy cover tool calls?
+```
+
+The answer says what was decided, why, which alternatives were rejected, and
+which constraints still apply. For a planned change it lists each constraint
+with the reason it applies, and names the matched decisions that do not. It
+ends with the commit it searched and a source link for each section it used.
+Each source carries a [label](reference.md#labels): `current`, `historical`,
+`pending review`, or `no approval record`. Past decisions are left out unless
+you ask about the past.
+
+A decision's `source` is the ticket it came from. The agent gives you the
+link and does not open it.
 
 ## Let the agent do it unprompted
 
-`init` adds four moments to your agent instructions: before planning, after a
-plan is approved, before implementing, and during review.
-[When the agent uses the skills](setup.md#when-the-agent-uses-the-skills).
+`init` adds [the moments](setup.md#5-the-moments) to your agent instructions,
+so the agent searches before a change that alters behavior others rely on and
+starts a publication when you approve a plan. An agent that does not load
+skills can search through the [MCP server](mcp.md).
 
-An agent that does not load skills can search through the
-[MCP server](mcp.md).
+## At the command line
 
-## Search yourself
+The command works without an agent. Every command has `--help`, and the
+[reference](reference.md#commands) lists them all.
 
-The command works without an agent. Common forms:
+**Find and read**
 
 ```sh
-agent-knowledge-base search "why are status notifications not retried"
-agent-knowledge-base search --term PLAN-20261102-f34cd1
 agent-knowledge-base list
-agent-knowledge-base show PLAN-20261102-f34cd1 --section Decision
+agent-knowledge-base search "why are status notifications not retried"
+agent-knowledge-base search --term DECISION-20261102-f34cd1 --brief
+agent-knowledge-base show DECISION-20261102-f34cd1 --section Constraints
 ```
 
-Every command and flag is in the [reference](reference.md#commands).
-[Use the command without an agent](setup.md#use-the-command-without-an-agent)
-has more examples.
+`list` shows every document in scope, one line each. `--brief` gives the same
+short form for a search; without it, the output also carries the source lines
+and guidance an agent needs to write a cited answer.
+
+**Publish**, in two steps:
+
+```sh
+agent-knowledge-base approved-text file /tmp/decision.md
+```
+
+```sh
+agent-knowledge-base publish /tmp/decision.md --type decision --approved-hash <hash> --source https://github.com/your-org/your-app/issues/42
+```
+
+The first step prints the hash and the second command, filled in.
+
+> [!WARNING]
+> Called directly, the command trusts the caller that the text was approved.
+> It still guarantees that the published body is exactly the text whose hash
+> you gave, that who, when, and where are recorded, and that your review
+> strategy is never bypassed.
+
+**Prepare a machine**, such as a container image or a CI runner, so that its
+first search downloads and embeds nothing:
+
+```sh
+agent-knowledge-base build
+```
 
 ## Make it fit your team
 
 | To change | Where |
 | --- | --- |
-| Document types, statuses, required fields, how a publication lands | [Configuration](reference.md#configuration) |
+| The sections a decision must have, and the wording the agent uses | [Change the template](setup.md#change-the-template) |
+| Which document types the knowledge repository stores | [Turn on whole plans or reference documents](setup.md#turn-on-whole-plans-or-reference-documents) |
+| Statuses, required fields, how a publication lands | [Configuration](reference.md#configuration) |
 | Where files go and how they are named | [File layout](reference.md#file-layout) |
-| The sections a plan must have, and the wording the agent uses | [Make it yours](setup.md#make-it-yours) |
-| Publishing from your own skill or a CI job | [Examples](../examples/README.md) |
+| When the agent searches and publishes on its own | [The moments](setup.md#5-the-moments) |

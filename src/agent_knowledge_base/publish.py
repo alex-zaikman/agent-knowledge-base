@@ -9,9 +9,9 @@ from pathlib import Path
 from typing import Any
 
 from agent_knowledge_base import document, pullrequests, sections, yamlio
-from agent_knowledge_base.collection import Collection, publication_branches
+from agent_knowledge_base.collection import Collection, PublicationBranch, publication_branches
 from agent_knowledge_base.config import KNOWLEDGE_DIRECTORY, Config, DocumentType
-from agent_knowledge_base.connection import Knowledge, connect, parse_remote
+from agent_knowledge_base.connection import Knowledge, connect, origin_of
 from agent_knowledge_base.document import BRANCH_HASH_LENGTH, CUSTOM_ID, Document, State
 from agent_knowledge_base.errors import (
     AmbiguousTargetError,
@@ -68,10 +68,11 @@ class Publication:
 
 
 @dataclass(frozen=True)
-class Planned:
-    """A publication ready to commit: the files to write, by path."""
+class Prepared:
+    """A publication ready to commit: the document's type, and the files to write, by path."""
 
     id: str
+    type: str
     path: str
     title: str
     files: dict[str, str]
@@ -102,18 +103,21 @@ def publish(directory: Path, request: Request) -> Publication:
     knowledge = connect(directory)
     config = knowledge.configuration()
     collection = Collection(knowledge.git, knowledge.base, config)
-    _require_type(config, request.type)
-    existing = _existing(knowledge, collection, text_hash)
+    config.require_type(request.type)
+    existing = _existing(knowledge, collection, text_hash, request.type)
     if existing is not None:
         return existing
-    planned = _plan(knowledge, collection, request, text_hash, Git(directory))
-    return _deliver(knowledge, config, planned, text_hash)
+    prepared = _prepare(knowledge, collection, request, text_hash, Git(directory))
+    return _deliver(knowledge, config, prepared, text_hash)
 
 
-def _existing(knowledge: Knowledge, collection: Collection, text_hash: str) -> Publication | None:
-    """Return the earlier publication of this text, keyed on its hash, when there is one."""
+def _existing(knowledge: Knowledge, collection: Collection, text_hash: str, document_type: str) -> Publication | None:
+    """Return the earlier publication of this text as a document of this type, when there is one.
+
+    A publication is keyed on the text's hash within its type, so the same text under another type is not it.
+    """
     common = {"approved_hash": text_hash, "base": knowledge.base, "ref": knowledge.ref}
-    published = collection.with_hash(text_hash)
+    published = collection.with_hash(text_hash, document_type)
     if published is not None:
         commit = knowledge.git.out("log", "-1", "--format=%H", knowledge.base, "--", published.path)
         return Publication(
@@ -124,11 +128,8 @@ def _existing(knowledge: Knowledge, collection: Collection, text_hash: str) -> P
             link=knowledge.link(knowledge.base, published.path),
             **common,
         )
-    branch = next(
-        (found for found in publication_branches(knowledge.git) if found.hash_prefix == text_hash[:BRANCH_HASH_LENGTH]),
-        None,
-    )
-    landed = collection.landed(text_hash)
+    branch = _publication_branch(knowledge.git, collection.config, text_hash, document_type)
+    landed = collection.landed(text_hash, document_type)
     if landed is not None:
         return Publication(
             State.ALREADY_PUBLISHED,
@@ -169,6 +170,17 @@ def _existing(knowledge: Knowledge, collection: Collection, text_hash: str) -> P
     )
 
 
+def _publication_branch(git: Git, config: Config, text_hash: str, document_type: str) -> PublicationBranch | None:
+    """Return the fetched branch that proposes this text as a document of this type."""
+    for branch in publication_branches(git):
+        if branch.hash_prefix != text_hash[:BRANCH_HASH_LENGTH]:
+            continue
+        proposed = Collection(git, branch.commit, config).with_hash(text_hash, document_type)
+        if proposed is not None:
+            return branch
+    return None
+
+
 def _open_pull(
     knowledge: Knowledge, branch: str, document_id: str, title: str, text_hash: str, found: dict[str, Any]
 ) -> Publication:
@@ -199,22 +211,13 @@ def _open_pull_of(knowledge: Knowledge, branch: str) -> pullrequests.PullRequest
     return pull if pull is not None and pull.state == pullrequests.OPEN else None
 
 
-def _require_type(config: Config, document_type: str) -> None:
-    if document_type not in config.documents:
-        raise KnowledgeError(
-            f"`{document_type}` is not a configured document type",
-            field="type",
-            suggestion=f"Use one of: {', '.join(config.documents)}",
-        )
-
-
 def _template(knowledge: Knowledge, config: Config, document_type: str) -> str | None:
-    _require_type(config, document_type)
+    config.require_type(document_type)
     template = config.documents[document_type].template_file
     return knowledge.git.show(knowledge.base, template) if template else None
 
 
-def _plan(knowledge: Knowledge, collection: Collection, request: Request, text_hash: str, working: Git) -> Planned:
+def _prepare(knowledge: Knowledge, collection: Collection, request: Request, text_hash: str, working: Git) -> Prepared:
     config = collection.config
     _check_template(_template(knowledge, config, request.type), request.text)
     approval = _approval(request, working)
@@ -240,8 +243,8 @@ def _check_template(template: str | None, text: str) -> None:
         raise DocumentError(
             f"The text lacks the template's sections: {', '.join(missing)}",
             suggestion=(
-                "Have the developer add the sections and approve the text again, "
-                "using `n/a` as the body of a section that does not apply; never add them yourself"
+                "Show the developer the text with those sections added, `n/a` as the body of one that "
+                "does not apply, and publish the text they confirm"
             ),
         )
 
@@ -293,12 +296,15 @@ def _check_no_candidates(knowledge: Knowledge, collection: Collection, request: 
     candidates = [
         found
         for found in collection.valid(collection.containing(f"source: {request.source}"))
-        if found.meta.get("source") == request.source and found.meta.get("project") == knowledge.project
+        if found.type == request.type
+        and found.meta.get("source") == request.source
+        and found.meta.get("project") == knowledge.project
     ]
     if candidates:
         listing = "; ".join(f'{found.name} "{found.title}" ({found.status(collection.config)})' for found in candidates)
         raise AmbiguousTargetError(
-            f"The source {request.source} already has {len(candidates)} published document(s): {listing}",
+            f"The source {request.source} already has {len(candidates)} published `{request.type}` document(s): "
+            f"{listing}",
             suggestion="Pass --revises ID when the text amends one of them and the outcome is the same, "
             "--supersedes ID when the outcome changed. With more than one candidate, ask the developer which is meant",
         )
@@ -306,7 +312,7 @@ def _check_no_candidates(knowledge: Knowledge, collection: Collection, request: 
 
 def _revision(
     collection: Collection, request: Request, text_hash: str, approval: dict[str, Any], target: Document
-) -> Planned:
+) -> Prepared:
     if target.id is None:
         raise AmbiguousTargetError(
             f"`{target.path}` has no `id`, so it cannot be revised",
@@ -319,8 +325,9 @@ def _revision(
         frontmatter["title"] = request.title
     if request.issue:
         frontmatter["issue"] = yamlio.quoted(request.issue)
-    return Planned(
+    return Prepared(
         id=target.id,
+        type=request.type,
         path=target.path,
         title=str(frontmatter.get("title", target.id)),
         files={target.path: document.join(frontmatter, document.canonical(request.text))},
@@ -336,7 +343,7 @@ def _new_document(
     approval: dict[str, Any],
     originals: list[Document],
     working: Git,
-) -> Planned:
+) -> Prepared:
     config = collection.config
     if request.custom_id and not CUSTOM_ID.fullmatch(request.custom_id):
         raise KnowledgeError("An ID may hold letters, digits, `.`, `_`, and `-`", field="id")
@@ -381,12 +388,15 @@ def _new_document(
     files = {path: document.join(frontmatter, document.canonical(request.text))}
     for original in originals:
         files[original.path] = _superseded(collection, original, new_id)
-    return Planned(id=new_id, path=path, title=title, files=files, message=f"knowledge: publish {new_id}")
+    return Prepared(
+        id=new_id, type=request.type, path=path, title=title, files=files, message=f"knowledge: publish {new_id}"
+    )
 
 
 def _working_repository(working: Git) -> str | None:
     """Return the `owner/name` of the repository the text was approved for."""
-    return parse_remote(working.run("config", "--get", "remote.origin.url").stdout.strip()).slug
+    origin = origin_of(working)
+    return origin.slug if origin else None
 
 
 def _check_required(frontmatter: Any, required: tuple[str, ...]) -> None:
@@ -422,65 +432,67 @@ def _superseded(collection: Collection, original: Document, new_id: str) -> str:
     return document.join(frontmatter, body)
 
 
-def _deliver(knowledge: Knowledge, config: Config, planned: Planned, text_hash: str) -> Publication:
-    """Commit the planned files in a temporary worktree and push them by the configured strategy."""
+def _deliver(knowledge: Knowledge, config: Config, prepared: Prepared, text_hash: str) -> Publication:
+    """Commit the prepared files in a temporary worktree and push them by the configured strategy."""
     current = knowledge.fetched()
-    _check_concurrent_edits(knowledge, current, config, planned, text_hash)
-    with current.git.worktree(current.scratch(planned.id), current.base) as tree:
-        for path, content in planned.files.items():
+    _check_concurrent_edits(knowledge, current, config, prepared, text_hash)
+    with current.git.worktree(current.scratch(prepared.id), current.base) as tree:
+        for path, content in prepared.files.items():
             file = tree.directory / path
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_text(content, encoding="utf-8", newline="")
-        tree.raw("add", "--", *planned.files)
-        _, staged_body = document.split(tree.raw("show", f":{planned.path}"))
+        tree.raw("add", "--", *prepared.files)
+        _, staged_body = document.split(tree.raw("show", f":{prepared.path}"))
         if document.approved_hash(staged_body) != text_hash:
             raise ApprovalMismatchError("The staged document's body does not have the approved hash")
         try:
-            tree.raw("commit", "--quiet", "-m", planned.message)
+            tree.raw("commit", "--quiet", "-m", prepared.message)
         except GitError as error:
             raise KnowledgeError(f"The commit failed: {error}") from error
         if config.publish.strategy == STRATEGY_DIRECT:
-            return _push_to_ref(knowledge, current, config, planned, text_hash, tree)
-        return _push_branch(current, config, planned, text_hash, tree)
+            return _push_to_ref(knowledge, current, config, prepared, text_hash, tree)
+        return _push_branch(current, config, prepared, text_hash, tree)
 
 
 def _check_concurrent_edits(
-    read: Knowledge, current: Knowledge, config: Config, planned: Planned, text_hash: str
+    read: Knowledge, current: Knowledge, config: Config, prepared: Prepared, text_hash: str
 ) -> None:
     """Stop when a target changed after it was read, or another open publication revises the same document."""
     git = current.git
-    if read.base != current.base and not git.succeeds("diff", "--quiet", read.base, current.base, "--", *planned.files):
+    if read.base != current.base and not git.succeeds(
+        "diff", "--quiet", read.base, current.base, "--", *prepared.files
+    ):
         raise ConflictError(
             f"A document of this publication changed on `{current.ref}` between {read.base} and {current.base}",
             suggestion="Run the publication again so it starts from the new revision",
         )
     collection = Collection(git, current.base, config)
     for branch in publication_branches(git):
-        other = branch.document_id == planned.id and branch.hash_prefix != text_hash[:BRANCH_HASH_LENGTH]
+        other = branch.document_id == prepared.id and branch.hash_prefix != text_hash[:BRANCH_HASH_LENGTH]
         if other and collection.unmerged(branch) is not None:
             raise ConflictError(
-                f"The branch {branch.name} holds another unmerged revision of {planned.id}",
+                f"The branch {branch.name} holds another unmerged revision of {prepared.id}",
                 suggestion="Merge or close that publication first",
             )
 
 
-def _push_branch(knowledge: Knowledge, config: Config, planned: Planned, text_hash: str, tree: Git) -> Publication:
-    branch = planned.branch(text_hash)
+def _push_branch(knowledge: Knowledge, config: Config, prepared: Prepared, text_hash: str, tree: Git) -> Publication:
+    branch = prepared.branch(text_hash)
     # The empty lease makes Git refuse the push whenever the branch already exists.
     pushed = tree.run(
         "push", "--quiet", f"--force-with-lease=refs/heads/{branch}:", "origin", f"HEAD:refs/heads/{branch}"
     )
     if pushed.returncode != 0:
         current = knowledge.fetched()
-        winner = _existing(current, Collection(current.git, current.base, config), text_hash)
+        winner = _existing(current, Collection(current.git, current.base, config), text_hash, prepared.type)
         if winner is not None:
             return winner
         raise WriteAccessError(
             f"The push of {branch} was rejected: {pushed.stderr.strip()}", suggestion=WRITE_ACCESS_HINT
         )
     found = {
-        "id": planned.id,
-        "path": planned.path,
+        "id": prepared.id,
+        "path": prepared.path,
         "branch": branch,
         "commit": tree.out("rev-parse", "HEAD"),
         "approved_hash": text_hash,
@@ -488,7 +500,7 @@ def _push_branch(knowledge: Knowledge, config: Config, planned: Planned, text_ha
         "ref": knowledge.ref,
     }
     if knowledge.on_github and pullrequests.available():
-        return _open_pull(knowledge, branch, planned.id, planned.title, text_hash, found)
+        return _open_pull(knowledge, branch, prepared.id, prepared.title, text_hash, found)
     reason = (
         None
         if knowledge.on_github
@@ -498,7 +510,7 @@ def _push_branch(knowledge: Knowledge, config: Config, planned: Planned, text_ha
 
 
 def _push_to_ref(
-    read: Knowledge, current: Knowledge, config: Config, planned: Planned, text_hash: str, tree: Git
+    read: Knowledge, current: Knowledge, config: Config, prepared: Prepared, text_hash: str, tree: Git
 ) -> Publication:
     for _ in range(MAX_PUSH_ATTEMPTS):
         pushed = tree.run("push", "--quiet", "origin", f"HEAD:refs/heads/{current.ref}")
@@ -507,19 +519,19 @@ def _push_to_ref(
             return Publication(
                 State.PUBLISHED,
                 approved_hash=text_hash,
-                id=planned.id,
-                path=planned.path,
+                id=prepared.id,
+                path=prepared.path,
                 base=current.base,
                 ref=current.ref,
                 commit=commit,
-                link=current.link(commit, planned.path),
+                link=current.link(commit, prepared.path),
             )
         moved = current.fetched()
         if moved.base == current.base:
             raise WriteAccessError(
                 f"The push to `{current.ref}` was rejected: {pushed.stderr.strip()}", suggestion=WRITE_ACCESS_HINT
             )
-        _check_concurrent_edits(read, moved, config, planned, text_hash)
+        _check_concurrent_edits(read, moved, config, prepared, text_hash)
         if not tree.succeeds("rebase", "--quiet", moved.base):
             tree.run("rebase", "--abort")
             raise ConflictError(f"The publication does not apply on top of {moved.base}")

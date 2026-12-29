@@ -1,4 +1,4 @@
-"""Peer: an in-memory GitHub that keeps pull requests, issues, and workflow artifacts in a JSON file.
+"""Peer: an in-memory GitHub that keeps pull requests and workflow artifacts in a JSON file.
 
 The fake `gh` executable and the test fixtures both act on this state, so a
 pull request a skill opens is the one a fixture later merges.
@@ -49,7 +49,6 @@ class GitHubPeer:
                     "stalled": False,
                     "login": DEFAULT_LOGIN,
                     "pulls": {},
-                    "issues": {},
                     "artifacts": {},
                 }
             )
@@ -91,17 +90,6 @@ class GitHubPeer:
             if not state["signed_in"]:
                 raise PeerError("You are not logged into any GitHub hosts. To log in, run: gh auth login")
             return state["login"]
-
-    def add_issue(self, repository: str, number: int, body: str) -> None:
-        with self._state() as state:
-            state["issues"].setdefault(repository, {})[str(number)] = {"body": body}
-
-    def issue(self, repository: str, number: str) -> dict[str, Any]:
-        with self._state() as state:
-            try:
-                return state["issues"][repository][number]
-            except KeyError:
-                raise PeerError("gh: Not Found (HTTP 404)") from None
 
     def open_pull(self, repository: str, head: str, base: str, title: str, body: str) -> dict[str, Any]:
         for branch in (head, base):

@@ -7,7 +7,7 @@ import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
-from typing import IO, Any
+from typing import IO
 
 GH = "gh"
 OPEN, MERGED, CLOSED = "OPEN", "MERGED", "CLOSED"
@@ -85,11 +85,3 @@ def open_pull(repository: str, branch: str, base: str, title: str, body: str) ->
     return gh(
         "pr", "create", "--repo", repository, "--head", branch, "--base", base, "--title", title, "--body", body
     ).splitlines()[-1]
-
-
-def view(repository: str, number: str, fields: str) -> dict[str, Any]:
-    return json.loads(gh("pr", "view", number, "--repo", repository, "--json", fields))
-
-
-def issue_body(repository: str, number: str) -> str:
-    return gh("api", f"repos/{repository}/issues/{number}", "--jq", ".body")

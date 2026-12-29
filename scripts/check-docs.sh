@@ -1,5 +1,6 @@
 #!/bin/sh
-# Every relative link in the repository's Markdown resolves. Prints each broken one and fails if there is any.
+# Every relative link in the repository's Markdown resolves, and the repository holds no plan or example folder.
+# Prints each broken link and each such path, and fails if there is any.
 set -eu
 broken=$(
   find . -name '*.md' -not -path './.*' | sort | while read -r file; do
@@ -8,4 +9,6 @@ broken=$(
       | while read -r target; do [ -e "$(dirname "$file")/$target" ] || echo "BROKEN $file -> $target"; done
   done
 )
-[ -z "$broken" ] || { echo "$broken"; exit 1; }
+# A plan lives in its issue and nothing is shipped as an example, so neither folder exists at the root.
+removed=$(git ls-files -- plans examples | sed 's/^/REMOVED FOLDER HOLDS /')
+[ -z "$broken$removed" ] || { printf '%s\n' "$broken" "$removed" | grep .; exit 1; }
