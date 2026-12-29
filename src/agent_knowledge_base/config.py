@@ -11,7 +11,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError, ValidationInfo, field_validator
 
 from agent_knowledge_base import yamlio
-from agent_knowledge_base.errors import ConfigurationError
+from agent_knowledge_base.errors import ConfigurationError, KnowledgeError
 
 KNOWLEDGE_DIRECTORY = ".knowledge"
 CONFIGURATION_FILE = f"{KNOWLEDGE_DIRECTORY}/config.yaml"
@@ -184,6 +184,16 @@ class Config(Section):
     @property
     def unknown_keys(self) -> tuple[str, ...]:
         return tuple(_unknown_keys(self, ""))
+
+    def require_type(self, document_type: str) -> None:
+        """Stop when a type is not defined here, which is how a type is off."""
+        if document_type not in self.documents:
+            raise KnowledgeError(
+                f"`{document_type}` is not a configured document type",
+                field="type",
+                suggestion=f"Use one of: {', '.join(self.documents)}. Only a maintainer of the knowledge repository "
+                f"turns another type on, by defining it under `documents` in `{CONFIGURATION_FILE}`",
+            )
 
     def type_of(self, path: str) -> str | None:
         """Return the type whose directory holds a path."""

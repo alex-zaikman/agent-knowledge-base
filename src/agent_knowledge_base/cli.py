@@ -67,14 +67,14 @@ def _add_init(commands: Any) -> None:
     init.add_argument("--repository", help="the knowledge repository to connect to: owner/name or a Git URL")
     init.add_argument("--project", help="the name this coding repository's documents are filed under")
     init.add_argument("--ref", help="the branch to read; the knowledge repository's default branch when omitted")
-    for flag, name, kept in (("--with-plans", "plan", "whole plans"), ("--with-docs", "doc", "reference documents")):
+    for name, optional in scaffold.OPTIONAL_TYPES.items():
         init.add_argument(
-            flag,
+            optional.flag,
             dest="optional_types",
             action="append_const",
             const=name,
             default=[],
-            help=f"in a new knowledge repository, also define the `{name}` type, which keeps {kept}",
+            help=f"in a new knowledge repository, also define the `{name}` type, which keeps {optional.keeps}",
         )
 
 
@@ -185,7 +185,8 @@ def _init(options: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     root = scaffold.root_of(options.directory)
     summary = scaffold.Summary()
     if options.repository and options.optional_types:
-        parser.error("--with-plans and --with-docs set up a knowledge repository; they do not go with --repository")
+        flags = " and ".join(optional.flag for optional in scaffold.OPTIONAL_TYPES.values())
+        parser.error(f"{flags} set up a knowledge repository; they do not go with --repository")
     if options.repository is None:
         scaffold.scaffold(root, summary, options.optional_types)
     else:

@@ -196,10 +196,8 @@ def run(directory: Path, query: Query) -> SearchResult:
 
 def search(knowledge: Knowledge, config: Config, query: Query) -> SearchResult:
     """Answer from the index. Git is read only for the text of the documents a search returns."""
-    if query.type is not None and query.type not in config.documents:
-        raise KnowledgeError(
-            f"`{query.type}` is not a configured document type", suggestion=f"Use one of: {', '.join(config.documents)}"
-        )
+    if query.type is not None:
+        config.require_type(query.type)
     unknown = [status for status in query.statuses if status not in config.lifecycle.statuses]
     if unknown:
         raise KnowledgeError(

@@ -24,12 +24,25 @@ INSTRUCTION_FILES = ("AGENTS.md", "CLAUDE.md")
 WORKFLOW_HEADING = "## Knowledge base"
 INDEX_WORKFLOW = ".github/workflows/knowledge.yml"
 KEEP_FILE = ".gitkeep"
-# The types `init` adds on request. A type is on when the configuration defines it; these are off in the starter.
-OPTIONAL_TYPES: dict[str, dict[str, Any]] = {
-    "plan": {"directory": "plans", "required_metadata": ["project", "issue", "status"]},
-    "doc": {"directory": "docs"},
-}
 CREATED, KEPT, DIFFERS, CONFLICT = "created", "kept", "kept, differs from the starter", "conflict"
+
+
+@dataclass(frozen=True)
+class OptionalType:
+    """A document type `init` defines on request: its flag, what it keeps, and its rules in the configuration."""
+
+    flag: str
+    keeps: str
+    rules: dict[str, Any]
+
+
+# A type is on when the configuration defines it; these are off in the starter.
+OPTIONAL_TYPES = {
+    "plan": OptionalType(
+        "--with-plans", "whole plans", {"directory": "plans", "required_metadata": ["project", "issue", "status"]}
+    ),
+    "doc": OptionalType("--with-docs", "reference documents", {"directory": "docs"}),
+}
 
 
 @dataclass
@@ -91,7 +104,7 @@ def _with_types(configuration: str, optional_types: Sequence[str]) -> str:
     loaded = yamlio.load(configuration)
     for name in optional_types:
         rules = yamlio.mapping()
-        for key, value in OPTIONAL_TYPES[name].items():
+        for key, value in OPTIONAL_TYPES[name].rules.items():
             rules[key] = yamlio.flow_list(value) if isinstance(value, list) else value
         loaded["documents"][name] = rules
     return yamlio.dump(loaded)

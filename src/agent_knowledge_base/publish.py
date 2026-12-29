@@ -10,7 +10,7 @@ from typing import Any
 
 from agent_knowledge_base import document, pullrequests, sections, yamlio
 from agent_knowledge_base.collection import Collection, PublicationBranch, publication_branches
-from agent_knowledge_base.config import CONFIGURATION_FILE, KNOWLEDGE_DIRECTORY, Config, DocumentType
+from agent_knowledge_base.config import KNOWLEDGE_DIRECTORY, Config, DocumentType
 from agent_knowledge_base.connection import Knowledge, connect, origin_of
 from agent_knowledge_base.document import BRANCH_HASH_LENGTH, CUSTOM_ID, Document, State
 from agent_knowledge_base.errors import (
@@ -69,9 +69,10 @@ class Publication:
 
 @dataclass(frozen=True)
 class Prepared:
-    """A publication ready to commit: the files to write, by path."""
+    """A publication ready to commit: the document's type, and the files to write, by path."""
 
     id: str
+    type: str
     path: str
     title: str
     files: dict[str, str]
@@ -102,12 +103,12 @@ def publish(directory: Path, request: Request) -> Publication:
     knowledge = connect(directory)
     config = knowledge.configuration()
     collection = Collection(knowledge.git, knowledge.base, config)
-    _require_type(config, request.type)
+    config.require_type(request.type)
     existing = _existing(knowledge, collection, text_hash, request.type)
     if existing is not None:
         return existing
     prepared = _prepare(knowledge, collection, request, text_hash, Git(directory))
-    return _deliver(knowledge, config, prepared, text_hash, request.type)
+    return _deliver(knowledge, config, prepared, text_hash)
 
 
 def _existing(knowledge: Knowledge, collection: Collection, text_hash: str, document_type: str) -> Publication | None:
@@ -210,18 +211,8 @@ def _open_pull_of(knowledge: Knowledge, branch: str) -> pullrequests.PullRequest
     return pull if pull is not None and pull.state == pullrequests.OPEN else None
 
 
-def _require_type(config: Config, document_type: str) -> None:
-    if document_type not in config.documents:
-        raise KnowledgeError(
-            f"`{document_type}` is not a configured document type",
-            field="type",
-            suggestion=f"Use one of: {', '.join(config.documents)}. Only a maintainer of the knowledge repository "
-            f"turns another type on, by defining it under `documents` in `{CONFIGURATION_FILE}`",
-        )
-
-
 def _template(knowledge: Knowledge, config: Config, document_type: str) -> str | None:
-    _require_type(config, document_type)
+    config.require_type(document_type)
     template = config.documents[document_type].template_file
     return knowledge.git.show(knowledge.base, template) if template else None
 
@@ -336,6 +327,7 @@ def _revision(
         frontmatter["issue"] = yamlio.quoted(request.issue)
     return Prepared(
         id=target.id,
+        type=request.type,
         path=target.path,
         title=str(frontmatter.get("title", target.id)),
         files={target.path: document.join(frontmatter, document.canonical(request.text))},
@@ -396,7 +388,9 @@ def _new_document(
     files = {path: document.join(frontmatter, document.canonical(request.text))}
     for original in originals:
         files[original.path] = _superseded(collection, original, new_id)
-    return Prepared(id=new_id, path=path, title=title, files=files, message=f"knowledge: publish {new_id}")
+    return Prepared(
+        id=new_id, type=request.type, path=path, title=title, files=files, message=f"knowledge: publish {new_id}"
+    )
 
 
 def _working_repository(working: Git) -> str | None:
@@ -438,9 +432,7 @@ def _superseded(collection: Collection, original: Document, new_id: str) -> str:
     return document.join(frontmatter, body)
 
 
-def _deliver(
-    knowledge: Knowledge, config: Config, prepared: Prepared, text_hash: str, document_type: str
-) -> Publication:
+def _deliver(knowledge: Knowledge, config: Config, prepared: Prepared, text_hash: str) -> Publication:
     """Commit the prepared files in a temporary worktree and push them by the configured strategy."""
     current = knowledge.fetched()
     _check_concurrent_edits(knowledge, current, config, prepared, text_hash)
@@ -459,7 +451,7 @@ def _deliver(
             raise KnowledgeError(f"The commit failed: {error}") from error
         if config.publish.strategy == STRATEGY_DIRECT:
             return _push_to_ref(knowledge, current, config, prepared, text_hash, tree)
-        return _push_branch(current, config, prepared, text_hash, document_type, tree)
+        return _push_branch(current, config, prepared, text_hash, tree)
 
 
 def _check_concurrent_edits(
@@ -484,9 +476,7 @@ def _check_concurrent_edits(
             )
 
 
-def _push_branch(
-    knowledge: Knowledge, config: Config, prepared: Prepared, text_hash: str, document_type: str, tree: Git
-) -> Publication:
+def _push_branch(knowledge: Knowledge, config: Config, prepared: Prepared, text_hash: str, tree: Git) -> Publication:
     branch = prepared.branch(text_hash)
     # The empty lease makes Git refuse the push whenever the branch already exists.
     pushed = tree.run(
@@ -494,7 +484,7 @@ def _push_branch(
     )
     if pushed.returncode != 0:
         current = knowledge.fetched()
-        winner = _existing(current, Collection(current.git, current.base, config), text_hash, document_type)
+        winner = _existing(current, Collection(current.git, current.base, config), text_hash, prepared.type)
         if winner is not None:
             return winner
         raise WriteAccessError(
