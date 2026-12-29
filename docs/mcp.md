@@ -28,7 +28,7 @@ exact text, which the `knowledge-publish` skill owns.
 The server needs the optional `mcp` extra:
 
 ```sh
-uv tool install --force "agent-knowledge-base[mcp]==0.4.0"
+uv tool install --force "agent-knowledge-base[mcp]==0.4.1"
 ```
 
 Without the extra, `agent-knowledge-base mcp` stops and prints this command.

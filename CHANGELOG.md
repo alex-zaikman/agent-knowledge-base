@@ -5,6 +5,14 @@ and the index workflow. Releases are Git tags `vMAJOR.MINOR.PATCH`. Before
 1.0.0, a minor release can change a documented behavior incompatibly, and its
 entry names what breaks.
 
+## 0.4.1
+
+- The index workflow installs its toolkit when a knowledge repository pins it
+  by a release tag. Release tags are annotated, and the workflow passed the
+  tag object to `uv`, which accepts only a commit, so every index build
+  failed and no prebuilt index was published. Search was unaffected: a
+  machine without a prebuilt index builds its own.
+
 ## 0.4.0
 
 agent-knowledge-base keeps the decisions a team approved: what was chosen,
