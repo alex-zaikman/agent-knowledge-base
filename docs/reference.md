@@ -19,7 +19,7 @@ first setup, start with the [setup guide](setup.md).
 | `search` | Finds published documents for a question in plain words and for each `--term`. Updates the local index first. | The local index in the cache directory |
 | `list` | Lists the published documents, one line each. | The local index in the cache directory |
 | `show` | Prints one document exactly as it was committed, or one section of it. | No |
-| `approved-text` | Brings a text into a file, and prints its hash and the `publish` command to run. | The text file you name |
+| `approved-text` | Prints the hash that identifies a text in a file, and the `publish` command to run. | No |
 | `publish` | Publishes a text, unchanged, as a pull request or a direct commit. | A branch and a pull request, or a commit |
 | `build` | Gets the search index and the embedding model ready, so the next search downloads and embeds nothing. Needs no `project`. | The local index in the cache directory, and the model in the Hugging Face cache |
 | `prune OWNER/NAME` | Deletes all but the two newest published indexes of a knowledge repository. The index workflow runs it. | Deletes workflow artifacts on GitHub |
@@ -80,16 +80,10 @@ directories.
 
 ### `approved-text`
 
-| Form | Brings |
-| --- | --- |
-| `approved-text file FILE` | A file you already have. Prints its hash. |
-| `approved-text issue OWNER/NAME NUMBER --output FILE` | The description of a GitHub issue, written to `FILE`. |
-| `approved-text pull OWNER/NAME NUMBER PATH --output FILE` | A file as a merged pull request left it. A pull request that is not merged is refused. Also gives who merged it and when. |
-
-Each form prints `Approved hash:` and a `Publish with:` line: the `publish`
-command, carrying the file, the hash, and whatever the origin says about the
-source and the approval. With `--json` it prints `file`, `approved_hash`,
-`source`, `approved_by`, and `approved_at` as one object.
+`approved-text file FILE` reads a text from a file. It prints
+`Approved hash:`, the hash that identifies the text, and a `Publish with:`
+line: the `publish` command with the file and the hash, and `TYPE` and `URL`
+to fill in. With `--json` it prints `file` and `approved_hash` as one object.
 
 ### `publish`
 

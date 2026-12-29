@@ -148,12 +148,6 @@ Pass `--revises` or `--supersedes` from the first run whenever the developer
 named the document. A publication made without it does not record the
 relation, and cannot be repeated to add it.
 
-A text of another type that is, whole and unchanged, the description of a
-GitHub issue does not need to pass through you. After the yes, in place of
-items 2 and 3, run
-`agent-knowledge-base approved-text issue <owner>/<name> <number> --output <directory>/text.md`.
-It writes the file and prints the same two lines.
-
 ### 5. When the command stops
 
 The command prints `Publication: not published` with a `Reason`. Act on the

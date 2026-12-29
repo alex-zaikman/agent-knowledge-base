@@ -119,20 +119,11 @@ def _add_show(commands: Any) -> None:
 
 
 def _add_approved_text(commands: Any) -> None:
-    text = _command(commands, "approved-text", "fetch an approved text and print the hash that identifies it")
-    sources = text.add_subparsers(dest="origin", required=True, metavar="origin")
-    file = _command(sources, "file", "a file you already have")
+    text = _command(commands, "approved-text", "print the hash that identifies an approved text")
+    origins = text.add_subparsers(dest="origin", required=True, metavar="origin")
+    file = _command(origins, "file", "a file that holds the text")
     file.add_argument("file", type=Path, help="the file")
-    issue = _command(sources, "issue", "the description of a GitHub issue")
-    pull = _command(sources, "pull", "a file as a merged pull request left it")
-    for origin in (issue, pull):
-        origin.add_argument("repository", help="owner/name")
-        origin.add_argument("number", help="the issue or pull request number")
-    pull.add_argument("path", help="the file's path in that repository")
-    for origin in (issue, pull):
-        origin.add_argument("--output", type=Path, required=True, help="where to write the text")
-    for origin in (file, issue, pull):
-        origin.add_argument("--json", action="store_true", help="print the result as JSON")
+    file.add_argument("--json", action="store_true", help="print the result as JSON")
 
 
 def _add_publish(commands: Any) -> None:
@@ -356,33 +347,21 @@ def _show(options: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
 
 
 def _approved_text(options: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
-    if options.origin == "file":
-        text = approvedtext.from_file(options.file)
-    elif options.origin == "issue":
-        text = approvedtext.from_issue(options.repository, options.number, options.output)
-    else:
-        text = approvedtext.from_merged_pull(
-            options.directory, options.repository, options.number, options.path, options.output
-        )
+    text = approvedtext.from_file(options.file)
     if options.json:
         print(json.dumps(asdict(text) | {"file": str(text.file)}, indent=2))
         return 0
     print(f"File: {text.file}")
     print(f"Approved hash: {text.approved_hash}")
-    for label, value in (("Source", text.source), ("Approved by", text.approved_by), ("Approved at", text.approved_at)):
-        if value:
-            print(f"{label}: {value}")
     print(f"Publish with: {_publish_command(text)}")
     return 0
 
 
 def _publish_command(text: approvedtext.ApprovedText) -> str:
     """Return the command that publishes this text, so no value is carried over by hand."""
-    known = (("--approved-by", text.approved_by), ("--approved-at", text.approved_at))
-    record = [part for flag, value in known if value for part in (flag, value)]
     return shlex.join(
         [PROGRAM, "publish", str(text.file), "--type", TYPE_PLACEHOLDER, "--approved-hash", text.approved_hash]
-        + ["--source", text.source or SOURCE_PLACEHOLDER, *record]
+        + ["--source", SOURCE_PLACEHOLDER]
     )
 
 

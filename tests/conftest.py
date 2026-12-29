@@ -7,11 +7,8 @@ from pathlib import Path
 import pytest
 
 from tests.corpus import write_corpus
-from tests.decisions import APPROVED_DECISION, APPROVED_FILE, REFERENCE_DOCUMENT
-from tests.kit import CODING_REPOSITORY, REF_BRANCH, TEST_MODEL, Workspace, build_workspace
-
-HANDBOOK_BRANCH = "docs/on-call"
-HANDBOOK_FILE = "docs/on-call.md"
+from tests.decisions import APPROVED_DECISION, APPROVED_FILE
+from tests.kit import TEST_MODEL, Workspace, build_workspace
 
 
 @pytest.fixture
@@ -44,16 +41,3 @@ def approved_file(workspace: Workspace) -> Path:
     file = workspace.root / "scratch" / APPROVED_FILE
     file.write_text(APPROVED_DECISION)
     return file
-
-
-@pytest.fixture
-def handbook_pull_request(workspace: Workspace) -> int:
-    """An open pull request in the coding repository that adds a reference document."""
-    workspace.git(workspace.coding_remote, "branch", HANDBOOK_BRANCH, REF_BRANCH)
-    workspace.commit(
-        workspace.coding_remote, {HANDBOOK_FILE: REFERENCE_DOCUMENT}, "Add the on-call handbook", HANDBOOK_BRANCH
-    )
-    pull = workspace.peer.open_pull(
-        CODING_REPOSITORY, HANDBOOK_BRANCH, REF_BRANCH, "Add the on-call handbook", "Adds the handbook."
-    )
-    return pull["number"]
