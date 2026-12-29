@@ -366,9 +366,11 @@ made under an empty lease, so Git refuses it when the branch already exists;
 that is what makes publishing the same text twice converge on one branch.
 
 A publication branch has **landed** when the history of the ref branch
-contains its hash. The check holds after a squash merge and after later
-revisions, so a branch that is kept after its merge is never reported as
-pending.
+contains its hash in a document of the type the branch proposes. The check
+holds after a squash merge and after later revisions, so a branch that is
+kept after its merge is never reported as pending. The same text landed under
+another type does not count: a decision stays `pending review` while its text
+is on the ref branch as a plan.
 
 ### One publication per text and type
 

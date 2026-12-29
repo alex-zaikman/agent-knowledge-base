@@ -718,3 +718,27 @@ class TestOptionalTypes:
         assert (result["Publication"], result["Document"]) == (PENDING, f"{DECISION_ID} ({DECISION_PATH})")
         assert [pull["headRefName"] for pull in pulls] == [plan_branch, DECISION_BRANCH]
         assert result["Link"] == pulls[1]["url"]
+
+    def test_a_decision_pending_review_stays_pending_when_its_text_has_landed_as_a_plan(
+        self, workspace: Workspace, approved_file: Path
+    ) -> None:
+        plan_id, plan_path, _ = optional_document("plan", PLAN_TYPE, APPROVED_DECISION)
+        workspace.configure(workspace.knowledge_remote, documents=PLAN_TYPE)
+        workspace.commit(
+            workspace.knowledge_remote,
+            {plan_path: compose(published_frontmatter(plan_id, APPROVED_DECISION, SOURCE), APPROVED_DECISION)},
+            "Publish the text as a plan",
+        )
+        pending = (PENDING, f"{DECISION_ID} ({DECISION_PATH})")
+
+        first = workspace.publish(approved_file, APPROVED_DECISION, SOURCE)
+        again = workspace.publish(approved_file, APPROVED_DECISION, SOURCE)
+        listed = workspace.run_json("list", "--historical")["documents"]
+        shown = workspace.run("show", DECISION_ID)
+
+        assert [(result["Publication"], result["Document"]) for result in (first, again)] == [pending, pending]
+        assert {found["id"]: found["labels"] for found in listed if found["id"] in (plan_id, DECISION_ID)} == {
+            plan_id: ["current"],
+            DECISION_ID: [PENDING],
+        }
+        assert (shown.returncode, PENDING in shown.stdout) == (0, True), shown.stderr
