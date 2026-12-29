@@ -46,7 +46,7 @@ container image or before going offline.
 Install the command once on each machine:
 
 ```sh
-uv tool install "agent-knowledge-base==0.4.0"
+uv tool install "agent-knowledge-base==0.4.1"
 ```
 
 Check that it works:
@@ -59,8 +59,8 @@ Other ways to install the same release:
 
 | To | Run |
 | --- | --- |
-| Add the [MCP server](mcp.md) | `uv tool install --force "agent-knowledge-base[mcp]==0.4.0"` |
-| Install with pip, in an environment you manage | `pip install "agent-knowledge-base==0.4.0"` |
+| Add the [MCP server](mcp.md) | `uv tool install --force "agent-knowledge-base[mcp]==0.4.1"` |
+| Install with pip, in an environment you manage | `pip install "agent-knowledge-base==0.4.1"` |
 | Install a commit that is not released | `uv tool install --force "agent-knowledge-base @ git+https://github.com/alex-zaikman/agent-knowledge-base@<commit ID>"` |
 
 The package is on [PyPI](https://pypi.org/project/agent-knowledge-base/), so
@@ -117,7 +117,7 @@ agent-knowledge-base init --repository your-org/your-knowledge --project your-ap
 ```
 
 ```sh
-DISABLE_TELEMETRY=1 npx skills@1.10.1 add alex-zaikman/agent-knowledge-base@v0.4.0 --skill knowledge-publish --skill knowledge-search -a claude-code -a universal -y
+DISABLE_TELEMETRY=1 npx skills@1.10.1 add alex-zaikman/agent-knowledge-base@v0.4.1 --skill knowledge-publish --skill knowledge-search -a claude-code -a universal -y
 ```
 
 Together they add:

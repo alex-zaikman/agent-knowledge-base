@@ -26,9 +26,14 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: Install the toolkit
         env:
-          # The commit of this file that the caller pinned, so the workflow and its command are one release.
-          TOOLKIT: git+https://github.com/${{ job.workflow_repository }}@${{ job.workflow_sha }}
-        run: uv tool install "$TOOLKIT"
+          # What the caller pinned, so the workflow and its command are one release.
+          REPOSITORY: ${{ job.workflow_repository }}
+          PINNED: ${{ job.workflow_sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # A caller that pins an annotated tag gets the tag object here, and uv installs only a commit.
+          commit=$(gh api "repos/$REPOSITORY/git/tags/$PINNED" --jq .object.sha 2>/dev/null) || commit=$PINNED
+          uv tool install "git+https://github.com/$REPOSITORY@$commit"
       - name: Build the index
         id: build
         env:
@@ -65,9 +70,14 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: Install the toolkit
         env:
-          # The commit of this file that the caller pinned, so the workflow and its command are one release.
-          TOOLKIT: git+https://github.com/${{ job.workflow_repository }}@${{ job.workflow_sha }}
-        run: uv tool install "$TOOLKIT"
+          # What the caller pinned, so the workflow and its command are one release.
+          REPOSITORY: ${{ job.workflow_repository }}
+          PINNED: ${{ job.workflow_sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # A caller that pins an annotated tag gets the tag object here, and uv installs only a commit.
+          commit=$(gh api "repos/$REPOSITORY/git/tags/$PINNED" --jq .object.sha 2>/dev/null) || commit=$PINNED
+          uv tool install "git+https://github.com/$REPOSITORY@$commit"
       - name: Delete the older indexes
         env:
           GH_TOKEN: ${{ github.token }}
