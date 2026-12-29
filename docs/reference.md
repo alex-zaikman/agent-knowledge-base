@@ -9,26 +9,117 @@ first setup, start with the [setup guide](setup.md).
 - [Connection](#connection): `.knowledge.yaml` and environment variables
 - [Configuration](#configuration): `.knowledge/config.yaml`
 - [Documents](#documents): fields, the approved hash, IDs, and branches
-- [Results](#results): search labels, the search result, and publication states
+- [Results](#results): labels, ranking, the search result, and publication states
 
 ## Commands
 
 | Command | What it does | Writes anything? |
 | --- | --- | --- |
-| `init` | Sets up a knowledge repository, or connects a coding repository with `--repository` and `--project`. | Missing files in the working tree only. Commits nothing. |
-| `search` | Finds published documents for a question in plain words, ranked by meaning and by words, and by each `--term`. `--limit N` returns fewer documents. Updates the local index first. | The local index in the cache directory |
+| `init` | Sets up a knowledge repository, or connects a coding repository to one. | Missing files in the working tree only. Commits nothing. |
+| `search` | Finds published documents for a question in plain words and for each `--term`. Updates the local index first. | The local index in the cache directory |
 | `list` | Lists the published documents, one line each. | The local index in the cache directory |
-| `build` | Gets the search index and the embedding model ready, so the next search downloads and embeds nothing. `--from FILE` starts from a zip of an index directory instead of the index published on GitHub. Needs no `project`. | The local index in the cache directory, and the model in the Hugging Face cache |
-| `prune OWNER/REPO` | Deletes all but the two newest published indexes of a knowledge repository. The index workflow runs it; you rarely need to. | Deletes workflow artifacts on GitHub |
-| `show` | Prints one document exactly as it was committed, by ID or path, or one section of it with `--section HEADING`. A plan that is pending review is found too; one whose pull request was closed without a merge is refused. | No |
-| `approved-text` | Fetches an approved text from a file, an issue, or a merged pull request, and prints its hash and the `publish` command to run. With `--json`, prints `file`, `approved_hash`, `source`, `approved_by`, and `approved_at` as one object. | The text file you name |
+| `show` | Prints one document exactly as it was committed, or one section of it. | No |
+| `approved-text` | Brings a text into a file, and prints its hash and the `publish` command to run. | The text file you name |
+| `publish` | Publishes a text, unchanged, as a pull request or a direct commit. | A branch and a pull request, or a commit |
+| `build` | Gets the search index and the embedding model ready, so the next search downloads and embeds nothing. Needs no `project`. | The local index in the cache directory, and the model in the Hugging Face cache |
+| `prune OWNER/NAME` | Deletes all but the two newest published indexes of a knowledge repository. The index workflow runs it. | Deletes workflow artifacts on GitHub |
 | `config` | Shows the settings in effect and where each one comes from. | No |
-| `publish` | Publishes an approved text, unchanged, as a pull request or a direct commit. | A branch and a pull request, or a commit |
 | `mcp` | Serves `search` and `get_document` to an MCP client over standard input and output. Needs the `mcp` extra; see [MCP server](mcp.md). | No |
 
-Run any command with `--help` for its options. A command exits with `0` when
-it did what was asked, `1` when it stopped, and `2` on a usage error; a stop
-always says why and suggests a correction.
+Every command takes `--help`. Before the command name, `-C DIRECTORY` runs it
+as if started in that directory, and `--version` prints the version. A
+command exits with `0` when it did what was asked, `1` when it stopped, and
+`2` on a usage error. A stop always says why and suggests a correction.
+
+### `init`
+
+| Flag | Meaning |
+| --- | --- |
+| none | Set up a knowledge repository in this checkout: the starter files under `.knowledge/`, the index workflow, and each type's directory. |
+| `--with-plans` | In a knowledge repository that has no configuration yet, also define the `plan` type, which keeps whole plans. |
+| `--with-docs` | The same for the `doc` type, which keeps reference documents. |
+| `--repository REPOSITORY`, `--project PROJECT` | Connect this coding repository: write `.knowledge.yaml` and add the workflow instructions once. They go together, and not with the two flags above. |
+| `--ref REF` | With `--repository`: the branch to read. |
+
+`init` never overwrites a file. It reports each one as `created`, `kept`, or
+`kept, differs from the starter`. When a configuration already exists,
+`--with-plans` and `--with-docs` change nothing and say so: add the type by
+hand, as [Optional types](#optional-types) shows.
+
+### `search` and `list`
+
+| Flag | Meaning |
+| --- | --- |
+| `QUESTION` | `search` only. A question in plain words. Short and common words are dropped. |
+| `--term TERM` | `search` only. A word, or a phrase to match in that order. Repeatable. |
+| `--limit N` | `search` only. Return this many documents at most, best first. |
+| `--brief` | `search` only. One line per document, without what an agent cites. |
+| `--type TYPE` | Only documents of this configured type. |
+| `--status STATUS` | Also return documents with this status. Repeatable. |
+| `--historical` | Also return superseded and deprecated documents. |
+| `--path-prefix PATH` | Only documents under this path. |
+| `--all-projects` | Every project, not only this one. |
+| `--json` | Print the [search result](#search-result) as JSON. |
+
+`search` needs a question or at least one term. Without `--brief` or
+`--json`, it prints for each document its labels, ID, title, and path, a
+`Type:` line, the matched terms, a `Read it:` command, and one source line
+for the document and for each section that matched.
+
+### `show`
+
+| Argument | Meaning |
+| --- | --- |
+| `NAME` | The document's ID or path. |
+| `--revision COMMIT` | A commit a search result named. The latest fetched commit when omitted. |
+| `--section HEADING` | Print this section only: its heading, or the fragment of its link. |
+
+A document that is pending review is found too. One whose pull request was
+closed without a merge is refused, and so is a path outside the configured
+directories.
+
+### `approved-text`
+
+| Form | Brings |
+| --- | --- |
+| `approved-text file FILE` | A file you already have. Prints its hash. |
+| `approved-text issue OWNER/NAME NUMBER --output FILE` | The description of a GitHub issue, written to `FILE`. |
+| `approved-text pull OWNER/NAME NUMBER PATH --output FILE` | A file as a merged pull request left it. A pull request that is not merged is refused. Also gives who merged it and when. |
+
+Each form prints `Approved hash:` and a `Publish with:` line: the `publish`
+command, carrying the file, the hash, and whatever the origin says about the
+source and the approval. With `--json` it prints `file`, `approved_hash`,
+`source`, `approved_by`, and `approved_at` as one object.
+
+### `publish`
+
+| Argument | Meaning |
+| --- | --- |
+| `FILE` | The text to publish. |
+| `--type TYPE` | Required. A document type the configuration defines. |
+| `--guidance` | Print the type's template and the team's publishing guidance, and publish nothing. Needs only `--type`. |
+| `--approved-hash HASH` | Required to publish. The hash `approved-text` printed. The file must still match it. |
+| `--source URL` | Required to publish. The URL of the ticket the text belongs to, or of the text itself. |
+| `--approved-by NAME` | Who approved it. Otherwise the signed-in GitHub account, else the Git user name. |
+| `--approved-at DATE` | The approval date, `YYYY-MM-DD`. Today when omitted. |
+| `--title TITLE` | A title, for a text with no level-one heading. |
+| `--issue ID` | The ticket's identifier, when the source is not an issue URL. |
+| `--tag TAG` | A tag. Repeatable. |
+| `--meta KEY=VALUE` | Another frontmatter field. Repeatable. |
+| `--id ID` | An ID of your own, in place of the generated one. |
+| `--revises ID` | The published document this text amends. The file keeps its path and ID. |
+| `--supersedes ID` | A document this text replaces. Repeatable. Not together with `--revises`. |
+| `--json` | Print the result as JSON. |
+
+A type the configuration does not define is refused with the configured
+types, and nothing is published. That holds for `--guidance` too.
+
+### `build`
+
+| Flag | Meaning |
+| --- | --- |
+| `--from FILE` | Start from a zip of an index directory another build made, not from the index published on GitHub. |
+| `--json` | Print the report as JSON, with `directory` and `artifact_name` for a workflow to upload. |
 
 ## Connection
 
@@ -36,7 +127,7 @@ always says why and suggests a correction.
 
 | Field | Meaning |
 | --- | --- |
-| `repository` | Required. `owner/name` on GitHub, a Git URL, or `.` for the working repository itself. |
+| `repository` | Required. `owner/name` on GitHub, or a Git URL. A repository of its own: `.` is refused. Only `build` accepts it, in a checkout of the knowledge repository, as the index workflow runs it. |
 | `project` | Required. Letters, digits, `.`, `_`, `-`. |
 | `ref` | Optional. The branch to read. Defaults to the knowledge repository's default branch. |
 
@@ -50,7 +141,7 @@ variable wins over the connection file.
 | `AKB_REPOSITORY` | The knowledge repository | `repository` in `.knowledge.yaml` |
 | `AKB_PROJECT` | The project | `project` in `.knowledge.yaml` |
 | `AKB_REF` | The branch to read | `ref` in `.knowledge.yaml`, else the default branch |
-| `AKB_CACHE_DIR` | Where clones and temporary worktrees are kept | `${XDG_CACHE_HOME:-$HOME/.cache}/agent-knowledge-base` |
+| `AKB_CACHE_DIR` | Where the clone, the index, and temporary worktrees are kept | `${XDG_CACHE_HOME:-$HOME/.cache}/agent-knowledge-base` |
 | `AKB_SEARCH_SCOPE` | `project` or `collection` | `search.scope` in the configuration |
 | `AKB_SEARCH_INCLUDE_RELATED` | `true` or `false` | `search.include_related` |
 | `AKB_SEARCH_MAX_RESULTS` | A whole number of 1 or more | `search.max_results` |
@@ -64,8 +155,8 @@ the variable.
 > The team's rules cannot be set from the environment: document types,
 > directories, required fields, statuses, and the publication strategy come
 > only from `.knowledge/config.yaml` in the knowledge repository. Whoever runs
-> the command can choose what to search, but not how a publication is
-> reviewed.
+> the command can choose what to search, but not what is stored or how a
+> publication is reviewed.
 
 Run `agent-knowledge-base config` to see every value in effect and where it
 comes from.
@@ -75,12 +166,11 @@ and nothing else. It then reads everything from the fetched commit of the ref
 branch: configuration, instructions, templates, and documents.
 
 > [!NOTE]
-> Only committed, fetched content counts. A local edit to
-> `.knowledge/config.yaml` has no effect until it is merged, and the content
-> of an unmerged publication branch never changes a rule. If the fetch fails,
-> the command stops; it never answers from an older copy.
+> Only committed, fetched content counts. The content of an unmerged
+> publication branch never changes a rule. If the fetch fails, the command
+> stops; it never answers from an older copy.
 
-A separate knowledge repository is cloned without a checkout into the cache
+The knowledge repository is cloned without a checkout into the cache
 directory, under `<host>/<owner>/<name>`. Temporary worktrees for a
 publication live under `work/` in the same cache and are removed when the
 command ends. The cache is disposable.
@@ -98,11 +188,8 @@ behaves like this:
 ```yaml
 version: 1            # required, no default
 documents:
-  plan:
-    directory: plans
-    path: "{id}.md"
-  doc:
-    directory: docs
+  decision:
+    directory: decisions
     path: "{id}.md"
 lifecycle:
   statuses: [active, superseded, deprecated]
@@ -117,9 +204,20 @@ search:
   max_results: 10
 ```
 
-`documents` is replaced as a whole: a configuration
-that sets it gets only the types it lists. Inside `lifecycle`, `publish`, and
-`search`, each absent key takes its default.
+The configuration `init` writes also gives `decision` a template and required
+fields:
+
+```yaml
+documents:
+  decision:
+    directory: decisions
+    template: templates/decision.md
+    required_metadata: [project, status]
+```
+
+`documents` is replaced as a whole: a configuration that sets it gets only
+the types it lists. Inside `lifecycle`, `publish`, and `search`, each absent
+key takes its default.
 
 | Field | Rule |
 | --- | --- |
@@ -127,7 +225,7 @@ that sets it gets only the types it lists. Inside `lifecycle`, `publish`, and
 | `documents.<type>` | The key matches `[a-z][a-z0-9-]*`. |
 | `documents.<type>.directory` | Required. A relative path with no `..` segment, outside `.knowledge`, and not equal to or nested in another type's directory. |
 | `documents.<type>.path` | Optional. Where a new document goes inside the directory; see [File layout](#file-layout). |
-| `documents.<type>.template` | Optional. A path under `.knowledge/` that exists on the ref branch. A text published as this type must have the template's level-two headings. A section that does not apply still needs its heading; its body may be `n/a`. |
+| `documents.<type>.template` | Optional. A path under `.knowledge/` that exists on the ref branch. A text published as this type must have the template's level-two headings, and may have others. A section that does not apply still needs its heading; its body may be `n/a`. A type with no template accepts any text. |
 | `documents.<type>.required_metadata` | Optional. A list of frontmatter fields a new document of this type must carry. A field may be recorded as `n/a` when the developer says to record `n/a`. |
 | `lifecycle.statuses` | Not empty, no value twice. |
 | `lifecycle.default_status` | One of `statuses`. |
@@ -138,6 +236,25 @@ that sets it gets only the types it lists. Inside `lifecycle`, `publish`, and
 | `search.include_related` | `true` or `false`. |
 | `search.max_results` | An integer of 1 or more. |
 
+### Optional types
+
+A type is on when `documents` defines it. Only documents of a configured type
+are published, indexed, listed, shown, or returned by the MCP tools; a file
+in any other directory is ignored. `init --with-plans` and `init --with-docs`
+write these two definitions into a new configuration, and you can add them,
+or a type of your own, by hand:
+
+```yaml
+documents:
+  plan:
+    directory: plans
+    required_metadata: [project, issue, status]
+  doc:
+    directory: docs
+```
+
+Changing `documents` starts the search index over on each machine.
+
 ### File layout
 
 You choose the directory of each type and the path of new documents inside
@@ -145,18 +262,18 @@ it. `path` is a pattern; these placeholders are filled in at publication:
 
 | Placeholder | Value | Example |
 | --- | --- | --- |
-| `{id}` | The document's ID | `PLAN-20261214-90b758` |
+| `{id}` | The document's ID | `DECISION-20261214-90b758` |
 | `{slug}` | The title in lower case, with hyphens | `notifications-are-delivered-at-most-once` |
 | `{year}`, `{month}` | The approval date | `2026`, `12` |
 | `{project}` | The project that publishes | `agent-mesh` |
 
 ```yaml
 documents:
-  plan:
-    directory: engineering/plans
+  decision:
+    directory: engineering/decisions
     path: "{year}/{id}-{slug}.md"
   adr:
-    directory: engineering/decisions
+    directory: engineering/adr
     path: "{project}/{slug}.md"
 ```
 
@@ -195,7 +312,7 @@ lines; the approved body follows it.
 
 ```yaml
 ---
-id: PLAN-20261212-50d858
+id: DECISION-20261212-50d858
 title: Agent communication boundaries
 status: active
 project: agent-mesh
@@ -213,7 +330,8 @@ related: []
 ---
 ```
 
-Any other field is customer metadata. A revision keeps it, with its order and
+`issue` is taken from a `source` that is an issue URL, or from `--issue`. Any
+other field is customer metadata. A revision keeps it, with its order and
 comments.
 
 - A document with no frontmatter, or no `status`, has the status
@@ -252,9 +370,21 @@ contains its hash. The check holds after a squash merge and after later
 revisions, so a branch that is kept after its merge is never reported as
 pending.
 
+### One publication per text and type
+
+A publication is identified by its text's hash within its type. Publishing a
+text again under the same type returns the earlier publication: the document
+on the ref branch, or its open pull request. The same text under another type
+is a publication of its own.
+
+A new document whose `source` and project match a published document of the
+same type is refused until `--revises` or `--supersedes` says how the two
+relate. Documents of other types do not count, so a ticket can have a
+decision and, where plans are on, its plan.
+
 ## Results
 
-Labels in a search result:
+### Labels
 
 | Label | Meaning |
 | --- | --- |
@@ -293,8 +423,8 @@ search returns.
   Reciprocal Rank Fusion of the two rankings (k = 60), then cut at
   `search.max_results`, or at `--limit` when that is lower.
 - A result carries what an agent needs to choose what to read, not the
-  documents: each document's labels and link, and only the sections that
-  matched, each with one line of its text. `show` returns the text.
+  documents: each document's type, labels, and link, and only the sections
+  that matched, each with one line of its text. `show` returns the text.
 
 ### The published index
 
@@ -319,12 +449,6 @@ shows the workflow.
 - **Evidence only.** Rows of an index decide which documents match and in
   what order. The text of every result is read from Git at the fetched
   commit, so an index cannot put words into an answer.
-
-Once the index and the model are in place, a first search in a fresh process
-over 1,000 documents takes 1.5 to 2.0 s on a GitHub-hosted Linux runner and
-1.6 to 1.8 s on macOS arm64, about half of it loading LanceDB. The
-[MCP server](mcp.md) loads it once and answers later searches without that
-cost.
 
 ### Search result
 
@@ -354,21 +478,41 @@ Each entry of `documents`:
 | Field | Meaning |
 | --- | --- |
 | `path`, `id`, `title`, `type`, `project` | Where the document is and what it is. `id` and `project` can be `null`. `project` is text, also when the frontmatter holds a number. |
-| `labels` | See the labels above. |
+| `labels` | See [Labels](#labels). |
 | `revision`, `link` | The commit the document was read at, and its permanent link when the host's link format is known. |
 | `matched_terms` | The terms found in the document. |
 | `sections` | The sections that hold a term or a passage the index ranked: each one's `heading`, `lines`, `anchor`, and `excerpt`, one line of its text cut at 240 characters. A section's link is the document's `link`, `#`, and the `anchor`; the command's text output prints it whole. Empty for `list` and for a document that matched only in its frontmatter. |
 | `score` | The document's Reciprocal Rank Fusion score; `null` for a document reached through a link or listed. |
 | `superseded_by` | Documents that replace this one. |
 | `reached_through` | `null` for a match; for a document reached through a link, the link field and the document it came from. |
-| `branch`, `pull_request` | For a plan awaiting review, its publication branch and pull request. |
+| `branch`, `pull_request` | For a document awaiting review, its publication branch and pull request. |
 
-States of a publication:
+### Publication states
+
+`publish` prints a result block, and with `--json` the same values as one
+object:
+
+```text
+Publication: <state>
+Document: <id> (<path>)
+Approved hash: <hash>
+Base revision: <short commit> (<branch>)
+Commit: <commit, or none>
+Link: <link, or none>
+```
+
+A `Reason:` line follows when nothing was published, and a `Note:` line when
+the command has something to add.
 
 | State | Meaning |
 | --- | --- |
 | `pending review` | A pull request is open and not merged. |
-| `published` | This run committed the document to the ref branch. |
-| `already published` | The same approved text was on the ref branch before this run. |
-| `branch pushed, no pull request` | The publication branch is pushed and no pull request is open. |
+| `published` | This run committed the document to the ref branch. Only with `publish.strategy: direct_commit`. |
+| `already published` | The same text was on the ref branch, under this type, before this run. |
+| `branch pushed, no pull request` | The publication branch is pushed and no pull request is open. Open it from the link. |
 | `not published` | Nothing was published by this run. A reason follows. |
+
+On GitHub, the `pull_request` strategy opens the pull request through the
+signed-in `gh`. Without it, the result is `branch pushed, no pull request`
+with a link that opens one. On another Git host, the branch is pushed and no
+link is known.

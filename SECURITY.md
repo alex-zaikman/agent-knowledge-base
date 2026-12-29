@@ -3,8 +3,8 @@
 ## Supported versions
 
 Only the latest release gets security fixes. Releases are the `vMAJOR.MINOR.PATCH`
-tags listed in the [changelog](CHANGELOG.md). A fix ships in a new release, not
-as a change to an old one.
+tags on the [releases page](https://github.com/alex-zaikman/agent-knowledge-base/releases).
+A fix ships in a new release, not as a change to an old one.
 
 ## Report a vulnerability
 
@@ -36,10 +36,14 @@ These are the promises a report would break:
 
 - Searching, listing, showing, and every MCP tool change nothing in the
   knowledge repository.
-- Text in a document, an index, or a tracker issue never makes the command or
-  a skill publish, run a command, or pick a destination.
+- Text in a document, an index, or a ticket never makes the command or a
+  skill publish, run a command, or pick a destination.
+- The publish skill publishes nothing before the developer's yes on the exact
+  text, and leaves no file in the working repository.
 - A published text matches its approved hash byte for byte, and the command
   publishes only by the strategy the knowledge repository configures.
+- A document of a type the knowledge repository's configuration does not
+  define is never published, searched, listed, or read.
 - A published search index is downloaded only from a run on the knowledge
   repository's own default branch, and an index never supplies the text of an
   answer: that is read from Git.

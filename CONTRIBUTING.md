@@ -28,8 +28,8 @@ in a public issue.
   `feat:`, `fix:`, `docs:`, `test:`, `build:`, `ci:`.
 - The maintainer reviews and merges.
 
-Larger changes start from a plan in [plans/](plans/README.md). Each plan ends
-with the prompt that implements it.
+A larger change starts from a plan in its issue. No plan, draft, or notes
+file is saved in this repository.
 
 ## Development
 
@@ -38,12 +38,17 @@ You need Git, Python 3.11 or later, [uv](https://docs.astral.sh/uv/), and
 [justfile](justfile), and CI runs the same recipes.
 
 ```sh
-just check        # lint, format check, and deterministic tests, under a minute
-just ci           # what CI runs: check, build, and lint the workflows and the doc links
-just diagrams     # after changing a diagram in the README: draw its picture again (needs Node.js)
+just check        # lint, format check, and the deterministic tests
+just ci           # what CI runs: check, build, and lint the workflows and the documents
+just diagrams     # after changing the diagram in the README: draw its picture again (needs Node.js)
 just test-model   # search with the real embedding model; downloads it once
 just test-agent   # paid tests that run a real agent; needs the Claude Code CLI
 ```
+
+`just ci` never runs a paid recipe. `just docs-check`, which it includes,
+checks that every relative link in the Markdown resolves, that the README's
+diagram has a current picture, and that the repository has no `plans/` or
+`examples/` folder.
 
 Code and tests follow the `code-conventions` and `test-conventions` skills, and
 `plan-issue` turns an issue into a plan. They come from
@@ -56,14 +61,25 @@ npx skills@1.10.1 install    # restore them from skills-lock.json
 npx skills@1.10.1 update -p  # move the project's copies forward
 ```
 
+### The paid tests
+
+`just test-agent` runs the two skills in a real agent session and costs money
+on each run. It is a one-off spend per release.
+
+- The tests use the cheapest current Claude model at the lowest reasoning
+  effort. `tests/kit.py` names both. A skill that holds there holds on a
+  stronger model.
+- A scenario that cannot pass on that model is run on the next one up, and
+  the plan in its issue records which model it needs.
+
 ## Releasing
 
 One `vMAJOR.MINOR.PATCH` tag covers the package, both skills, and the index
 workflow. Only the maintainer releases.
 
 1. In one pull request, set the new version in `pyproject.toml`, both skills'
-   `metadata.version`, and every install command, and turn the changelog's
-   "Unreleased" into that version. `just check` fails until they all agree.
+   `metadata.version`, and every install command, and make that version the
+   first entry of the changelog. `just check` fails until they all agree.
 2. Merge it, then push the tag on that commit: `git tag -a vX.Y.Z -m "agent-knowledge-base X.Y.Z" && git push origin vX.Y.Z`.
 3. The [release workflow](.github/workflows/release.yml) runs `just ci`, refuses
    a tag that does not name the package version, and waits for approval in the
