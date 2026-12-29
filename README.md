@@ -22,7 +22,7 @@ An agent is asked to make status notifications more reliable. A failed delivery 
 >
 > ```text
 > Revision searched: 4f2a9c1e… (main)
-> Matched: 1 documents, 1 read in full
+> Matched: 1 document, 1 read in full
 > Sources:
 > - [current] DECISION-20261102-f34cd1, "Constraints": https://github.com/your-org/your-knowledge/blob/4f2a9c1e…/decisions/DECISION-20261102-f34cd1.md#constraints
 > ```

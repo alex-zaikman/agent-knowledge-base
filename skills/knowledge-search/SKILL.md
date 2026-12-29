@@ -29,8 +29,11 @@ reads. It never publishes or edits anything.
   does not list is not part of the knowledge, whatever the repository holds.
 - **Never open a `source` link.** A document's `source` names the ticket it
   came from. Give the link to the developer, and answer from the document.
-- **Run the command plainly**, one call at a time, with no pipes, redirection,
-  `&&`, or shell variables. Restricted permission modes refuse those.
+- **Run the command plainly**, one call at a time. The command itself has no
+  pipes, redirection, chaining, or shell variables: restricted permission
+  modes refuse those. Where the shell does not keep its directory between
+  calls, changing into the repository first is allowed: `cd <repository> &&`
+  before the command, and nothing else.
 - **Never check whether the command is installed.** Run it. Only if the shell
   answers that `agent-knowledge-base` is not found, stop and tell the
   developer to install it with
@@ -47,10 +50,10 @@ reads. It never publishes or edits anything.
 agent-knowledge-base search "<the question in plain words>"
 ```
 
-- Pass the question as the developer asked it. For a planned change, ask
-  what the change touches: the behavior, guarantee, default, limit, or
-  timeout it alters. The command ranks documents by the question's meaning
-  and by its words, so a decision worded differently is still found.
+- For a question, pass it as the developer asked it. For a planned change,
+  search for the behavior the change alters: the guarantee, default, limit,
+  or timeout. The command ranks documents by meaning and by words, so a
+  decision worded differently is still found.
 - Add `--term <exact text>` for each identifier the question names: a document
   ID, a function, an error code, a file name. A term is matched by its words
   only.
@@ -145,13 +148,13 @@ End every answer with this block, exactly in this form:
 
 ```text
 Revision searched: <commit> (<branch>)
-Matched: <matched> documents, <number you read> read in full
+Matched: <count>, <number you read> read in full
 Sources:
 - [<labels>] <id or path>, "<section heading>": <link>
 ```
 
-- Copy the first line and the `<matched>` number from the top of the search
-  output.
+- Copy the first line from the top of the search output. `<count>` is the
+  count on its `Matched:` line, with its word: `1 document`, `3 documents`.
 - Each `Sources` line is copied whole from the search output's source lines,
   one for each section you relied on. For a section the output does not
   list, copy the document's own line. Never compose a label, a heading, or a
