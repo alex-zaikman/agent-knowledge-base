@@ -18,6 +18,7 @@ from agent_knowledge_base.settings import CONNECTION_FILE
 # The repository a command runs in. Only a checkout of the knowledge repository building its own index, as the index
 # workflow does, may name itself; a coding repository never holds the documents.
 WORKING_REPOSITORY = "."
+FILE_SCHEME = "file://"
 DEFAULT_HOST = "github.com"
 PUBLICATION_NAMESPACE = "knowledge"
 SCRATCH_DIRECTORY = "work"
@@ -126,19 +127,45 @@ def read_connection(directory: Path, needs_project: bool = True, own_checkout: b
             suggestion=CONNECT_HINT,
         )
     if not own_checkout:
-        require_own_repository(chosen.repository)
+        refuse_working_repository(root, chosen.repository)
     return Connection(root=root, repository=chosen.repository, project=chosen.project, settings=chosen)
 
 
-def require_own_repository(repository: str) -> None:
-    """Stop when a connection names the working repository itself as the knowledge repository."""
-    if repository == WORKING_REPOSITORY:
+def refuse_working_repository(root: Path, repository: str) -> None:
+    """Stop when a connection names the working repository as the knowledge repository, in any form."""
+    if repository == WORKING_REPOSITORY or _is_working_repository(root, _named_remote(repository)):
         raise ConnectionFileError(
-            f"`repository: {WORKING_REPOSITORY}` names this repository itself, "
+            f"`repository: {repository}` names this repository itself, "
             "and a knowledge repository is a repository of its own",
             field="repository",
-            suggestion="Name the knowledge repository as owner/name or as a Git URL",
+            suggestion="Name the repository that holds the knowledge, as owner/name or as a Git URL",
         )
+
+
+def _is_working_repository(root: Path, named: Remote) -> bool:
+    """Return whether a remote is the checkout at `root`: its origin on a host, or the same local path."""
+    origin = origin_of(Git(root))
+    if named.slug:
+        return origin is not None and _hosted_name(named) == _hosted_name(origin)
+    local = [root] + ([_local_path(root, origin)] if origin and not origin.slug else [])
+    named_path = _local_path(root, named)
+    return named_path.exists() and any(path.exists() and named_path.samefile(path) for path in local)
+
+
+def _hosted_name(remote: Remote) -> tuple[str, str] | None:
+    """Return what names a hosted repository in every form of its URL: host and `owner/name`, in one letter case."""
+    return (remote.host.casefold(), remote.slug.casefold()) if remote.host and remote.slug else None
+
+
+def _local_path(root: Path, remote: Remote) -> Path:
+    return root / Path(remote.url.removeprefix(FILE_SCHEME)).expanduser()
+
+
+def origin_of(git: Git) -> Remote | None:
+    """Return a checkout's `origin` remote, or None when it has none."""
+    # `config --get` gives the URL as written; `remote get-url` would apply insteadOf rewriting.
+    url = git.run("config", "--get", "remote.origin.url").stdout.strip()
+    return parse_remote(url) if url else None
 
 
 def _file_values(file: Path) -> dict[str, object]:
@@ -163,19 +190,23 @@ def parse_remote(url: str) -> Remote:
 
 def remote_of(connection: Connection) -> Remote:
     """Return the knowledge repository's remote: the named one, or the origin of a checkout that names itself."""
-    if connection.repository == WORKING_REPOSITORY:
-        try:
-            # `config --get` gives the URL as written; `remote get-url` would apply insteadOf rewriting.
-            return parse_remote(Git(connection.root).out("config", "--get", "remote.origin.url"))
-        except GitError as error:
-            raise ConnectionFileError(
-                f"`repository: {WORKING_REPOSITORY}` needs a remote named `origin` in this checkout",
-                field="repository",
-                suggestion="Add the remote, or name the knowledge repository as owner/name",
-            ) from error
-    if SLUG.fullmatch(connection.repository):
-        return parse_remote(f"https://{DEFAULT_HOST}/{connection.repository}.git")
-    return parse_remote(connection.repository)
+    if connection.repository != WORKING_REPOSITORY:
+        return _named_remote(connection.repository)
+    origin = origin_of(Git(connection.root))
+    if origin is None:
+        raise ConnectionFileError(
+            f"`repository: {WORKING_REPOSITORY}` needs a remote named `origin` in this checkout",
+            field="repository",
+            suggestion="Add the remote, or name the knowledge repository as owner/name",
+        )
+    return origin
+
+
+def _named_remote(repository: str) -> Remote:
+    """Return the remote a connection names as `owner/name` on the default host, as a URL, or as a path."""
+    if SLUG.fullmatch(repository):
+        return parse_remote(f"https://{DEFAULT_HOST}/{repository}.git")
+    return parse_remote(repository)
 
 
 def clone_directory(cache_root: Path, remote: Remote) -> Path:

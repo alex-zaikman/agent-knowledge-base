@@ -140,8 +140,9 @@ ref: main        # optional; defaults to the knowledge repository's default bran
 ```
 
 `repository` is `owner/name` on GitHub or a Git URL. It names a repository of
-its own: `repository: .` is refused. Many coding repositories can share one
-knowledge repository, each with its own `project`. The
+its own: the coding repository itself is refused, however it is named. Many
+coding repositories can share one knowledge repository, each with its own
+`project`. The
 [reference](reference.md#connection) lists the environment variables that set
 the same values in CI.
 
@@ -322,7 +323,7 @@ knowledge repository to search, and one that can push to publish.
 | You see | What to do |
 | --- | --- |
 | `This repository is not connected: no repository in .knowledge.yaml …` | Run `agent-knowledge-base init --repository … --project …` at the root of the coding repository. |
-| `repository: . names this repository itself …` | Name the knowledge repository as `owner/name` or as a Git URL. It is a repository of its own. |
+| `repository: … names this repository itself …` | Name the knowledge repository as `owner/name` or as a Git URL. It is a repository of its own. |
 | `… is not a configured document type` | The type is off in this knowledge repository. Use one of the types the message lists, or [turn the type on](#turn-on-whole-plans-or-reference-documents). |
 | `Every word of the question is too short or too common` | Add the subject of the question, or pass the identifier with `--term`. |
 | `agent-knowledge-base: command not found`, from you or the agent | Install the command ([step 1](#1-install)) and check that `~/.local/bin` is on your `PATH`. |

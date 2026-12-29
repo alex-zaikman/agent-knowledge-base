@@ -24,15 +24,28 @@ from tests.kit import (
     connection,
 )
 from tests.paths import CONFIG_CASES_ROOT
+from tests.peer import HOST
 
 EXPECTED_FIELDS: dict[str, str | None] = json.loads((CONFIG_CASES_ROOT / "expected.json").read_text())
 INVALID_CASES = sorted(case for case, field in EXPECTED_FIELDS.items() if field is not None)
 VALID_CASES = sorted(case for case, field in EXPECTED_FIELDS.items() if field is None)
 SEARCH = ("search", "--term", "retry")
+# Stand for the paths only a workspace knows.
+CHECKOUT_PATH, ORIGIN_PATH, KNOWLEDGE_PATH = "<checkout>", "<origin>", "<knowledge>"
 
 
 def case_text(case: str) -> str:
     return (CONFIG_CASES_ROOT / case / "config.yaml").read_text()
+
+
+def named_in(workspace: Workspace, named: str) -> str:
+    """Return how a connection names a repository, with a stand-in replaced by the workspace's path."""
+    paths = {
+        CHECKOUT_PATH: workspace.coding,
+        ORIGIN_PATH: workspace.coding_remote,
+        KNOWLEDGE_PATH: workspace.knowledge_remote,
+    }
+    return str(paths[named]) if named in paths else named
 
 
 def starter_has(path: str) -> bool:
@@ -172,6 +185,43 @@ class TestStops:
         assert "owner/name" in stopped.stderr
         assert workspace.remote_state(CODING_REPOSITORY) == before
         assert not (workspace.root / CACHE_HOME / CACHE_NAME).exists()
+
+    @pytest.mark.parametrize(
+        "named",
+        [
+            CODING_REPOSITORY,
+            CODING_REPOSITORY.upper(),
+            f"https://{HOST}/{CODING_REPOSITORY}.git",
+            f"git@{HOST}:{CODING_REPOSITORY}",
+            CHECKOUT_PATH,
+            ORIGIN_PATH,
+        ],
+        ids=["owner/name", "another letter case", "an HTTPS URL", "an SSH URL", "the checkout's path", "origin's path"],
+    )
+    def test_the_coding_repository_named_in_any_form_is_refused_and_nothing_is_published_into_it(
+        self, workspace: Workspace, approved_file: Path, named: str
+    ) -> None:
+        if named == ORIGIN_PATH:
+            workspace.git(workspace.coding, "remote", "set-url", "origin", str(workspace.coding_remote))
+        named = named_in(workspace, named)
+        (workspace.coding / CONNECTION_FILE).write_text(connection(named))
+        before = workspace.remote_state(CODING_REPOSITORY)
+
+        listed = workspace.run("list")
+        published = workspace.publish(approved_file, APPROVED_DECISION, SOURCE)
+
+        assert (listed.returncode, listed.stdout) == (1, "")
+        assert f"`repository: {named}` names this repository itself" in listed.stderr
+        assert published["Publication"] == "not published"
+        assert workspace.remote_state(CODING_REPOSITORY) == before
+
+    @pytest.mark.parametrize(
+        "named", [f"https://{HOST}/{KNOWLEDGE_REPOSITORY}.git", KNOWLEDGE_PATH], ids=["a URL", "a path"]
+    )
+    def test_another_repository_named_by_url_or_by_path_is_accepted(self, workspace: Workspace, named: str) -> None:
+        (workspace.coding / CONNECTION_FILE).write_text(connection(named_in(workspace, named)))
+
+        assert workspace.run_json("list")["documents"]
 
 
 class TestEnvironment:

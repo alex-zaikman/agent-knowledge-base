@@ -127,7 +127,7 @@ types, and nothing is published. That holds for `--guidance` too.
 
 | Field | Meaning |
 | --- | --- |
-| `repository` | Required. `owner/name` on GitHub, or a Git URL. A repository of its own: `.` is refused. Only `build` accepts it, in a checkout of the knowledge repository, as the index workflow runs it. |
+| `repository` | Required. `owner/name` on GitHub, or a Git URL. A repository of its own: the working repository is refused, whether it is named as `.`, as `owner/name`, by URL, or by path. Only `build` accepts it, in a checkout of the knowledge repository, as the index workflow runs it. |
 | `project` | Required. Letters, digits, `.`, `_`, `-`. |
 | `ref` | Optional. The branch to read. Defaults to the knowledge repository's default branch. |
 

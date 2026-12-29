@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from agent_knowledge_base import config, document, resources, yamlio
-from agent_knowledge_base.connection import CONNECTION_FILE, require_own_repository
+from agent_knowledge_base.connection import CONNECTION_FILE, refuse_working_repository
 from agent_knowledge_base.errors import ConfigurationError, DocumentError, KnowledgeError
 from agent_knowledge_base.git import Git, GitError
 
@@ -99,7 +99,7 @@ def _with_types(configuration: str, optional_types: Sequence[str]) -> str:
 
 def connect(root: Path, repository: str, project: str, ref: str | None, summary: Summary) -> None:
     """Write the connection file, add the workflow instructions once, and report on the skills."""
-    require_own_repository(repository)
+    refuse_working_repository(root, repository)
     wanted = {"repository": repository, "project": project} | ({"ref": ref} if ref else {})
     file = root / CONNECTION_FILE
     if file.exists():

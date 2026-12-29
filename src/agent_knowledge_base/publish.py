@@ -11,7 +11,7 @@ from typing import Any
 from agent_knowledge_base import document, pullrequests, sections, yamlio
 from agent_knowledge_base.collection import Collection, PublicationBranch, publication_branches
 from agent_knowledge_base.config import CONFIGURATION_FILE, KNOWLEDGE_DIRECTORY, Config, DocumentType
-from agent_knowledge_base.connection import Knowledge, connect, parse_remote
+from agent_knowledge_base.connection import Knowledge, connect, origin_of
 from agent_knowledge_base.document import BRANCH_HASH_LENGTH, CUSTOM_ID, Document, State
 from agent_knowledge_base.errors import (
     AmbiguousTargetError,
@@ -401,7 +401,8 @@ def _new_document(
 
 def _working_repository(working: Git) -> str | None:
     """Return the `owner/name` of the repository the text was approved for."""
-    return parse_remote(working.run("config", "--get", "remote.origin.url").stdout.strip()).slug
+    origin = origin_of(working)
+    return origin.slug if origin else None
 
 
 def _check_required(frontmatter: Any, required: tuple[str, ...]) -> None:
