@@ -1,5 +1,5 @@
 version: 1
 documents:
-  plan:
-    directory: plans
+  decision:
+    directory: decisions
     path: "{year}/{month}/{project}/{id}-{slug}.md"

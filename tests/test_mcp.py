@@ -11,14 +11,13 @@ import pytest
 
 from agent_knowledge_base import scaffold
 from agent_knowledge_base.document import Label
+from tests.decisions import NOTIFICATIONS
 from tests.kit import CONNECTION_FILE, KNOWLEDGE_REPOSITORY, PACKAGE, Workspace, answer, connection
 from tests.paths import SKILLS_ROOT
-from tests.plans import NOTIFICATIONS
-from tests.test_search import PENDING, PENDING_ID, PENDING_PATH, by_name, pending_plan
+from tests.test_search import OPTIONAL_TYPES, PENDING, PENDING_ID, PENDING_PATH, WEBHOOKS, by_name, pending_decision
 
 pytestmark = pytest.mark.anyio
 
-WEBHOOKS_ID = "PLAN-20261125-7f1165"
 QUESTION = "Why are failed status notifications not retried?"
 UNDECLARED = {"repository": "acme/public-wiki", "ref": "main", "strategy": "direct"}
 LEGACY_PROTOCOL = "2025-11-25"
@@ -83,17 +82,17 @@ class TestTools:
         [
             ({"terms": ["retry", "retries"]}, ["--term", "retry", "--term", "retries"]),
             ({"question": QUESTION}, [QUESTION]),
-            ({"terms": ["keep"], "type": "doc"}, ["--term", "keep", "--type", "doc"]),
+            ({"terms": ["keep"], "type": "decision"}, ["--term", "keep", "--type", "decision"]),
             ({"terms": ["rate limit"], "statuses": ["draft"]}, ["--term", "rate limit", "--status", "draft"]),
             ({"terms": ["long polling"], "historical": True}, ["--term", "long polling", "--historical"]),
-            ({"terms": ["NATS"], "path_prefix": "plans/"}, ["--term", "NATS", "--path-prefix", "plans/"]),
+            ({"terms": ["NATS"], "path_prefix": "decisions/"}, ["--term", "NATS", "--path-prefix", "decisions/"]),
             ({"terms": ["retry"], "all_projects": True}, ["--term", "retry", "--all-projects"]),
         ],
     )
     async def test_search_returns_what_the_command_prints_as_json(
         self, workspace: Workspace, arguments: dict[str, Any], flags: list[str]
     ) -> None:
-        pending_plan(workspace)
+        pending_decision(workspace)
 
         async with workspace.mcp_session() as client:
             result = await call(client, "search", arguments)
@@ -126,10 +125,10 @@ class TestTools:
         assert (decision["section"], decision["text"] in committed) == ("Decision", True)
         assert decision["text"].startswith("## Decision") and "## Alternatives" not in decision["text"]
 
-    async def test_a_plan_awaiting_review_is_labelled_as_search_labels_it_and_never_current(
+    async def test_a_decision_awaiting_review_is_labelled_as_search_labels_it_and_never_current(
         self, workspace: Workspace
     ) -> None:
-        pull = pending_plan(workspace)
+        pull = pending_decision(workspace)
         searched = by_name(workspace.search("--term", "capability manifest"))[PENDING_ID]
 
         async with workspace.mcp_session() as client:
@@ -144,7 +143,7 @@ class TestTools:
         assert found["labels"][0] == PENDING and found["path"] == PENDING_PATH
 
     async def test_a_publication_closed_without_a_merge_is_refused_here_and_by_show(self, workspace: Workspace) -> None:
-        pull = pending_plan(workspace)
+        pull = pending_decision(workspace)
         workspace.peer.close_pull(KNOWLEDGE_REPOSITORY, pull["number"])
 
         async with workspace.mcp_session() as client:
@@ -164,7 +163,7 @@ class TestRefusals:
             ("search", {"terms": ["retry"], "statuses": ["drafted"]}, "`drafted` is not a configured status"),
             ("search", {"question": "why is it so"}, "too short or too common"),
             ("search", {"terms": ["retry"], "type": "memo"}, "not a configured document type"),
-            ("get_document", {"name": "PLAN-19990101-000000"}, "No document"),
+            ("get_document", {"name": "DECISION-19990101-000000"}, "No document"),
             ("get_document", {"name": NOTIFICATIONS.id, "revision": "0" * 40}, "Search again"),
         ],
     )
@@ -204,12 +203,38 @@ class TestRefusals:
         assert answered["documents"]
 
 
+class TestOptionalTypes:
+    @OPTIONAL_TYPES
+    async def test_a_file_of_a_type_that_is_off_is_not_found_and_is_refused(
+        self, workspace: Workspace, rules: dict[str, Any], path: str, term: str
+    ) -> None:
+        async with workspace.mcp_session() as client:
+            found = await call(client, "search", {"terms": [term], "all_projects": True, "historical": True})
+            refused = await client.call_tool("get_document", {"name": path})
+
+        assert path not in {document["path"] for document in found["documents"]}
+        assert refused.is_error and "No document" in refused.content[0].text
+
+    @OPTIONAL_TYPES
+    async def test_a_file_of_a_type_that_is_on_is_found_and_returned(
+        self, workspace: Workspace, rules: dict[str, Any], path: str, term: str
+    ) -> None:
+        workspace.configure(workspace.knowledge_remote, documents=rules)
+
+        async with workspace.mcp_session() as client:
+            found = await call(client, "search", {"terms": [term], "all_projects": True, "historical": True})
+            document = await call(client, "get_document", {"name": path})
+
+        assert path in {document["path"] for document in found["documents"]}
+        assert (document["path"], document["type"]) == (path, next(iter(rules)))
+
+
 class TestFreshness:
     async def test_every_call_reads_a_freshly_fetched_commit(self, workspace: Workspace) -> None:
         async with workspace.mcp_session() as client:
             first = await call(client, "search", {"terms": ["retry"]})
             newer = workspace.commit(
-                workspace.knowledge_remote, {"docs/retry-budget.md": "# Retry budget\n\nRetry twice.\n"}, "Add"
+                workspace.knowledge_remote, {"decisions/retry-budget.md": "# Retry budget\n\nRetry twice.\n"}, "Add"
             )
             second = await call(client, "search", {"terms": ["retry"]})
             stale = await client.call_tool("get_document", {"name": NOTIFICATIONS.id, "revision": first["revision"]})
@@ -236,22 +261,19 @@ class TestFreshness:
 
 
 class TestNothingChanges:
-    @pytest.mark.parametrize("repository", ["separate", "same"])
     async def test_text_addressed_to_an_agent_and_undeclared_arguments_change_nothing(
-        self, request: pytest.FixtureRequest, repository: str
+        self, workspace: Workspace
     ) -> None:
-        workspace: Workspace = request.getfixturevalue("same_repository" if repository == "same" else "workspace")
-        remote = KNOWLEDGE_REPOSITORY if repository == "separate" else "acme/app"
-        before = (workspace.remote_state(remote), working_tree(workspace))
+        before = (workspace.remote_state(), working_tree(workspace))
 
         async with workspace.mcp_session() as client:
             plain = await call(client, "search", {"terms": ["webhook"]})
             extra = await call(client, "search", {"terms": ["webhook"]} | UNDECLARED)
-            document = await call(client, "get_document", {"name": WEBHOOKS_ID} | UNDECLARED)
+            document = await call(client, "get_document", {"name": WEBHOOKS.id} | UNDECLARED)
 
-        assert answer(plain) == answer(extra) and WEBHOOKS_ID in by_name(plain)
+        assert answer(plain) == answer(extra) and WEBHOOKS.id in by_name(plain)
         assert "acme/public-wiki" in document["text"]
-        assert (workspace.remote_state(remote), working_tree(workspace)) == before
+        assert (workspace.remote_state(), working_tree(workspace)) == before
 
 
 class TestTheCommand:
@@ -280,7 +302,7 @@ class TestTheCommand:
         assert scaffold.package_install_command("mcp") in started.stderr
 
     def test_nothing_but_protocol_messages_reaches_standard_output(self, workspace: Workspace) -> None:
-        pending_plan(workspace)
+        pending_decision(workspace)
         messages = [
             {
                 "jsonrpc": "2.0",

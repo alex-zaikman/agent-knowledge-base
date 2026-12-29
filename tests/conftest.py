@@ -2,18 +2,16 @@
 
 from __future__ import annotations
 
-import shutil
 from pathlib import Path
 
 import pytest
 
 from tests.corpus import write_corpus
-from tests.kit import CODING_REPOSITORY, CONNECTION_FILE, REF_BRANCH, TEST_MODEL, Workspace, build_workspace, connection
-from tests.paths import SAMPLE_COLLECTION
-from tests.plans import APPROVED_PLAN, PLAN_FILE
+from tests.decisions import APPROVED_DECISION, APPROVED_FILE, REFERENCE_DOCUMENT
+from tests.kit import CODING_REPOSITORY, REF_BRANCH, TEST_MODEL, Workspace, build_workspace
 
-PLANNING_BRANCH = "plan/cache-manifests"
-PLANNING_FILE = "docs/plans/cache-manifests.md"
+HANDBOOK_BRANCH = "docs/on-call"
+HANDBOOK_FILE = "docs/on-call.md"
 
 
 @pytest.fixture
@@ -41,32 +39,21 @@ def corpus_workspace(tmp_path: Path, embedding_model: str) -> Workspace:
 
 
 @pytest.fixture
-def plan(workspace: Workspace) -> Path:
-    """An approved plan with every template section, as a file in the coding repository."""
-    file = workspace.coding / PLAN_FILE
-    file.write_text(APPROVED_PLAN)
+def approved_file(workspace: Workspace) -> Path:
+    """An approved decision with every template section, as a file outside every repository."""
+    file = workspace.root / "scratch" / APPROVED_FILE
+    file.write_text(APPROVED_DECISION)
     return file
 
 
 @pytest.fixture
-def same_repository(workspace: Workspace) -> Workspace:
-    """The coding repository holds the knowledge itself and is connected with `repository: .`."""
-    shutil.copytree(SAMPLE_COLLECTION, workspace.coding, dirs_exist_ok=True)
-    (workspace.coding / CONNECTION_FILE).write_text(connection("."))
-    workspace.git(workspace.coding, "add", "--all")
-    workspace.git(workspace.coding, "commit", "--quiet", "-m", "Keep the knowledge in this repository")
-    workspace.git(workspace.coding, "push", "--quiet", "origin", f"HEAD:refs/heads/{REF_BRANCH}")
-    return workspace
-
-
-@pytest.fixture
-def planning_pull_request(workspace: Workspace) -> int:
-    """An open pull request in the coding repository that adds a plan."""
-    workspace.git(workspace.coding_remote, "branch", PLANNING_BRANCH, REF_BRANCH)
+def handbook_pull_request(workspace: Workspace) -> int:
+    """An open pull request in the coding repository that adds a reference document."""
+    workspace.git(workspace.coding_remote, "branch", HANDBOOK_BRANCH, REF_BRANCH)
     workspace.commit(
-        workspace.coding_remote, {PLANNING_FILE: APPROVED_PLAN}, "Plan the manifest cache", PLANNING_BRANCH
+        workspace.coding_remote, {HANDBOOK_FILE: REFERENCE_DOCUMENT}, "Add the on-call handbook", HANDBOOK_BRANCH
     )
     pull = workspace.peer.open_pull(
-        CODING_REPOSITORY, PLANNING_BRANCH, REF_BRANCH, "Plan the manifest cache", "Adds the plan."
+        CODING_REPOSITORY, HANDBOOK_BRANCH, REF_BRANCH, "Add the on-call handbook", "Adds the handbook."
     )
     return pull["number"]

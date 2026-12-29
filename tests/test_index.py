@@ -11,8 +11,12 @@ from typing import Any
 import lancedb
 
 from agent_knowledge_base.index.engine import INDEX_FORMAT
+from tests.decisions import APPROVED_DECISION, SOURCE
 from tests.kit import (
+    CONFIGURATION_FILE,
+    DOC_TYPE,
     KNOWLEDGE_REPOSITORY,
+    PLAN_TYPE,
     REAL_MODEL,
     REF_BRANCH,
     Workspace,
@@ -23,19 +27,18 @@ from tests.kit import (
     sample_document,
 )
 from tests.paths import SAMPLE_COLLECTION
-from tests.plans import APPROVED_PLAN, SOURCE
 
 NATS = sample_document("Agent transport over NATS")
 SESSION = sample_document("Session timeout of thirty minutes")
 WEBHOOKS = sample_document("Webhook signature verification")
 UPLOADS = sample_document("Idempotent retries for file uploads")
 BUDGET = sample_document("Retry budget for tool calls")
-DOCUMENTS = len(
-    [file for directory in ("plans", "decisions", "docs") for file in (SAMPLE_COLLECTION / directory).glob("*.md")]
-)
-PENDING_ID = f"PLAN-20261201-{approved_hash(APPROVED_PLAN)[:6]}"
-# Every value a query filters on without reading Git again: each type, a default and a given status, and a
-# project that is text, a number, or absent.
+RATE_LIMIT_DRAFT = sample_document("Rate limiting per tenant")
+# The sample configuration defines `decision` alone, so only its decisions are indexed.
+DOCUMENTS = len(list((SAMPLE_COLLECTION / "decisions").glob("*.md")))
+PENDING_ID = f"DECISION-20261201-{approved_hash(APPROVED_DECISION)[:6]}"
+# Every value a query filters on without reading Git again: each type of a repository with all three turned on,
+# a default and a given status, and a project that is text, a number, or absent.
 FORMAT_DOCUMENTS = {
     "plans/PLAN-20260101-aaaaaa.md": (
         "---\ntitle: Queue sizing\nstatus: superseded\nproject: agent-mesh\nissue: '1'\n---\n"
@@ -87,7 +90,7 @@ class TestRefresh:
 
     def test_a_new_commit_embeds_only_the_documents_it_changed(self, workspace: Workspace) -> None:
         workspace.search("--term", "transport")
-        renamed = SESSION.path.replace("PLAN-", "PLAN-renamed-")
+        renamed = SESSION.path.replace("DECISION-", "DECISION-renamed-")
         workspace.commit(
             workspace.knowledge_remote,
             {
@@ -97,7 +100,7 @@ class TestRefresh:
                 renamed: (SAMPLE_COLLECTION / SESSION.path).read_text(),
                 UPLOADS.path: None,
             },
-            "Edit two plans, rename one, delete one",
+            "Edit two decisions, rename one, delete one",
         )
 
         result = workspace.search("--term", "transport")
@@ -138,21 +141,23 @@ class TestRefresh:
 
         result = workspace.search("--term", "transport")
 
-        assert [path for path, _ in result["invalid_documents"]] == ["plans/PLAN-20261118-0cb523.md"]
+        assert [path for path, _ in result["invalid_documents"]] == [RATE_LIMIT_DRAFT.path]
 
     def test_a_document_that_is_not_utf8_is_reported_and_search_goes_on(self, workspace: Workspace) -> None:
-        latin1 = "plans/PLAN-20250101-c0ffee.md"
+        latin1 = "decisions/DECISION-20250101-c0ffee.md"
         workspace.commit(workspace.knowledge_remote, {latin1: "# Caf\u00e9 transport\n".encode("latin-1")}, "Latin-1")
 
         result = workspace.search("--term", "transport")
 
         assert result["documents"] and latin1 in [path for path, _ in result["invalid_documents"]]
 
-    def test_a_pending_plan_leaves_the_index_when_its_branch_is_gone(self, workspace: Workspace) -> None:
+    def test_a_pending_decision_leaves_the_index_when_its_branch_is_gone(self, workspace: Workspace) -> None:
         branch = workspace.publication_branch(
-            f"plans/{PENDING_ID}.md", published_frontmatter(PENDING_ID, APPROVED_PLAN, SOURCE), APPROVED_PLAN
+            f"decisions/{PENDING_ID}.md",
+            published_frontmatter(PENDING_ID, APPROVED_DECISION, SOURCE),
+            APPROVED_DECISION,
         )
-        workspace.peer.open_pull(KNOWLEDGE_REPOSITORY, branch, REF_BRANCH, "knowledge: the plan", "Publishes it.")
+        workspace.peer.open_pull(KNOWLEDGE_REPOSITORY, branch, REF_BRANCH, "knowledge: the decision", "Publishes it.")
         listed = workspace.run_json("list", "--all-projects")
         workspace.git(workspace.knowledge_remote, "branch", "-D", branch)
 
@@ -170,7 +175,7 @@ class TestRanking:
         assert result["documents"][0]["id"] == BUDGET.id
 
     def test_filters_apply_before_ranking_so_an_excluded_document_takes_no_place(self, workspace: Workspace) -> None:
-        loud = "plans/PLAN-20261001-aaaaaa.md"
+        loud = "decisions/DECISION-20261001-aaaaaa.md"
         workspace.commit(
             workspace.knowledge_remote,
             {
@@ -178,7 +183,7 @@ class TestRanking:
                 + "retry retries " * 50
                 + "\n"
             },
-            "Add a superseded plan that says retry everywhere",
+            "Add a superseded decision that says retry everywhere",
         )
 
         result = workspace.with_env(AKB_SEARCH_MAX_RESULTS="1").search("--term", "retry")
@@ -211,6 +216,7 @@ class TestFormat:
     def test_the_rows_of_fixed_documents_are_those_recorded_for_the_index_format(self, tmp_path: Path) -> None:
         tree = tmp_path / "tree"
         shutil.copytree(SAMPLE_COLLECTION / ".knowledge", tree / ".knowledge")
+        (tree / CONFIGURATION_FILE).write_text(changed_configuration(documents=PLAN_TYPE | DOC_TYPE))
         for path, content in FORMAT_DOCUMENTS.items():
             (tree / path).parent.mkdir(exist_ok=True)
             (tree / path).write_text(content)

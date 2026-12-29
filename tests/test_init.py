@@ -12,16 +12,22 @@ import pytest
 import yaml
 
 from agent_knowledge_base.resources import DISTRIBUTION, starter_files, workflow_instructions
-from tests.kit import CONFIGURATION_FILE, CONNECTION_FILE, PACKAGE, Workspace
-from tests.paths import REPO_ROOT, SAMPLE_COLLECTION, SKILL_NAMES
+from tests.kit import CONFIGURATION_FILE, CONNECTION_FILE, DOC_TYPE, PACKAGE, PLAN_TYPE, Workspace
+from tests.paths import REPO_ROOT, SAMPLE_COLLECTION, SKILL_NAMES, STARTER_ROOT
 
 WORKFLOW_HEADING = "## Knowledge base"
 INDEX_WORKFLOW = ".github/workflows/knowledge.yml"
 REUSABLE_WORKFLOW = "alex-zaikman/agent-knowledge-base/.github/workflows/knowledge-index.yml"
 CUSTOMER_TEMPLATE = "# <Title>\n\n## Problem\n\n## Decision\n"
-SAMPLE_DOCUMENTS = [
-    path for directory in ("plans", "decisions", "docs") for path in (SAMPLE_COLLECTION / directory).glob("*.md")
-]
+SAMPLE_DECISIONS = list((SAMPLE_COLLECTION / "decisions").glob("*.md"))
+STARTER_DOCUMENTS = yaml.safe_load((STARTER_ROOT / "config.yaml").read_text())["documents"]
+DECISION_TEMPLATE = ".knowledge/templates/decision.md"
+MOMENTS = (
+    "Before planning a change that alters behavior others rely on",
+    "When the developer approves a plan as final",
+    "Before implementing an approved plan",
+    "During pull request review, when a design choice is disputed",
+)
 
 
 @pytest.fixture
@@ -58,8 +64,42 @@ class TestKnowledgeRepository:
         assert {path: content.decode() for path, content in created.items() if path.startswith(".knowledge/")} == {
             f".knowledge/{name}": content for name, content in starter_files().items()
         }
-        assert {"plans", "decisions", "docs"} <= {path.split("/")[0] for path in created}
+        assert {path.split("/")[0] for path in created} == {".knowledge", ".github", "decisions"}
         assert all(f"created: .knowledge/{name}" in done.stdout for name in starter_files())
+
+    @pytest.mark.parametrize(
+        ("flags", "added"),
+        [
+            ((), {}),
+            (("--with-plans",), PLAN_TYPE),
+            (("--with-docs",), DOC_TYPE),
+            (("--with-plans", "--with-docs"), PLAN_TYPE | DOC_TYPE),
+        ],
+        ids=["decisions alone", "with plans", "with docs", "with both"],
+    )
+    def test_the_configuration_defines_decisions_and_the_types_the_flags_turn_on(
+        self, repository: Path, flags: tuple[str, ...], added: dict[str, dict[str, object]]
+    ) -> None:
+        done = init(repository, *flags)
+        before = tree(repository)
+
+        again = init(repository, *flags)
+
+        written = yaml.safe_load((repository / CONFIGURATION_FILE).read_text())
+        directories = {rules["directory"] for rules in (STARTER_DOCUMENTS | added).values()}
+        assert (done.returncode, list(STARTER_DOCUMENTS)) == (0, ["decision"]), done.stderr
+        assert written["documents"] == STARTER_DOCUMENTS | added
+        assert {path.split("/")[0] for path in before} == {".knowledge", ".github", *directories}
+        assert (again.returncode, tree(repository)) == (0, before)
+
+    def test_a_flag_never_changes_a_configuration_that_is_already_there(self, repository: Path) -> None:
+        init(repository)
+        before = tree(repository)
+
+        done = init(repository, "--with-plans")
+
+        assert (done.returncode, tree(repository)) == (0, before)
+        assert "Not turned on: `plan`" in done.stdout and "by hand" in done.stdout
 
     def test_the_index_workflow_calls_the_reusable_one_of_the_installed_release(self, repository: Path) -> None:
         done = init(repository)
@@ -82,7 +122,7 @@ class TestKnowledgeRepository:
 
     def test_a_second_run_changes_nothing_and_names_the_files_that_differ(self, repository: Path) -> None:
         shutil.copytree(SAMPLE_COLLECTION, repository, dirs_exist_ok=True)
-        (repository / ".knowledge/templates/plan.md").write_text(CUSTOMER_TEMPLATE)
+        (repository / DECISION_TEMPLATE).write_text(CUSTOMER_TEMPLATE)
         (repository / ".knowledge/instructions/search.md").unlink()
         init(repository)
         before = tree(repository)
@@ -90,19 +130,19 @@ class TestKnowledgeRepository:
         done = init(repository)
 
         assert (done.returncode, tree(repository)) == (0, before)
-        assert before[".knowledge/templates/plan.md"].decode() == CUSTOMER_TEMPLATE
+        assert before[DECISION_TEMPLATE].decode() == CUSTOMER_TEMPLATE
         assert before[".knowledge/instructions/search.md"].decode() == starter_files()["instructions/search.md"]
-        assert "kept, differs from the starter: .knowledge/templates/plan.md" in done.stdout
-        assert "kept: .knowledge/templates/decision.md" in done.stdout
+        assert f"kept, differs from the starter: {DECISION_TEMPLATE}" in done.stdout
+        assert "kept: .knowledge/instructions/publish.md" in done.stdout
 
     def test_existing_documents_without_a_status_or_an_approval_record_are_counted(self, repository: Path) -> None:
         shutil.copytree(SAMPLE_COLLECTION, repository, dirs_exist_ok=True)
-        without_status = sum("\nstatus:" not in path.read_text() for path in SAMPLE_DOCUMENTS)
-        without_approval = sum("\napproved_hash:" not in path.read_text() for path in SAMPLE_DOCUMENTS)
+        without_status = sum("\nstatus:" not in path.read_text() for path in SAMPLE_DECISIONS)
+        without_approval = sum("\napproved_hash:" not in path.read_text() for path in SAMPLE_DECISIONS)
 
         done = init(repository)
 
-        assert f"Documents: {len(SAMPLE_DOCUMENTS)}\n" in done.stdout
+        assert f"Documents: {len(SAMPLE_DECISIONS)}\n" in done.stdout
         assert f"Without an explicit status: {without_status}\n" in done.stdout
         assert f"Without an approval record: {without_approval}\n" in done.stdout
 
@@ -115,7 +155,7 @@ class TestKnowledgeRepository:
         assert done.returncode == 1
         assert "Configuration error: version: 7 is not supported" in done.stderr
         assert (repository / CONFIGURATION_FILE).read_text() == "version: 7\n"
-        assert (repository / ".knowledge/templates/plan.md").is_file()
+        assert (repository / DECISION_TEMPLATE).is_file()
 
 
 class TestCodingRepository:
@@ -127,11 +167,24 @@ class TestCodingRepository:
             CONNECTION_FILE: b"repository: acme/knowledge\nproject: agent-mesh\n",
             "AGENTS.md": workflow_instructions().encode(),
         }
+        assert all(moment in workflow_instructions() for moment in MOMENTS)
         assert (
             "not installed" in done.stdout
             and "npx skills@" in done.stdout
             and "--skill knowledge-search" in done.stdout
         )
+
+    def test_the_coding_repository_itself_is_refused_as_its_knowledge_repository(self, repository: Path) -> None:
+        done = init(repository, "--repository", ".", "--project", "agent-mesh")
+
+        assert (done.returncode, tree(repository)) == (1, {})
+        assert "a knowledge repository is a repository of its own" in done.stderr
+
+    def test_the_flags_of_a_knowledge_repository_are_refused_when_connecting(self, repository: Path) -> None:
+        done = init(repository, "--repository", "acme/knowledge", "--project", "agent-mesh", "--with-plans")
+
+        assert (done.returncode, tree(repository)) == (2, {})
+        assert "--with-plans" in done.stderr
 
     def test_connecting_again_adds_nothing_twice(self, workspace: Workspace) -> None:
         (workspace.coding / "CLAUDE.md").write_text("# App\n")

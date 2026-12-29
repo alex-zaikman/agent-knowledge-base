@@ -31,3 +31,8 @@ def skill_frontmatter(name: str) -> dict[str, Any]:
 def relative_links(markdown_file: Path) -> list[str]:
     """Return the targets of the relative Markdown links in a file."""
     return RELATIVE_LINK.findall(markdown_file.read_text())
+
+
+def sections(markdown: str) -> list[str]:
+    """Return a Markdown text's level-two headings, in order."""
+    return [line.removeprefix("## ") for line in markdown.splitlines() if line.startswith("## ")]

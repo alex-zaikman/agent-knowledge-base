@@ -1,5 +1,4 @@
-"""The skills are picked without being named, a team's own skill agrees with the shipped one, and the MCP server
-answers on its own."""
+"""The skills are picked without being named, and the MCP server answers on its own."""
 
 from __future__ import annotations
 
@@ -9,22 +8,11 @@ from pathlib import Path
 
 import pytest
 
-from tests.conftest import PLANNING_FILE
-from tests.kit import (
-    CODING_REPOSITORY,
-    COMMAND,
-    KNOWLEDGE_REPOSITORY,
-    REF_BRANCH,
-    Workspace,
-    publication,
-    search_answer,
-)
-from tests.paths import REPO_ROOT
-from tests.plans import ISSUE, NOTIFICATIONS, PLAN_FILE, SOURCE
+from tests.decisions import APPROVED_PLAN, NOTIFICATIONS, SOURCE
+from tests.kit import COMMAND, KNOWLEDGE_REPOSITORY, REF_BRANCH, Workspace, publication, search_answer
 
 pytestmark = pytest.mark.agent_eval
 
-EXAMPLE_SKILL = REPO_ROOT / "examples" / "custom-skill" / "publish-merged-plan"
 SERVER = "agent-knowledge-base"
 MCP_TOOLS = (f"mcp__{SERVER}__search", f"mcp__{SERVER}__get_document")
 
@@ -48,45 +36,21 @@ class TestDiscovery:
     ) -> None:
         revision = workspace.refs(workspace.knowledge_remote)[f"refs/heads/{REF_BRANCH}"]
 
-        text = workspace.run_skill("Why are failed status notifications not retried?")
+        text = workspace.run_skill("Why are failed status notifications not retried?").text
 
         answer = search_answer(text)
         assert answer.revision == revision, text
         assert NOTIFICATIONS.id in {source.document for source in answer.sources}
 
-    def test_an_approved_plan_without_the_skill_s_name_is_published_through_the_publish_skill(
-        self, workspace: Workspace, plan: Path
+    def test_an_approved_plan_without_the_skill_s_name_is_recorded_through_the_publish_skill(
+        self, workspace: Workspace
     ) -> None:
-        text = workspace.run_skill(f"{PLAN_FILE} is final and approved, publish it for issue {SOURCE}.")
+        first = workspace.run_skill(f"I approve this plan as final. Its ticket is {SOURCE}.\n\n{APPROVED_PLAN}")
+
+        text = workspace.reply(first, "Yes, publish exactly this.").text
 
         assert publication(text)["Publication"] == "pending review", text
         assert len(workspace.peer.pulls(KNOWLEDGE_REPOSITORY)) == 1
-
-
-class TestOwnSkill:
-    def test_the_example_skill_and_the_shipped_skill_reach_one_publication(
-        self, workspace: Workspace, planning_pull_request: int
-    ) -> None:
-        shutil.copytree(EXAMPLE_SKILL, workspace.coding / ".claude" / "skills" / EXAMPLE_SKILL.name)
-        workspace.merge(CODING_REPOSITORY, planning_pull_request)
-        merged = f"pull request {planning_pull_request} of {CODING_REPOSITORY} was merged"
-
-        first = publication(
-            workspace.run_skill(
-                f"/publish-merged-plan The planning {merged}. Its plan is {PLANNING_FILE}, issue {ISSUE}."
-            )
-        )
-        after_first = workspace.remote_state()
-        second = publication(
-            workspace.run_skill(
-                f"/knowledge-publish The planning {merged}, which approves {PLANNING_FILE}. "
-                f"Publish that plan for issue {ISSUE}."
-            )
-        )
-
-        assert first["Publication"] == "pending review", first
-        assert (second["Document"], second["Approved hash"]) == (first["Document"], first["Approved hash"])
-        assert workspace.remote_state() == after_first
 
 
 class TestMcpServer:
@@ -102,7 +66,7 @@ class TestMcpServer:
             "and end with the full revision you searched.",
             allowed_tools=MCP_TOOLS,
             mcp_config=server_configuration(workspace),
-        )
+        ).text
 
         assert revision in text, text
         assert "hmac" in text.lower()

@@ -1,4 +1,4 @@
-"""Search with the real embedding model: exact IDs, questions worded unlike the plan, cold start, and warm-up."""
+"""Search with the real embedding model: exact IDs, questions worded unlike the decision, cold start, and warm-up."""
 
 from __future__ import annotations
 
@@ -69,7 +69,7 @@ def test_every_id_ranks_its_own_document_first(searcher: Workspace) -> None:
     assert firsts == {document.id: document.id for document in DOCUMENTS}
 
 
-def test_most_questions_find_their_plan_in_the_top_five(searcher: Workspace) -> None:
+def test_most_questions_find_their_decision_in_the_top_five(searcher: Workspace) -> None:
     found = {
         question: [entry["title"] for entry in searcher.search(question, "--all-projects")["documents"][:TOP]]
         for question in QUESTIONS

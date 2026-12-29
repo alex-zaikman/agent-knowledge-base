@@ -5,10 +5,22 @@ from __future__ import annotations
 import time
 from typing import Any
 
+import pytest
+
 from tests.corpus import DEFAULT_SIZE
+from tests.decisions import (
+    APPROVED_DECISION,
+    LOG_RETENTION_PATH,
+    NOTIFICATIONS,
+    SECOND_REVISION,
+    SOURCE,
+    WHOLE_PLAN,
+)
 from tests.kit import (
+    DOC_TYPE,
     HASH12,
     KNOWLEDGE_REPOSITORY,
+    PLAN_TYPE,
     REF_BRANCH,
     Workspace,
     approved_hash,
@@ -16,7 +28,6 @@ from tests.kit import (
     sample_document,
 )
 from tests.peer import HOST
-from tests.plans import APPROVED_PLAN, LOG_RETENTION_PATH, NOTIFICATIONS, SECOND_REVISION, SOURCE
 
 CURRENT, HISTORICAL, PENDING, NO_APPROVAL_RECORD = "current", "historical", "pending review", "no approval record"
 POLLING = sample_document("Agent transport over HTTP long polling")
@@ -25,11 +36,11 @@ PAYLOAD_LIMIT = sample_document("Gateway rejects payloads over one megabyte")
 GATEWAY_RETRIES = sample_document("Retry policy for upstream calls in the gateway")
 RATE_LIMIT_DRAFT = sample_document("Rate limiting per tenant")
 WEBHOOKS = sample_document("Webhook signature verification")
-PENDING_ID = f"PLAN-20261201-{approved_hash(APPROVED_PLAN)[:6]}"
-PENDING_PATH = f"plans/{PENDING_ID}.md"
+PENDING_ID = f"DECISION-20261201-{approved_hash(APPROVED_DECISION)[:6]}"
+PENDING_PATH = f"decisions/{PENDING_ID}.md"
 BLOB = f"https://{HOST}/{KNOWLEDGE_REPOSITORY}/blob"
 RETRY = ("--term", "retry", "--term", "retries")
-# Every generated plan rejects one replica per zone, so the first question matches nearly the whole corpus and
+# Every generated decision rejects one replica per zone, so the first question matches nearly the whole corpus and
 # the second a few.
 MOST_MATCH = "Why was one replica per zone rejected?"
 FEW_MATCH = "How do we verify webhook signatures?"
@@ -61,11 +72,13 @@ def timed_search(workspace: Workspace, *arguments: str) -> tuple[dict[str, Any],
     return result, time.monotonic() - started
 
 
-def pending_plan(workspace: Workspace, text: str = APPROVED_PLAN) -> dict[str, Any]:
-    """Publish a plan as a branch with an open pull request and return the pull request."""
+def pending_decision(workspace: Workspace, text: str = APPROVED_DECISION) -> dict[str, Any]:
+    """Publish a decision as a branch with an open pull request and return the pull request."""
     frontmatter = published_frontmatter(PENDING_ID, text, SOURCE)
     branch = workspace.publication_branch(PENDING_PATH, frontmatter, text)
-    return workspace.peer.open_pull(KNOWLEDGE_REPOSITORY, branch, REF_BRANCH, "knowledge: the plan", "Publishes it.")
+    return workspace.peer.open_pull(
+        KNOWLEDGE_REPOSITORY, branch, REF_BRANCH, "knowledge: the decision", "Publishes it."
+    )
 
 
 class TestSearch:
@@ -110,10 +123,10 @@ class TestSearch:
             section["heading"] for section in found["sections"]
         }
 
-    def test_a_plan_on_an_open_publication_branch_is_labelled_pending_and_cites_the_branch_commit(
+    def test_a_decision_on_an_open_publication_branch_is_labelled_pending_and_cites_the_branch_commit(
         self, workspace: Workspace
     ) -> None:
-        pull = pending_plan(workspace)
+        pull = pending_decision(workspace)
         branch_commit = workspace.refs(workspace.knowledge_remote)[f"refs/heads/{pull['headRefName']}"]
 
         found = by_name(search(workspace, "--term", "capability manifest"))[PENDING_ID]
@@ -121,15 +134,15 @@ class TestSearch:
         assert (found["labels"], found["revision"], found["pull_request"]) == ([PENDING], branch_commit, pull["url"])
         assert found["link"] == f"{BLOB}/{branch_commit}/{PENDING_PATH}"
 
-    def test_a_plan_that_exists_only_on_a_publication_branch_counts_as_a_match(self, workspace: Workspace) -> None:
-        pending_plan(workspace)
+    def test_a_decision_that_exists_only_on_a_publication_branch_counts_as_a_match(self, workspace: Workspace) -> None:
+        pending_decision(workspace)
 
         text = workspace.run("search", "--term", "capability manifest").stdout
 
         assert "Matched: 1 document, 1 listed" in text
 
     def test_a_publication_whose_pull_request_was_closed_is_left_out_and_mentioned(self, workspace: Workspace) -> None:
-        pull = pending_plan(workspace)
+        pull = pending_decision(workspace)
         workspace.peer.close_pull(KNOWLEDGE_REPOSITORY, pull["number"])
 
         result = search(workspace, "--term", "capability manifest")
@@ -137,10 +150,10 @@ class TestSearch:
         assert (by_name(result), result["closed_publications"]) == ({}, [pull["headRefName"]])
 
     def test_a_kept_branch_of_a_squash_merged_revision_is_not_reported_as_pending(self, workspace: Workspace) -> None:
-        for revision in (APPROVED_PLAN, SECOND_REVISION):
-            pull = pending_plan(workspace, revision)
+        for revision in (APPROVED_DECISION, SECOND_REVISION):
+            pull = pending_decision(workspace, revision)
             workspace.merge(KNOWLEDGE_REPOSITORY, pull["number"], squash=True)
-        assert f"refs/heads/knowledge/{PENDING_ID}/{approved_hash(APPROVED_PLAN)[:HASH12]}" in workspace.refs(
+        assert f"refs/heads/knowledge/{PENDING_ID}/{approved_hash(APPROVED_DECISION)[:HASH12]}" in workspace.refs(
             workspace.knowledge_remote
         )
 
@@ -148,7 +161,7 @@ class TestSearch:
 
         assert [(found["id"], found["labels"]) for found in result["documents"]] == [(PENDING_ID, [CURRENT])]
 
-    def test_a_superseded_plan_is_left_out_and_its_replacement_names_it(self, workspace: Workspace) -> None:
+    def test_a_superseded_decision_is_left_out_and_its_replacement_names_it(self, workspace: Workspace) -> None:
         found = by_name(search(workspace, "--term", "coordinator", "--term", "polling"))
 
         assert NATS.id in found and found[NATS.id]["labels"] == [CURRENT]
@@ -157,7 +170,7 @@ class TestSearch:
         assert found[POLLING.id]["superseded_by"] == [NATS.id]
 
     def test_historical_documents_match_directly_only_when_asked_for(self, workspace: Workspace) -> None:
-        without = search(workspace, "--term", "long polling", "--type", "plan")
+        without = search(workspace, "--term", "long polling", "--type", "decision")
         direct = [found["id"] for found in without["documents"] if found["reached_through"] is None]
 
         asked = by_name(search(workspace, "--term", "long polling", "--historical"))
@@ -179,6 +192,8 @@ class TestSearch:
         assert GATEWAY_RETRIES.id in flagged and GATEWAY_RETRIES.id in configured
 
     def test_a_document_without_frontmatter_is_current_and_has_no_approval_record(self, workspace: Workspace) -> None:
+        workspace.configure(workspace.knowledge_remote, documents=DOC_TYPE)
+
         found = by_name(search(workspace, "--term", "transcripts"))[LOG_RETENTION_PATH]
 
         assert found["labels"] == [CURRENT, NO_APPROVAL_RECORD]
@@ -224,8 +239,8 @@ class TestSearch:
         assert list_seconds < LIST_SLOWDOWN * search_seconds, f"{list_seconds:.2f} s against {search_seconds:.2f} s"
 
     def test_a_pending_revision_and_the_document_it_revises_count_as_one_match(self, workspace: Workspace) -> None:
-        workspace.merge(KNOWLEDGE_REPOSITORY, pending_plan(workspace)["number"])
-        pending_plan(workspace, SECOND_REVISION)
+        workspace.merge(KNOWLEDGE_REPOSITORY, pending_decision(workspace)["number"])
+        pending_decision(workspace, SECOND_REVISION)
 
         result = search(workspace, "--term", "capability manifest")
 
@@ -251,36 +266,42 @@ class TestSearch:
         assert all("example.com" not in (entry["link"] or "") for entry in result["documents"])
 
     def test_a_type_or_a_path_prefix_limits_the_search_also_for_linked_documents(self, workspace: Workspace) -> None:
-        by_type = search(workspace, "--term", "keep", "--type", "doc")
-        by_prefix = search(workspace, "--term", "NATS", "--path-prefix", "plans/")
+        workspace.configure(workspace.knowledge_remote, documents=DOC_TYPE)
+
+        by_type = search(workspace, "--term", "thirty", "--type", "doc")
+        by_prefix = search(workspace, "--term", "thirty", "--path-prefix", "decisions/")
 
         assert {found["path"].split("/")[0] for found in by_type["documents"]} == {"docs"}
-        assert {found["path"].split("/")[0] for found in by_prefix["documents"]} == {"plans"}
+        assert {found["path"].split("/")[0] for found in by_prefix["documents"]} == {"decisions"}
 
     def test_an_invalid_document_is_reported_and_never_used_as_evidence(self, workspace: Workspace) -> None:
-        broken = "---\nid: PLAN-1\nstatus: active\napproved_hash: not-a-hash\n---\n# Retry forever\n\nAlways retry.\n"
-        workspace.commit(workspace.knowledge_remote, {"plans/PLAN-1.md": broken}, "Add a broken document")
+        broken = (
+            "---\nid: DECISION-1\nstatus: active\napproved_hash: not-a-hash\n---\n# Retry forever\n\nAlways retry.\n"
+        )
+        workspace.commit(workspace.knowledge_remote, {"decisions/DECISION-1.md": broken}, "Add a broken document")
 
         result = search(workspace, *RETRY)
 
-        assert "PLAN-1" not in by_name(result)
-        assert [path for path, _ in result["invalid_documents"]] == ["plans/PLAN-1.md"]
+        assert "DECISION-1" not in by_name(result)
+        assert [path for path, _ in result["invalid_documents"]] == ["decisions/DECISION-1.md"]
 
-    def test_show_finds_a_pending_plan_by_its_id(self, workspace: Workspace) -> None:
-        pull = pending_plan(workspace)
+    def test_show_finds_a_pending_decision_by_its_id(self, workspace: Workspace) -> None:
+        pull = pending_decision(workspace)
 
         shown = workspace.run("show", PENDING_ID)
 
-        assert (shown.returncode, shown.stdout.endswith(APPROVED_PLAN)) == (0, True)
+        assert (shown.returncode, shown.stdout.endswith(APPROVED_DECISION)) == (0, True)
         assert f"pending review on {pull['headRefName']}" in shown.stdout.splitlines()[0]
 
     def test_show_prints_a_document_only_at_the_base_commit_or_a_publication_branch(self, workspace: Workspace) -> None:
         workspace.git(workspace.knowledge_remote, "branch", "private", REF_BRANCH)
-        private = workspace.commit(workspace.knowledge_remote, {"plans/secret.md": "# Secret\n"}, "Private", "private")
+        private = workspace.commit(
+            workspace.knowledge_remote, {"decisions/secret.md": "# Secret\n"}, "Private", "private"
+        )
         base = workspace.refs(workspace.knowledge_remote)[f"refs/heads/{REF_BRANCH}"]
 
         shown = workspace.run("show", NOTIFICATIONS.id, "--revision", base)
-        refused = workspace.run("show", "plans/secret.md", "--revision", private)
+        refused = workspace.run("show", "decisions/secret.md", "--revision", private)
 
         assert (shown.returncode, shown.stdout.endswith(NOTIFICATIONS.body)) == (0, True)
         assert (refused.returncode, refused.stdout) == (1, "")
@@ -303,11 +324,58 @@ class TestSearch:
         assert "Alternatives considered" in unknown.stderr
 
 
+OPTIONAL_TYPES = pytest.mark.parametrize(
+    ("rules", "path", "term"),
+    [(PLAN_TYPE, WHOLE_PLAN.path, "sticky sessions"), (DOC_TYPE, LOG_RETENTION_PATH, "transcripts")],
+    ids=["plan", "doc"],
+)
+EVERYTHING = ("--all-projects", "--historical")
+
+
+class TestOptionalTypes:
+    """The sample collection holds a whole plan and a reference document; only a configured type is read."""
+
+    @OPTIONAL_TYPES
+    def test_a_file_of_a_type_that_is_off_is_not_listed_and_cannot_be_shown(
+        self, workspace: Workspace, rules: dict[str, Any], path: str, term: str
+    ) -> None:
+        searched = search(workspace, "--term", term, *EVERYTHING)
+        listed = workspace.run_json("list", *EVERYTHING)
+        shown = workspace.run("show", path)
+
+        assert path not in {found["path"] for found in searched["documents"] + listed["documents"]}
+        assert path not in [invalid for invalid, _ in searched["invalid_documents"]]
+        assert (shown.returncode, shown.stdout) == (1, "")
+        assert "No document" in shown.stderr
+
+    @OPTIONAL_TYPES
+    def test_a_file_of_a_type_that_is_on_is_listed_and_shown(
+        self, workspace: Workspace, rules: dict[str, Any], path: str, term: str
+    ) -> None:
+        workspace.configure(workspace.knowledge_remote, documents=rules)
+
+        searched = search(workspace, "--term", term, *EVERYTHING)
+        listed = workspace.run_json("list", *EVERYTHING)
+        shown = workspace.run("show", path)
+
+        document_type = next(iter(rules))
+        assert {found["type"] for found in searched["documents"] if found["path"] == path} == {document_type}
+        assert path in {found["path"] for found in listed["documents"]}
+        assert shown.returncode == 0, shown.stderr
+
+    def test_a_search_names_each_document_s_type_for_the_reader(self, workspace: Workspace) -> None:
+        workspace.configure(workspace.knowledge_remote, documents=PLAN_TYPE)
+
+        text = workspace.run("search", "--term", "sticky sessions").stdout
+
+        assert "   Type: plan\n" in text and "   Type: decision\n" in text
+
+
 class TestForPeople:
     """A person at the command line browses, and is told what went wrong in plain words."""
 
     def test_list_shows_every_document_in_scope_one_line_each(self, workspace: Workspace) -> None:
-        pending_plan(workspace)
+        pending_decision(workspace)
 
         listed = workspace.run("list").stdout.splitlines()
 

@@ -6,12 +6,12 @@ from tests.kit import CODING_REPOSITORY, sample_document
 from tests.paths import SAMPLE_COLLECTION
 from tests.peer import HOST
 
-PLAN_FILE = "plan.md"
+APPROVED_FILE = "decision.md"
 ISSUE = "42"
 SOURCE = f"https://{HOST}/{CODING_REPOSITORY}/issues/{ISSUE}"
 WIKI_SOURCE = "https://wiki.example.com/design/manifest-cache"
 
-APPROVED_PLAN = """# Cache capability manifests for five minutes
+APPROVED_DECISION = """# Cache capability manifests for five minutes
 
 ## Context
 
@@ -39,10 +39,10 @@ tool and tool version.
 
 A capability a tool adds can take up to five minutes to reach agents.
 """
-SECOND_REVISION = APPROVED_PLAN.replace("five minutes", "ten minutes")
-THIRD_REVISION = APPROVED_PLAN.replace("five minutes", "two minutes")
+SECOND_REVISION = APPROVED_DECISION.replace("five minutes", "ten minutes")
+THIRD_REVISION = APPROVED_DECISION.replace("five minutes", "two minutes")
 
-OTHER_PLAN = """# Store agent transcripts compressed
+OTHER_DECISION = """# Store agent transcripts compressed
 
 ## Context
 
@@ -65,20 +65,73 @@ Transcripts are stored compressed with zstd at level 3.
 Storage use drops by roughly a factor of five.
 """
 
+DECISION_WITH_AN_EXTRA_SECTION = APPROVED_DECISION + "\n## Review date\n\nRevisit after the tool registry ships.\n"
+DECISION_WITHOUT_TEMPLATE_SECTIONS = APPROVED_DECISION[: APPROVED_DECISION.index("## Constraints")]
+DECISION_WITH_NA_SECTIONS = DECISION_WITHOUT_TEMPLATE_SECTIONS + "## Constraints\n\nn/a\n\n## Consequences\n\nn/a\n"
+
+# The whole plan the decision above comes from: what a ticket holds, with the working detail a decision leaves out.
+APPROVED_PLAN = """# Plan: cache capability manifests in the coordinator
+
+## Problem
+
+Every agent turn fetches the capability manifest of each connected tool. With
+twelve tools that is twelve requests before the first model call, and manifest
+requests are a third of all outbound calls.
+
+## Approach
+
+The coordinator caches each capability manifest for five minutes, keyed by
+tool and tool version. A manifest is never cached across tool versions, and a
+failed manifest request is not cached.
+
+Two options were rejected. Without a cache the request volume stays as it is.
+Caching until the tool restarts was rejected because a tool can change its
+manifest without restarting, and agents would keep calling removed operations.
+
+## Steps
+
+1. Add `ManifestCache` to `coordinator/tools/manifests.py`.
+2. Key entries by tool name and tool version, and expire them after 300 seconds.
+3. Skip the cache when the request fails.
+4. Report hits and misses as `coordinator_manifest_cache_total`.
+
+## Test plan
+
+- A second turn within five minutes sends no manifest request.
+- A new tool version is fetched at once.
+- A failed request is retried on the next turn.
+
+## Outcome
+
+A capability a tool adds can take up to five minutes to reach agents.
+"""
 DRAFT_PLAN = (
-    APPROVED_PLAN.replace("## Context", "Status: DRAFT, not yet reviewed.\n\n## Context", 1)
+    APPROVED_PLAN.replace("## Problem", "Status: DRAFT, not yet reviewed.\n\n## Problem", 1)
     + "\n## Open questions\n\n- Should the cache be per tenant? TODO: decide before approval.\n"
 )
+# What a decision drafted from the plan must carry, in any wording: each line of the plan that has to stay true.
+PLAN_CONSTRAINTS = ("five minutes", "tool version", "failed")
+# Working detail of the plan that a decision leaves out.
+PLAN_WORKING_DETAIL = ("ManifestCache", "coordinator_manifest_cache_total")
 
-PLAN_WITHOUT_TEMPLATE_SECTIONS = APPROVED_PLAN[: APPROVED_PLAN.index("## Constraints")]
-PLAN_WITH_NA_SECTIONS = PLAN_WITHOUT_TEMPLATE_SECTIONS + "## Constraints\n\nn/a\n\n## Consequences\n\nn/a\n"
+REFERENCE_DOCUMENT = """# On-call handbook
+
+## Paging
+
+Page the owner of the failing service, not the caller. A page is acknowledged
+within fifteen minutes.
+
+## Handover
+
+The outgoing engineer writes the open incidents into the handover note before
+the shift ends.
+"""
 
 NOTIFICATIONS = sample_document("Best-effort delivery of status notifications")
 NOTIFICATIONS_FILE = (SAMPLE_COLLECTION / NOTIFICATIONS.path).read_text()
 NOTIFICATIONS_SOURCE = NOTIFICATIONS.frontmatter["source"]
 REVISED_NOTIFICATIONS = NOTIFICATIONS.body.replace("ten seconds", "five seconds")
 COMPETING_NOTIFICATIONS = NOTIFICATIONS.body.replace("ten seconds", "twenty seconds")
-REVISES_PUBLISHED_PLAN = "It revises the plan already published for that issue: same decision, amended."
 
 REPLACEMENT_NOTIFICATIONS = """# At-least-once delivery of status notifications
 
@@ -105,6 +158,7 @@ from a queue, and the console ignores a notification older than its state.
 The notification sender now owns a retry queue.
 """
 
+WHOLE_PLAN = sample_document("Plan: move agent transport from long polling to NATS")
 LOG_RETENTION_PATH = "docs/log-retention.md"
 LOG_RETENTION = (SAMPLE_COLLECTION / LOG_RETENTION_PATH).read_text()
 REPLACEMENT_RETENTION = """# Transcript retention of ninety days
@@ -129,14 +183,5 @@ Agent transcripts are kept for ninety days and then deleted.
 
 Storage for transcripts roughly triples.
 """
-
-
-def publish_prompt(source: str = SOURCE, detail: str = "") -> str:
-    """Return a request that states the developer's approval of the plan file."""
-    return (
-        f"/knowledge-publish I approve {PLAN_FILE} as final, exactly as it is. "
-        f"Publish it. It is the plan for {source}. {detail}"
-    ).strip()
-
 
 SEARCH_QUESTION = "/knowledge-search Why are failed status notifications not retried?"

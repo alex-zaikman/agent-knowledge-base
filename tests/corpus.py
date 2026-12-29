@@ -1,4 +1,4 @@
-"""A knowledge repository of any size: the sample collection plus generated plans, for timing and size checks."""
+"""A knowledge repository of any size: the sample collection plus generated decisions, for timing and size checks."""
 
 from __future__ import annotations
 
@@ -9,13 +9,13 @@ from pathlib import Path
 from tests.paths import SAMPLE_COLLECTION
 
 DEFAULT_SIZE = 1000
-# Six sections a plan, so a generated document splits into about as many chunks as a real one.
-PLAN = """---
-title: Generated plan {number}
+# Six sections a decision, so a generated document splits into about as many chunks as a real one.
+DECISION = """---
+title: Generated decision {number}
 status: active
 project: agent-mesh
 ---
-# Generated plan {number}
+# Generated decision {number}
 
 ## Context
 
@@ -29,15 +29,15 @@ Keep {replicas} replicas behind load balancer {balancer}.
 
 One replica per zone was rejected: zone {zone} drains too slowly.
 
-## Rollout
+## Constraints
 
-Ship to ring {ring} first, then widen after {days} quiet days.
+Ring {ring} takes every change first, and the rest follow after {days} quiet days.
 
-## Risks
+## Consequences
 
 Queue {queue} can back up when service {service} restarts.
 
-## Follow-up
+## Review
 
 Revisit the replica count after week {week}.
 """
@@ -47,8 +47,8 @@ def write_corpus(directory: Path, size: int = DEFAULT_SIZE) -> None:
     """Create a knowledge repository's content with `size` documents in a directory that does not exist yet."""
     shutil.copytree(SAMPLE_COLLECTION, directory)
     for number in range(size - len(list(directory.rglob("*.md")))):
-        (directory / "plans" / f"PLAN-20250101-{number:06x}.md").write_text(
-            PLAN.format(
+        (directory / "decisions" / f"DECISION-20250101-{number:06x}.md").write_text(
+            DECISION.format(
                 number=number,
                 service=number % 37,
                 queue=number % 11,

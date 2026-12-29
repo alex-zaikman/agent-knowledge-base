@@ -1,15 +1,9 @@
 version: 1
 documents:
-  plan:
-    directory: plans
-    template: templates/plan.md
-    required_metadata: [project, issue, status]
   decision:
     directory: decisions
     template: templates/decision.md
     required_metadata: [project, status]
-  doc:
-    directory: docs
 lifecycle:
   statuses: [active, superseded, active, deprecated]
   default_status: active
