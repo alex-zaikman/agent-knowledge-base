@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import time
 from typing import Any
 
@@ -373,6 +374,13 @@ class TestOptionalTypes:
 
 class TestForPeople:
     """A person at the command line browses, and is told what went wrong in plain words."""
+
+    def test_each_source_line_of_a_document_is_printed_once(self, workspace: Workspace) -> None:
+        text = workspace.run("search", "--term", "notifications", "--term", "retried").stdout
+
+        cited = re.findall(rf'^   - \[[^\]]+\] {NOTIFICATIONS.id}, "([^"]+)"', text, re.MULTILINE)
+        assert cited.count(NOTIFICATIONS.frontmatter["title"]) == 1
+        assert len(cited) == len(set(cited)) > 1
 
     def test_list_shows_every_document_in_scope_one_line_each(self, workspace: Workspace) -> None:
         pending_decision(workspace)

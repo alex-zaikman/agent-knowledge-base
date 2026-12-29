@@ -281,6 +281,9 @@ def _search_text(result: search.SearchResult) -> str:
         lines.append("   Source lines, the document then each section that matched; copy the ones you use:")
         lines.append(f'   - [{labels}] {name}, "{found.entry.title}": {found.link or found.entry.path}')
         for section in found.sections:
+            if section.heading == found.entry.title and not section.excerpt:
+                # The document's own line already cites its title.
+                continue
             link = f"{found.link}#{section.anchor}" if found.link else found.entry.path
             lines.append(f'   - [{labels}] {name}, "{section.heading}": {link}')
             if section.excerpt:

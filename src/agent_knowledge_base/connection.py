@@ -27,7 +27,7 @@ CONNECT_HINT = (
     f"or set {settings.variable('repository')} and {settings.variable('project')}"
 )
 SLUG = re.compile(r"[A-Za-z0-9._-]+/[A-Za-z0-9._-]+")
-REMOTE_URL = re.compile(r"(?:[a-z+]+://(?:[^@/]+@)?|[^@/]+@)(?P<host>[^/:]+)(?::\d+)?[/:](?P<slug>.+?)(?:\.git)?/?")
+REMOTE_URL = re.compile(r"(?:[A-Za-z+]+://(?:[^@/]+@)?|[^@/]+@)(?P<host>[^/:]+)(?::\d+)?[/:](?P<slug>.+?)(?:\.git)?/?")
 
 
 @dataclass(frozen=True)
@@ -143,13 +143,13 @@ def refuse_working_repository(root: Path, repository: str) -> None:
 
 
 def _is_working_repository(root: Path, named: Remote) -> bool:
-    """Return whether a remote is the checkout at `root`: its origin on a host, or the same local path."""
+    """Return whether a remote is the checkout at `root`: its origin on a host, or the same local repository."""
     origin = origin_of(Git(root))
     if named.slug:
         return origin is not None and _hosted_name(named) == _hosted_name(origin)
     local = [root] + ([_local_path(root, origin)] if origin and not origin.slug else [])
-    named_path = _local_path(root, named)
-    return named_path.exists() and any(path.exists() and named_path.samefile(path) for path in local)
+    named_repository = _common_directory(_local_path(root, named))
+    return named_repository is not None and named_repository in map(_common_directory, local)
 
 
 def _hosted_name(remote: Remote) -> tuple[str, str] | None:
@@ -159,6 +159,12 @@ def _hosted_name(remote: Remote) -> tuple[str, str] | None:
 
 def _local_path(root: Path, remote: Remote) -> Path:
     return root / Path(remote.url.removeprefix(FILE_SCHEME)).expanduser()
+
+
+def _common_directory(path: Path) -> Path | None:
+    """Return the Git directory behind a path: one for a checkout, its `.git`, and each of its linked worktrees."""
+    found = Git(path).run("rev-parse", "--path-format=absolute", "--git-common-dir")
+    return Path(found.stdout.strip()).resolve() if found.returncode == 0 else None
 
 
 def origin_of(git: Git) -> Remote | None:

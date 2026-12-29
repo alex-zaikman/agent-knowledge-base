@@ -31,7 +31,7 @@ INVALID_CASES = sorted(case for case, field in EXPECTED_FIELDS.items() if field 
 VALID_CASES = sorted(case for case, field in EXPECTED_FIELDS.items() if field is None)
 SEARCH = ("search", "--term", "retry")
 # Stand for the paths only a workspace knows.
-CHECKOUT_PATH, ORIGIN_PATH, KNOWLEDGE_PATH = "<checkout>", "<origin>", "<knowledge>"
+CHECKOUT_PATH, GIT_DIRECTORY, ORIGIN_PATH, KNOWLEDGE_PATH = "<checkout>", "<checkout>/.git", "<origin>", "<knowledge>"
 
 
 def case_text(case: str) -> str:
@@ -42,6 +42,7 @@ def named_in(workspace: Workspace, named: str) -> str:
     """Return how a connection names a repository, with a stand-in replaced by the workspace's path."""
     paths = {
         CHECKOUT_PATH: workspace.coding,
+        GIT_DIRECTORY: workspace.coding / ".git",
         ORIGIN_PATH: workspace.coding_remote,
         KNOWLEDGE_PATH: workspace.knowledge_remote,
     }
@@ -193,10 +194,21 @@ class TestStops:
             CODING_REPOSITORY.upper(),
             f"https://{HOST}/{CODING_REPOSITORY}.git",
             f"git@{HOST}:{CODING_REPOSITORY}",
+            f"HTTPS://{HOST}/{CODING_REPOSITORY}",
             CHECKOUT_PATH,
+            GIT_DIRECTORY,
             ORIGIN_PATH,
         ],
-        ids=["owner/name", "another letter case", "an HTTPS URL", "an SSH URL", "the checkout's path", "origin's path"],
+        ids=[
+            "owner/name",
+            "another letter case",
+            "an HTTPS URL",
+            "an SSH URL",
+            "a scheme in capitals",
+            "the checkout's path",
+            "the checkout's Git directory",
+            "origin's path",
+        ],
     )
     def test_the_coding_repository_named_in_any_form_is_refused_and_nothing_is_published_into_it(
         self, workspace: Workspace, approved_file: Path, named: str
@@ -214,6 +226,16 @@ class TestStops:
         assert f"`repository: {named}` names this repository itself" in listed.stderr
         assert published["Publication"] == "not published"
         assert workspace.remote_state(CODING_REPOSITORY) == before
+
+    def test_a_linked_worktree_refuses_the_main_checkout_of_its_own_repository(self, workspace: Workspace) -> None:
+        worktree = workspace.root / "scratch" / "worktree"
+        workspace.git(workspace.coding, "worktree", "add", "--quiet", "--detach", str(worktree))
+        (worktree / CONNECTION_FILE).write_text(connection(str(workspace.coding)))
+
+        listed = workspace.run("-C", str(worktree), "list")
+
+        assert (listed.returncode, listed.stdout) == (1, "")
+        assert "names this repository itself" in listed.stderr
 
     @pytest.mark.parametrize(
         "named", [f"https://{HOST}/{KNOWLEDGE_REPOSITORY}.git", KNOWLEDGE_PATH], ids=["a URL", "a path"]
