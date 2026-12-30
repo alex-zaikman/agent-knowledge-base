@@ -170,7 +170,7 @@ in a fresh directory to see it. Protect the rules before accepting publications.
 
 A reviewer computes the hash from the original approved input independently
 of the publishing agent. For a plan, run `agent-knowledge-base approved-text
-constraints FILE` on the single approved `## Constraints` section. For a
+constraints FILE --hash-only` on the single approved `## Constraints` section. For a
 standalone decision, run `agent-knowledge-base approved-text file FILE` on
 the complete final text. Files can live outside both repositories.
 

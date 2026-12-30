@@ -130,8 +130,9 @@ def _add_approved_text(commands: Any) -> None:
     text = _command(commands, "approved-text", "print the hash that identifies an approved text")
     origins = text.add_subparsers(dest="origin", required=True, metavar="origin")
     _command(origins, "new", "reserve a temporary path for the confirmed text")
-    constraints = _command(origins, "constraints", "extract and hash the approved Constraints section")
+    constraints = _command(origins, "constraints", "extract the approved Constraints section")
     constraints.add_argument("file", type=Path, help="the approved source")
+    constraints.add_argument("--hash-only", action="store_true", help="print only the section hash for review")
     constraints.add_argument("--temporary", action="store_true", help="consume a reserved input after reading")
     file = _command(origins, "file", "a file that holds the text")
     file.add_argument("file", type=Path, help="the file")
@@ -369,8 +370,10 @@ def _approved_text(options: argparse.Namespace, parser: argparse.ArgumentParser)
         return 0
     if options.origin == "constraints":
         body = approvedtext.constraints(approvedtext.read_input(options.file, temporary=options.temporary))
-        print(f"Constraints hash: {document.approved_hash(body)}")
-        print(body, end="")
+        if options.hash_only:
+            print(document.approved_hash(body))
+        else:
+            print(body, end="")
         return 0
     text = approvedtext.from_file(options.file)
     if options.json:

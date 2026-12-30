@@ -99,8 +99,8 @@ input. Never summarize, reformat, reorder or supplement it.
    the original `## Constraints` section to that exact path, then run
    `agent-knowledge-base approved-text constraints <path> --temporary`.
    Never save the plan.
-2. Under the template's `## Constraints` heading, copy the body after the
-   hash line exactly. The command omits the heading. For multiple source
+2. Under the template's `## Constraints` heading, copy the command output
+   exactly. The command omits the heading. For multiple source
    sections, ask which is approved. If none exists, propose the constraints
    in the decision for explicit approval. The reviewer records the approved
    text separately.

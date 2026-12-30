@@ -102,7 +102,9 @@ class TestConstraints:
         plan.write_text("~~~\n## Constraints\nExample\n~~~\n\n## Constraints\n" + RULES + "\n## Steps\nPrivate steps")
         done = workspace.run("approved-text", "constraints", str(plan))
         assert done.returncode == 0, done.stderr
-        assert done.stdout == f"Constraints hash: {approved_hash(RULES)}\n{RULES}"
+        assert done.stdout == RULES
+        review = workspace.run("approved-text", "constraints", str(plan), "--hash-only")
+        assert review.stdout == f"{approved_hash(RULES)}\n"
         result = workspace.publish(approved_file, APPROVED_DECISION, SOURCE)
         assert result["Publication"] == "pending review"
 
@@ -112,7 +114,7 @@ class TestConstraints:
         path.write_text("## Constraints\n" + rules + "\n## Steps\nPrivate steps")
         result = workspace.run("approved-text", "constraints", str(path), "--temporary")
         assert result.returncode == 0, result.stderr
-        assert result.stdout == f"Constraints hash: {approved_hash(rules)}\n{rules}"
+        assert result.stdout == rules
         assert not path.parent.exists()
 
     @pytest.mark.parametrize(

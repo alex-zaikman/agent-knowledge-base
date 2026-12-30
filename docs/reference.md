@@ -85,11 +85,11 @@ directories.
 single-use file path. Write the confirmed text there, get its hash with
 `approved-text file`, then add `--temporary` to the printed publish command.
 
-`approved-text constraints FILE` prints the hash and original Markdown of
+`approved-text constraints FILE` prints only the original Markdown of
 the single nonempty `## Constraints` section, excluding the heading itself. It includes nested headings
 and ignores headings inside code fences. It uses the same line ending
 normalization as the approved text. Pass `--temporary` only for a path
-reserved with `approved-text new`. A ticket can supply just this section.
+reserved with `approved-text new`. Use `--hash-only` to print just the hash for review. A ticket can supply just this section.
 
 `approved-text file FILE` reads a text from a file. It prints
 `Approved hash:`, the hash that identifies the text, and a `Publish with:`
