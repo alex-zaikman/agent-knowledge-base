@@ -5,6 +5,17 @@ and the index workflow. Releases are Git tags `vMAJOR.MINOR.PATCH`. Before
 1.0.0, a minor release can change a documented behavior incompatibly, and its
 entry names what breaks.
 
+## 0.5.0
+
+- **Breaking change** — Publishing a decision now requires an independently
+  reviewed entry for its exact source in `.knowledge/approvals.yaml` on
+  the default branch. Existing installations must install the new workflow
+  and [protect the branch](docs/setup.md#4-publish-a-first-decision).
+- Plan-derived decisions preserve the approved Constraints section without
+  storing the plan. Standalone decisions require approval of the entire text.
+- The publish skill uses a temporary input outside the working repository.
+  The search skill checks applicable decisions before implementation and review.
+
 ## 0.4.1
 
 - The index workflow installs its toolkit when a knowledge repository pins it

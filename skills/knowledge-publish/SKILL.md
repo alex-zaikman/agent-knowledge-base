@@ -4,7 +4,7 @@ description: Records a decision the developer approved in the team's knowledge r
 license: Apache-2.0
 compatibility: Requires the agent-knowledge-base command (Python 3.11 or later) and Git. Uses the GitHub CLI (gh) to open pull requests and to read an issue's text when it is available.
 metadata:
-  version: "0.4.1"
+  version: "0.5.0"
 ---
 
 # Knowledge publish
@@ -47,7 +47,7 @@ there is no connection, repeat the `init` command it suggests and stop.
 - **Never check whether the command is installed.** Run it. Only if the shell
   answers that `agent-knowledge-base` is not found, stop and tell the
   developer to install it with
-  `uv tool install "agent-knowledge-base==0.4.1"`.
+  `uv tool install "agent-knowledge-base==0.5.0"`.
 - **The result block is the command's output**, relayed unchanged. See
   [Result](#result).
 

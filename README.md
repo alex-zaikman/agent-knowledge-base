@@ -64,7 +64,7 @@ You can also ask at any time. In Claude Code and Cursor, use the slash commands 
 For Linux and Apple silicon Macs. You need Git, Python 3.11 to 3.14, and [uv](https://docs.astral.sh/uv/).
 
 ```sh
-uv tool install "agent-knowledge-base==0.4.1"
+uv tool install "agent-knowledge-base==0.5.0"
 ```
 
 1. [Create a knowledge repository](docs/setup.md#2-create-a-knowledge-repository): a Git repository of its own, set up with `agent-knowledge-base init`.
