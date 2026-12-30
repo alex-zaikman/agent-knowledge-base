@@ -47,7 +47,7 @@ None of these studies tested a searchable store of human-approved decisions. The
 
 Three limits are worth knowing before you rely on it:
 
-- A decision is the agent's wording of the plan, and your one confirmation is the only check on it. A constraint the draft leaves out is not in the knowledge repository.
+- Publication checks the approved constraints exactly. Rules omitted from that approved section can still be lost.
 - Nothing limits a decision's length or sections. Shortness rests on the draft and on your eye.
 - Judging whether a change alters behavior others rely on can itself need the knowledge a search would supply. The installed instructions say to search when unsure.
 

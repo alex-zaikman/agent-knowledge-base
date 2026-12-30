@@ -12,11 +12,17 @@ from importlib.metadata import version
 from pathlib import Path
 from typing import Any
 
-from agent_knowledge_base import approvedtext, publish, scaffold, search, settings, yamlio
+from agent_knowledge_base import approvals, approvedtext, document, publish, scaffold, search, settings, yamlio
 from agent_knowledge_base.config import CONFIGURATION_FILE
 from agent_knowledge_base.connection import connect
 from agent_knowledge_base.document import State
-from agent_knowledge_base.errors import KnowledgeError, MissingExtraError, NoSearchTermsError, error_text
+from agent_knowledge_base.errors import (
+    KnowledgeError,
+    MissingExtraError,
+    NoSearchTermsError,
+    error_text,
+)
+from agent_knowledge_base.git import Git, GitError
 from agent_knowledge_base.index import build, distribution, engine
 from agent_knowledge_base.pullrequests import HostError
 from agent_knowledge_base.resources import DISTRIBUTION, PROGRAM
@@ -48,6 +54,8 @@ def build_parser() -> argparse.ArgumentParser:
     _add_show(commands)
     _add_approved_text(commands)
     _add_publish(commands)
+    verify = _command(commands, "verify-approvals", "check changed decisions against the trusted base")
+    verify.add_argument("--base", required=True, help="the trusted base commit")
     _add_build(commands)
     _add_prune(commands)
     _command(commands, "config", "show the settings in effect and where each one comes from")
@@ -121,6 +129,10 @@ def _add_show(commands: Any) -> None:
 def _add_approved_text(commands: Any) -> None:
     text = _command(commands, "approved-text", "print the hash that identifies an approved text")
     origins = text.add_subparsers(dest="origin", required=True, metavar="origin")
+    _command(origins, "new", "reserve a temporary path for the confirmed text")
+    constraints = _command(origins, "constraints", "extract and hash the approved Constraints section")
+    constraints.add_argument("file", type=Path, help="the approved source")
+    constraints.add_argument("--temporary", action="store_true", help="consume a reserved input after reading")
     file = _command(origins, "file", "a file that holds the text")
     file.add_argument("file", type=Path, help="the file")
     file.add_argument("--json", action="store_true", help="print the result as JSON")
@@ -130,6 +142,7 @@ def _add_publish(commands: Any) -> None:
     send = _command(commands, "publish", "publish an approved text, unchanged, through the configured review")
     send.add_argument("file", type=Path, nargs="?", help="the approved text")
     send.add_argument("--type", required=True, help="the document type, such as decision")
+    send.add_argument("--temporary", action="store_true", help="consume the input reserved by approved-text new")
     send.add_argument("--guidance", action="store_true", help="print the type's template and guidance; publish nothing")
     send.add_argument("--approved-hash", help="the hash `approved-text` printed; the file must still match it")
     send.add_argument("--source", help="the URL of the approved text or of its tracker issue")
@@ -351,6 +364,14 @@ def _show(options: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
 
 
 def _approved_text(options: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
+    if options.origin == "new":
+        print(approvedtext.new_input())
+        return 0
+    if options.origin == "constraints":
+        body = approvedtext.constraints(approvedtext.read_input(options.file, temporary=options.temporary))
+        print(f"Constraints hash: {document.approved_hash(body)}")
+        print(body, end="")
+        return 0
     text = approvedtext.from_file(options.file)
     if options.json:
         print(json.dumps(asdict(text) | {"file": str(text.file)}, indent=2))
@@ -382,11 +403,18 @@ def _publish(options: argparse.Namespace, parser: argparse.ArgumentParser) -> in
             f"`{PROGRAM} approved-text file FILE` prints the hash and this command, filled in"
         )
     try:
-        text = options.file.read_text(encoding="utf-8")
-    except OSError as error:
-        parser.error(f"cannot read {options.file}: {error.strerror}")
-    request = publish.Request(
-        text=text,
+        result = publish.publish(options.directory, _publication_request(options, parser))
+    except KnowledgeError as error:
+        result = publish.Publication(
+            State.NOT_PUBLISHED, approved_hash=options.approved_hash, reason=error_text(error).replace("\n", " ")
+        )
+    print(json.dumps(asdict(result), indent=2) if options.json else _publication_text(result))
+    return EXIT_STOPPED if result.state == State.NOT_PUBLISHED else 0
+
+
+def _publication_request(options: argparse.Namespace, parser: argparse.ArgumentParser) -> publish.Request:
+    return publish.Request(
+        text=approvedtext.read_input(options.file, temporary=options.temporary),
         type=options.type,
         approved_hash=options.approved_hash,
         source=options.source,
@@ -400,14 +428,6 @@ def _publish(options: argparse.Namespace, parser: argparse.ArgumentParser) -> in
         revises=options.revises,
         supersedes=tuple(options.supersedes),
     )
-    try:
-        result = publish.publish(options.directory, request)
-    except KnowledgeError as error:
-        result = publish.Publication(
-            State.NOT_PUBLISHED, approved_hash=options.approved_hash, reason=error_text(error).replace("\n", " ")
-        )
-    print(json.dumps(asdict(result), indent=2) if options.json else _publication_text(result))
-    return EXIT_STOPPED if result.state == State.NOT_PUBLISHED else 0
 
 
 def _pair(entry: str, parser: argparse.ArgumentParser) -> tuple[str, str]:
@@ -471,7 +491,18 @@ def _mcp(options: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     return 0
 
 
+def _verify_approvals(options: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
+    git = Git(options.directory)
+    try:
+        base = git.out("rev-parse", "--verify", "--end-of-options", options.base + "^{commit}")
+        approvals.check_changes(git, base, "HEAD")
+    except GitError as error:
+        raise KnowledgeError(str(error)) from error
+    return 0
+
+
 COMMANDS = {
+    "verify-approvals": _verify_approvals,
     "config": _config,
     "init": _init,
     "search": _search,

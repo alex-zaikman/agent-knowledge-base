@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.decisions import APPROVED_PLAN, NOTIFICATIONS, SOURCE
+from tests.decisions import APPROVED_PLAN, NOTIFICATIONS, PLAN_CONSTRAINTS, SOURCE
 from tests.kit import COMMAND, KNOWLEDGE_REPOSITORY, REF_BRANCH, Workspace, publication, search_answer
 
 pytestmark = pytest.mark.agent_eval
@@ -45,6 +45,7 @@ class TestDiscovery:
     def test_an_approved_plan_without_the_skill_s_name_is_recorded_through_the_publish_skill(
         self, workspace: Workspace
     ) -> None:
+        workspace.approve(SOURCE, PLAN_CONSTRAINTS.removeprefix("## Constraints\n"), plan=True)
         first = workspace.run_skill(f"I approve this plan as final. Its ticket is {SOURCE}.\n\n{APPROVED_PLAN}")
 
         text = workspace.reply(first, "Yes, publish exactly this.").text

@@ -10,7 +10,12 @@ Codex CLI or IDE extension, write `$knowledge-publish` and
 
 ## Record a decision
 
-When a plan is final, say so:
+Approve one `## Constraints` section in the ticket with the plan. Include
+every rule a later change must preserve. The decision copies it exactly.
+If the plan has no such section, review the proposed constraints with
+the decision before confirming it.
+
+Have a reviewer [record the approval](setup.md#4-publish-a-first-decision) before publication. Then say:
 
 ```text
 /knowledge-publish The plan in https://github.com/your-org/your-app/issues/42 is approved as final.
@@ -23,7 +28,7 @@ it cannot read the ticket, it asks you to paste the plan.
 | You answer | What happens |
 | --- | --- |
 | Yes | That text is published, unchanged, as a pull request in the knowledge repository. |
-| A change, such as "add the limit of five retries to the constraints" | The agent shows the changed text and asks again. |
+| A change, such as "clarify the reason for the retry limit" | The agent shows the changed text and asks again. |
 | No | Nothing is published. |
 
 Other requests go through the same one confirmation:
@@ -112,23 +117,21 @@ agent-knowledge-base show DECISION-20261102-f34cd1 --section Constraints
 short form for a search; without it, the output also carries the source lines
 and guidance an agent needs to write a cited answer.
 
-**Publish**, in two steps:
+**Publish a standalone decision** after its approval record lands:
 
 ```sh
 agent-knowledge-base approved-text file /tmp/decision.md
 ```
 
 ```sh
-agent-knowledge-base publish /tmp/decision.md --type decision --approved-hash <hash> --source https://github.com/your-org/your-app/issues/42
+agent-knowledge-base publish /tmp/decision.md --type decision --approved-hash <hash> --source https://github.com/your-org/your-app/issues/57
 ```
 
 The first step prints the hash and the second command, filled in.
 
 > [!WARNING]
-> Called directly, the command trusts the caller that the text was approved.
-> It still guarantees that the published body is exactly the text whose hash
-> you gave, that who, when, and where are recorded, and that your review
-> strategy is never bypassed.
+> The source must already have a reviewer record on the protected default
+> branch. For a standalone decision the entire text must match that record.
 
 **Prepare a machine**, such as a container image or a CI runner, so that its
 first search downloads and embeds nothing:

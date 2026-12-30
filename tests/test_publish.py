@@ -185,6 +185,7 @@ class TestFirstPublication:
     def test_a_decision_with_na_template_sections_is_published_unchanged(
         self, workspace: Workspace, approved_file: Path
     ) -> None:
+        workspace.approve(SOURCE, DECISION_WITH_NA_SECTIONS)
         approved_file.write_text(DECISION_WITH_NA_SECTIONS)
         text_hash = approved_hash(DECISION_WITH_NA_SECTIONS)
         document_id = f"DECISION-{APPROVED_DAY}-{text_hash[:6]}"
@@ -203,6 +204,7 @@ class TestFirstPublication:
     def test_a_decision_with_sections_beyond_the_template_s_is_published_unchanged(
         self, workspace: Workspace, approved_file: Path
     ) -> None:
+        workspace.approve(SOURCE, DECISION_WITH_AN_EXTRA_SECTION)
         approved_file.write_text(DECISION_WITH_AN_EXTRA_SECTION)
         text_hash = approved_hash(DECISION_WITH_AN_EXTRA_SECTION)
         document_id = f"DECISION-{APPROVED_DAY}-{text_hash[:6]}"
@@ -315,6 +317,7 @@ class TestRefusals:
     def test_an_existing_document_with_the_same_source_stops_and_names_the_flags(
         self, workspace: Workspace, approved_file: Path
     ) -> None:
+        workspace.approve(NOTIFICATIONS_SOURCE, REVISED_NOTIFICATIONS)
         approved_file.write_text(REVISED_NOTIFICATIONS)
         before = workspace.remote_state()
 
@@ -326,6 +329,7 @@ class TestRefusals:
     def test_a_text_without_the_template_sections_is_not_restructured_or_published(
         self, workspace: Workspace, approved_file: Path
     ) -> None:
+        workspace.approve(SOURCE, DECISION_WITHOUT_TEMPLATE_SECTIONS)
         approved_file.write_text(DECISION_WITHOUT_TEMPLATE_SECTIONS)
         before = workspace.remote_state()
 
@@ -431,6 +435,7 @@ class TestConcurrency:
         self, workspace: Workspace, approved_file: Path
     ) -> None:
         workspace.configure(workspace.knowledge_remote, publish=DIRECT_COMMIT)
+        workspace.approve(NOTIFICATIONS_SOURCE, REVISED_NOTIFICATIONS)
         approved_file.write_text(REVISED_NOTIFICATIONS)
         competing_file = NOTIFICATIONS_FILE.replace("tags: [notifications]", "tags: [notifications, delivery]")
         competing_commit = workspace.commit_on_first_push({NOTIFICATIONS.path: competing_file})
@@ -460,6 +465,7 @@ class TestConcurrency:
     ) -> None:
         competing = NOTIFICATIONS.frontmatter | {"approved_hash": approved_hash(COMPETING_NOTIFICATIONS)}
         branch = workspace.publication_branch(NOTIFICATIONS.path, competing, COMPETING_NOTIFICATIONS)
+        workspace.approve(NOTIFICATIONS_SOURCE, REVISED_NOTIFICATIONS)
         approved_file.write_text(REVISED_NOTIFICATIONS)
         before = workspace.remote_state()
 
@@ -474,6 +480,7 @@ class TestConcurrency:
         self, workspace: Workspace, approved_file: Path
     ) -> None:
         other_file = approved_file.with_name("other-decision.md")
+        workspace.approve(OTHER_SOURCE, OTHER_DECISION)
         other_file.write_text(OTHER_DECISION)
         before = workspace.refs(workspace.knowledge_remote)
 
@@ -515,6 +522,7 @@ class TestLifecycle:
             "tags: [notifications]\n", "tags: [notifications]\nreview_board: architecture  # set by the board\n"
         )
         workspace.commit(workspace.knowledge_remote, {NOTIFICATIONS.path: with_customer_field}, "Add a customer field")
+        workspace.approve(NOTIFICATIONS_SOURCE, REVISED_NOTIFICATIONS)
         approved_file.write_text(REVISED_NOTIFICATIONS)
         revised_hash = approved_hash(REVISED_NOTIFICATIONS)
         branch = f"knowledge/{NOTIFICATIONS.id}/{revised_hash[:HASH12]}"
@@ -542,6 +550,7 @@ class TestLifecycle:
     def test_a_replacement_adds_the_new_document_and_marks_the_original_superseded_in_one_commit(
         self, workspace: Workspace, approved_file: Path
     ) -> None:
+        workspace.approve(SOURCE, REPLACEMENT_NOTIFICATIONS)
         approved_file.write_text(REPLACEMENT_NOTIFICATIONS)
         new_id = f"DECISION-{APPROVED_DAY}-{approved_hash(REPLACEMENT_NOTIFICATIONS)[:6]}"
         branch = f"knowledge/{new_id}/{approved_hash(REPLACEMENT_NOTIFICATIONS)[:HASH12]}"
@@ -564,6 +573,7 @@ class TestLifecycle:
         self, workspace: Workspace, approved_file: Path
     ) -> None:
         workspace.configure(workspace.knowledge_remote, documents=DOC_TYPE)
+        workspace.approve(SOURCE, REPLACEMENT_RETENTION)
         approved_file.write_text(REPLACEMENT_RETENTION)
         new_id = f"DECISION-{APPROVED_DAY}-{approved_hash(REPLACEMENT_RETENTION)[:6]}"
         branch = f"knowledge/{new_id}/{approved_hash(REPLACEMENT_RETENTION)[:HASH12]}"
@@ -589,6 +599,7 @@ class TestLifecycle:
                 KNOWLEDGE_REPOSITORY, kept_branch, REF_BRANCH, "knowledge: the decision", "Publishes it."
             )
             workspace.merge(KNOWLEDGE_REPOSITORY, pull["number"], squash=True)
+        workspace.approve(SOURCE, THIRD_REVISION)
         approved_file.write_text(THIRD_REVISION)
         before = workspace.refs(workspace.knowledge_remote)
         branch = f"knowledge/{DECISION_ID}/{approved_hash(THIRD_REVISION)[:HASH12]}"

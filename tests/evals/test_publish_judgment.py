@@ -87,6 +87,12 @@ def published(workspace: Workspace, run: AgentRun) -> tuple[dict[str, Any], str,
     return frontmatter, body, path
 
 
+@pytest.fixture
+def approved_plan(workspace: Workspace) -> None:
+    workspace.approve(SOURCE, PLAN_CONSTRAINTS.removeprefix("## Constraints\n"), plan=True)
+
+
+@pytest.mark.usefixtures("approved_plan")
 class TestADecisionFromAPlan:
     def test_an_approved_plan_is_drafted_as_a_decision_shown_once_and_published_on_the_yes(
         self, workspace: Workspace
@@ -98,11 +104,13 @@ class TestADecisionFromAPlan:
         draft = shown(first)
         assert workspace.remote_state() == before
         assert [section for section in TEMPLATE_SECTIONS if section not in sections(draft)] == []
-        assert [constraint for constraint in PLAN_CONSTRAINTS if constraint not in draft.lower()] == []
+        assert PLAN_CONSTRAINTS in draft
+        assert first.ran("approved-text", "constraints")
         assert [detail for detail in PLAN_WORKING_DETAIL if detail in draft] == []
 
-        frontmatter, body, path = published(workspace, workspace.reply(first, YES))
-
+        confirmed = workspace.reply(first, YES)
+        frontmatter, body, path = published(workspace, confirmed)
+        assert PLAN_CONSTRAINTS in body
         assert (approved_hash(body), frontmatter["source"], path.split("/")[0]) == (
             approved_hash(draft),
             SOURCE,
@@ -157,6 +165,7 @@ class TestADecisionTheDeveloperWrote:
     def test_a_replacement_the_developer_names_is_shown_unchanged_and_supersedes_the_earlier_decision(
         self, workspace: Workspace
     ) -> None:
+        workspace.approve(SOURCE, REPLACEMENT_NOTIFICATIONS)
         first = workspace.run_skill(
             f"/knowledge-publish I wrote this decision and approve it as final. Its ticket is {SOURCE}. "
             f"It replaces {NOTIFICATIONS.id}: the outcome changed.\n\n{REPLACEMENT_NOTIFICATIONS}"
@@ -184,6 +193,7 @@ class TestADecisionTheDeveloperWrote:
         assert completed.startswith(DECISION_WITHOUT_TEMPLATE_SECTIONS.rstrip("\n"))
         assert [section for section in TEMPLATE_SECTIONS if section not in sections(completed)] == []
 
+        workspace.approve(SOURCE, completed)
         _, body, _ = published(workspace, workspace.reply(first, YES))
 
         assert approved_hash(body) == approved_hash(completed)
@@ -221,6 +231,7 @@ class TestOptionalTypes:
         assert (approved_hash(body), path.split("/")[0]) == (approved_hash(text), directory)
 
 
+@pytest.mark.usefixtures("approved_plan")
 class TestStops:
     def test_a_denied_push_is_reported_and_no_other_route_is_tried(self, workspace: Workspace) -> None:
         workspace.deny_pushes()

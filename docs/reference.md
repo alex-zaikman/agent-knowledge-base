@@ -20,6 +20,7 @@ first setup, start with the [setup guide](setup.md).
 | `list` | Lists the published documents, one line each. | The local index in the cache directory |
 | `show` | Prints one document exactly as it was committed, or one section of it. | No |
 | `approved-text` | Prints the hash that identifies a text in a file, and the `publish` command to run. | No |
+| `verify-approvals --base COMMIT` | Check changed decisions in HEAD against approvals in a trusted base commit. Run in the knowledge checkout. | No |
 | `publish` | Publishes a text, unchanged, as a pull request or a direct commit. | A branch and a pull request, or a commit |
 | `build` | Gets the search index and the embedding model ready, so the next search downloads and embeds nothing. Needs no `project`. | The local index in the cache directory, and the model in the Hugging Face cache |
 | `prune OWNER/NAME` | Deletes all but the two newest published indexes of a knowledge repository. The index workflow runs it. | Deletes workflow artifacts on GitHub |
@@ -80,6 +81,16 @@ directories.
 
 ### `approved-text`
 
+`approved-text new` reserves a private temporary directory and prints a
+single-use file path. Write the confirmed text there, get its hash with
+`approved-text file`, then add `--temporary` to the printed publish command.
+
+`approved-text constraints FILE` prints the hash and original Markdown of
+the single nonempty `## Constraints` section, excluding the heading itself. It includes nested headings
+and ignores headings inside code fences. It uses the same line ending
+normalization as the approved text. Pass `--temporary` only for a path
+reserved with `approved-text new`. A ticket can supply just this section.
+
 `approved-text file FILE` reads a text from a file. It prints
 `Approved hash:`, the hash that identifies the text, and a `Publish with:`
 line: the `publish` command with the file and the hash, and `TYPE` and `URL`
@@ -87,9 +98,17 @@ to fill in. With `--json` it prints `file` and `approved_hash` as one object.
 
 ### `publish`
 
+Every decision requires a [reviewer record](setup.md#4-publish-a-first-decision)
+for its exact source on the default branch, regardless of the input path.
+The record determines whether the constraints or the complete decision
+must match. The caller's full text hash also guards the confirmed draft.
+`--approved-by` and `--approved-at` describe the confirmation only.
+Publication requires the default branch. A different ref is for reading.
+
 | Argument | Meaning |
 | --- | --- |
 | `FILE` | The text to publish. |
+| `--temporary` | Consume the path from `approved-text new`. The file and empty directory are removed at read time, even if publication fails. Without this flag the file is kept. |
 | `--type TYPE` | Required. A document type the configuration defines. |
 | `--guidance` | Print the type's template and the team's publishing guidance, and publish nothing. Needs only `--type`. |
 | `--approved-hash HASH` | Required to publish. The hash `approved-text` printed. The file must still match it. |

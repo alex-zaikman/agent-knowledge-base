@@ -33,10 +33,9 @@ What each host documents was read on 2026-12-14: the
 [MCP](https://code.claude.com/docs/en/mcp) pages, and Cursor's
 [skills page](https://cursor.com/docs/context/skills).
 
-The skills use only the fields of the Agent Skills specification. The publish
-skill runs `agent-knowledge-base`, `mktemp -d`, and `rm -r` on the directory
-`mktemp` made, and writes one file into that directory. A host that restricts
-shell commands must allow those.
+The skills use only the fields of the Agent Skills specification. Allow the
+publish skill to run `agent-knowledge-base` and write the confirmed text to
+the temporary path the command reserves. The command removes its own input.
 
 ## MCP server
 
