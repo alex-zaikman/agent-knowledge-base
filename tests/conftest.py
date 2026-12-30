@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from tests.corpus import write_corpus
-from tests.decisions import APPROVED_DECISION, APPROVED_FILE
+from tests.decisions import APPROVED_DECISION, APPROVED_FILE, SOURCE
 from tests.kit import TEST_MODEL, Workspace, build_workspace
 
 
@@ -38,6 +38,7 @@ def corpus_workspace(tmp_path: Path, embedding_model: str) -> Workspace:
 @pytest.fixture
 def approved_file(workspace: Workspace) -> Path:
     """An approved decision with every template section, as a file outside every repository."""
+    workspace.approve(SOURCE, APPROVED_DECISION)
     file = workspace.root / "scratch" / APPROVED_FILE
     file.write_text(APPROVED_DECISION)
     return file

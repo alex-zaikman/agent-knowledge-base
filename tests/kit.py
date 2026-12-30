@@ -35,7 +35,6 @@ EFFORT = "low"
 MAX_BUDGET_USD = "2.00"
 RUN_TIMEOUT_SECONDS = 1200
 COMMAND = "agent-knowledge-base"
-# The publish skill passes the confirmed text in a file of a new temporary directory, and removes it.
 ALLOWED_TOOLS = (
     "Skill",
     "Read",
@@ -44,8 +43,6 @@ ALLOWED_TOOLS = (
     "Glob",
     "Grep",
     f"Bash({COMMAND} *)",
-    "Bash(mktemp -d)",
-    "Bash(rm -r *)",
 )
 SHELL_TOOL = "Bash"
 # The file a headless Claude Code session loads its project instructions from.
@@ -181,6 +178,16 @@ class Workspace:
         self.git(clone, "commit", "--quiet", "-m", message)
         self.git(clone, "push", "--quiet", "origin", f"HEAD:refs/heads/{branch}")
         return self.git(clone, "rev-parse", "HEAD")
+
+    def approve(self, source: str, text: str, *, plan: bool = False) -> None:
+        """Simulate a reviewer merging an approval independently of the publishing agent."""
+        path = ".knowledge/approvals.yaml"
+        records = {}
+        if path in self.paths(self.knowledge_remote, REF_BRANCH, ".knowledge"):
+            records = yaml.safe_load(self.git_output(self.knowledge_remote, "show", f"{REF_BRANCH}:{path}")) or {}
+        field = "constraints_hash" if plan else "decision_hash"
+        records[source] = {field: approved_hash(text)}
+        self.commit(self.knowledge_remote, {path: yaml.safe_dump(records)}, "Approve the source")
 
     def configure(self, remote: Path, branch: str = REF_BRANCH, **sections: dict[str, Any]) -> str:
         """Commit the sample configuration with some sections' keys replaced, and return the commit."""

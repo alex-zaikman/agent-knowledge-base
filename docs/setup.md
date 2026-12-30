@@ -85,6 +85,7 @@ This creates:
 
 ```text
 .knowledge/
+  approvals.yaml           approved hashes by exact source URL
   config.yaml              rules the command checks
   instructions/
     publish.md             your wording and emphasis for publishing
@@ -92,7 +93,7 @@ This creates:
   templates/
     decision.md            the sections a decision must have
 .github/workflows/
-  knowledge.yml            builds and publishes the search index on every push
+  knowledge.yml            checks decision approvals on PRs and builds the index on push
 decisions/                 where decisions are stored
 ```
 
@@ -156,7 +157,38 @@ of the release tag into `.claude/skills/`.
 
 ## 4. Publish a first decision
 
-Approve a plan in its ticket, and tell the agent:
+Protect the knowledge repository's default branch. Require pull requests,
+the **Verify decision approvals** check with an up-to-date base, and independent
+code-owner review of `.knowledge/approvals.yaml`, `.knowledge/config.yaml`,
+the workflow and the CODEOWNERS file itself. Dismiss stale reviews. Keep the
+publishing identity out of the reviewer and bypass lists. Use the pull request
+strategy. A workflow alone cannot prevent a direct push.
+
+Existing installations must add the approval job from the generated
+`.github/workflows/knowledge.yml` for the release they install. Run `init`
+in a fresh directory to see it. Protect the rules before accepting publications.
+
+A reviewer computes the hash from the original approved input independently
+of the publishing agent. For a plan, run `agent-knowledge-base approved-text
+constraints FILE --hash-only` on the single approved `## Constraints` section. For a
+standalone decision, run `agent-knowledge-base approved-text file FILE` on
+the complete final text. Files can live outside both repositories.
+
+In a separate review, merge the applicable entry into
+`.knowledge/approvals.yaml` on the default branch. Use one current entry
+per exact source URL, including the comment fragment when applicable.
+Replace the placeholders with the printed hashes.
+
+```yaml
+"https://github.com/your-org/your-app/issues/42":
+  constraints_hash: "<hash of the approved constraints>"
+"https://github.com/your-org/your-app/issues/57":
+  decision_hash: "<hash of the standalone decision>"
+```
+
+Only the constraints are fixed for a plan. Review the remaining prose when
+confirming the decision. A changed standalone text requires fresh approval.
+After the approval record lands, tell the agent:
 
 ```text
 /knowledge-publish The plan in https://github.com/your-org/your-app/issues/42 is approved as final.
@@ -311,10 +343,11 @@ call, add this to `.claude/settings.json`:
 }
 ```
 
-The publish skill runs the same program. It also runs `mktemp -d`, writes the
-confirmed text into that temporary directory, and removes the directory with
-`rm -r` when it is done. Handed a link to a ticket, it reads the ticket with
-the tool your session has for that tracker: for GitHub,
+The publish skill runs the same program. It writes the confirmed text to
+the path from `approved-text new`. The command reads and removes that input
+with `publish --temporary` before contacting the knowledge repository.
+Handed a link to a ticket, it reads the ticket with the tool your session
+has for that tracker: for GitHub,
 `gh issue view <number> --repo <owner>/<name> --comments`. Neither skill needs
 any other `git` or `gh` permission.
 

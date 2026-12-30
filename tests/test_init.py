@@ -106,6 +106,10 @@ class TestKnowledgeRepository:
 
         workflow = yaml.safe_load((repository / INDEX_WORKFLOW).read_text())
         assert f"created: {INDEX_WORKFLOW}" in done.stdout
+        check = workflow["jobs"]["approvals"]
+        assert check["permissions"] == {"contents": "read"}
+        assert check["steps"][-1]["env"]["BASE"] == "${{ github.event.pull_request.base.sha }}"
+        assert 'verify-approvals --base "$BASE"' in check["steps"][-1]["run"]
         assert workflow["jobs"]["index"]["uses"] == f"{REUSABLE_WORKFLOW}@v{version(DISTRIBUTION)}"
         assert workflow["jobs"]["index"]["permissions"] == {"contents": "read", "actions": "write"}
         assert (REPO_ROOT / ".github/workflows/knowledge-index.yml").is_file()

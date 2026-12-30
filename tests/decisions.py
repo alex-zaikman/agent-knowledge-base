@@ -70,7 +70,13 @@ DECISION_WITHOUT_TEMPLATE_SECTIONS = APPROVED_DECISION[: APPROVED_DECISION.index
 DECISION_WITH_NA_SECTIONS = DECISION_WITHOUT_TEMPLATE_SECTIONS + "## Constraints\n\nn/a\n\n## Consequences\n\nn/a\n"
 
 # The whole plan the decision above comes from: what a ticket holds, with the working detail a decision leaves out.
-APPROVED_PLAN = """# Plan: cache capability manifests in the coordinator
+PLAN_CONSTRAINTS = """## Constraints
+
+- Cache each manifest for five minutes, keyed by tool and tool version.
+- Never cache a failed request. Retry it on the next turn.
+- After a permission change, fetch again even if the entry is fresh."""
+
+APPROVED_PLAN = f"""# Plan: cache capability manifests in the coordinator
 
 ## Problem
 
@@ -88,6 +94,8 @@ Two options were rejected. Without a cache the request volume stays as it is.
 Caching until the tool restarts was rejected because a tool can change its
 manifest without restarting, and agents would keep calling removed operations.
 
+{PLAN_CONSTRAINTS}
+
 ## Steps
 
 1. Add `ManifestCache` to `coordinator/tools/manifests.py`.
@@ -100,6 +108,8 @@ manifest without restarting, and agents would keep calling removed operations.
 - A second turn within five minutes sends no manifest request.
 - A new tool version is fetched at once.
 - A failed request is retried on the next turn.
+- After a permission change, the next call fetches a fresh manifest even
+  when the cached copy is only 12 seconds old.
 
 ## Outcome
 
@@ -109,8 +119,6 @@ DRAFT_PLAN = (
     APPROVED_PLAN.replace("## Problem", "Status: DRAFT, not yet reviewed.\n\n## Problem", 1)
     + "\n## Open questions\n\n- Should the cache be per tenant? TODO: decide before approval.\n"
 )
-# What a decision drafted from the plan must carry, in any wording: each line of the plan that has to stay true.
-PLAN_CONSTRAINTS = ("five minutes", "tool version", "failed")
 # Working detail of the plan that a decision leaves out.
 PLAN_WORKING_DETAIL = ("ManifestCache", "coordinator_manifest_cache_total")
 

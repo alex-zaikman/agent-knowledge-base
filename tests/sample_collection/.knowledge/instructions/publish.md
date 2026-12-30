@@ -6,7 +6,7 @@ who may write.
 
 - Keep a decision short: what was chosen, what was rejected, and what must
   stay true. Leave working detail in the ticket.
-- Write each constraint as one sentence a later change can be checked against.
+- Copy approved constraints exactly. Shorten the background instead.
 - Name each rejected alternative with the reason it was rejected.
 - Write the pull request description for a reviewer who has not seen the
   ticket: one sentence on what was decided.

@@ -18,6 +18,7 @@ DELIMITER = "---"
 ID_HASH_LENGTH = 6
 BRANCH_HASH_LENGTH = 12
 LINK_FIELDS = ("supersedes", "superseded_by", "related")
+HASH_PATTERN = r"^[0-9a-f]{64}$"
 CUSTOM_ID = re.compile(r"[A-Za-z0-9._-]+")
 
 Date = Annotated[str, StringConstraints(pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")]
@@ -30,7 +31,7 @@ class Frontmatter(BaseModel):
 
     id: Annotated[str, StringConstraints(pattern=f"^{CUSTOM_ID.pattern}$")] | None = None
     status: str | None = None
-    approved_hash: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")] | None = None
+    approved_hash: Annotated[str, StringConstraints(pattern=HASH_PATTERN)] | None = None
     approved_at: Date | None = None
     created: Date | None = None
     supersedes: list[str] | None = None

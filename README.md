@@ -31,7 +31,7 @@ The agent then plans around the decision, or the developer decides to replace it
 
 ## How it works
 
-A plan lives in its ticket. When you approve it, the agent reads it there, drafts the decision, shows you the exact text once, and publishes it on your yes as a pull request in the knowledge repository. A later search reads it from Git.
+A plan lives in its ticket. A reviewer [records approval](docs/setup.md#4-publish-a-first-decision) of the plan's constraints or the entire standalone decision on the knowledge repository's protected default branch. The agent shows the decision for confirmation. The command checks it against that independent record before opening a pull request.
 
 <!-- diagram: how-it-works | An approved plan becomes a short decision that the developer confirms and the team reviews in Git. Before a later change, the agent searches the decisions and cites the one that applies at its revision. -->
 ```mermaid

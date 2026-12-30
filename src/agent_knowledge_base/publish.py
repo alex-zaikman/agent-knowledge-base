@@ -8,9 +8,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from agent_knowledge_base import document, pullrequests, sections, yamlio
+from agent_knowledge_base import approvals, document, pullrequests, sections, yamlio
 from agent_knowledge_base.collection import Collection, PublicationBranch, publication_branches
-from agent_knowledge_base.config import KNOWLEDGE_DIRECTORY, Config, DocumentType
+from agent_knowledge_base.config import CONFIGURATION_FILE, KNOWLEDGE_DIRECTORY, Config, DocumentType
 from agent_knowledge_base.connection import Knowledge, connect, origin_of
 from agent_knowledge_base.document import BRANCH_HASH_LENGTH, CUSTOM_ID, Document, State
 from agent_knowledge_base.errors import (
@@ -100,10 +100,14 @@ def publish(directory: Path, request: Request) -> Publication:
             "the text changed after it was approved",
             suggestion="Have the developer approve the text as it is now",
         )
-    knowledge = connect(directory)
+    knowledge = connect(directory, publishing=True)
     config = knowledge.configuration()
     collection = Collection(knowledge.git, knowledge.base, config)
     config.require_type(request.type)
+    if request.type == "decision":
+        approvals.verify(knowledge.git, knowledge.base, request.source, request.text)
+    if {"source", "approved_hash"} & dict(request.meta).keys():
+        raise ApprovalMismatchError("Approval fields cannot be overridden with --meta")
     existing = _existing(knowledge, collection, text_hash, request.type)
     if existing is not None:
         return existing
@@ -313,6 +317,8 @@ def _check_no_candidates(knowledge: Knowledge, collection: Collection, request: 
 def _revision(
     collection: Collection, request: Request, text_hash: str, approval: dict[str, Any], target: Document
 ) -> Prepared:
+    if target.type != request.type:
+        raise AmbiguousTargetError("A revision must keep the original document type")
     if target.id is None:
         raise AmbiguousTargetError(
             f"`{target.path}` has no `id`, so it cannot be revised",
@@ -460,7 +466,7 @@ def _check_concurrent_edits(
     """Stop when a target changed after it was read, or another open publication revises the same document."""
     git = current.git
     if read.base != current.base and not git.succeeds(
-        "diff", "--quiet", read.base, current.base, "--", *prepared.files
+        "diff", "--quiet", read.base, current.base, "--", approvals.FILE, CONFIGURATION_FILE, *prepared.files
     ):
         raise ConflictError(
             f"A document of this publication changed on `{current.ref}` between {read.base} and {current.base}",

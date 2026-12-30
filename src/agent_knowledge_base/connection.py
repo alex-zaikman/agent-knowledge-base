@@ -222,13 +222,17 @@ def clone_directory(cache_root: Path, remote: Remote) -> Path:
     return cache_root / "local" / Path(remote.url).name.removesuffix(".git")
 
 
-def connect(directory: Path, needs_project: bool = True, own_checkout: bool = False) -> Knowledge:
+def connect(
+    directory: Path, needs_project: bool = True, own_checkout: bool = False, *, publishing: bool = False
+) -> Knowledge:
     """Resolve the connection, fetch, and return the knowledge repository at its base commit."""
     connection = read_connection(directory, needs_project, own_checkout)
     remote = remote_of(connection)
     here = connection.repository == WORKING_REPOSITORY
     git = Git(connection.root) if here else _clone(clone_directory(connection.settings.cache_root, remote), remote)
     ref = connection.ref or _default_branch(git, remote)
+    if publishing and connection.ref and ref != _default_branch(git, remote):
+        raise ConnectionFileError("Publish only against the knowledge repository's protected default branch")
     return Knowledge(
         git=git,
         remote=remote,
