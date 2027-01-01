@@ -1,9 +1,14 @@
+[![](assets/mark.svg) Takdiff](README.md) / **Contributing** · [Artwork](assets/README.md) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
+
 # Contributing to Takdiff
 
-For documentation changes, see the [artwork and writing guide](assets/README.md).
+<img align="right" width="20%" src="assets/avatars/drafting.jpg" alt="A drafter reviewing a plan.">
 
-Thank you for helping. One person maintains this project, so replies are
-best effort.
+[Report a problem](#report-a-problem-or-propose-a-change), [run the checks](#development),
+or [prepare a pull request](#pull-requests). For documentation changes,
+follow the [artwork and writing guide](assets/README.md).
+
+One person maintains Takdiff, so replies are best effort.
 
 ## What helps
 

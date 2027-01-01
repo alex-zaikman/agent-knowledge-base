@@ -1,3 +1,5 @@
+[![](assets/mark.svg) Takdiff](README.md) / [Contributing](CONTRIBUTING.md) · [Artwork](assets/README.md) · [Changelog](CHANGELOG.md) · **Security**
+
 # Security policy
 
 ## Supported versions

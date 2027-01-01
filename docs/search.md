@@ -1,14 +1,21 @@
-[![Takdiff](../assets/mark.svg)](../README.md) [Takdiff](../README.md) / [Setup](setup.md) · [Usage](usage.md) · [Search](search.md) · [Hosts](hosts.md) · [MCP](mcp.md) · [Reference](reference.md)
+[![](../assets/mark.svg) Takdiff](../README.md) / [Setup](setup.md) · [Usage](usage.md) · **Search** · [Hosts](hosts.md) · [MCP](mcp.md) · [Reference](reference.md)
+
+<picture>
+  <source media="(prefers-reduced-motion: no-preference)" srcset="../assets/banners/retrieve.gif">
+  <img alt="Takdiff. A mechanical arm retrieves a plan from the archive." src="../assets/banners/retrieve.jpg">
+</picture>
 
 # How search works
 
-<img align="right" width="36%" src="../assets/archive.jpg" alt="A mechanical arm retrieves one blueprint from a drawer of index cards.">
+**Which revision supports this answer?** Each result names the commit that
+supplied the text. On GitHub, the link opens the file at that commit.
+For a decision marked `pending review`, the link points to the revision
+on its publication branch.
 
-Takdiff fetches the configured branch and the publication branches of the knowledge repository, then brings a local index up to that commit. For a question in plain language, it combines keyword and vector results from LanceDB to rank documents. A `--term` lookup on its own uses keyword search only.
-
-The command reads the text of each result from Git, not from the index. Each result names the commit that supplied the text, and on GitHub it links to the file at that commit. For a decision labelled `pending review`, that is the commit of its publication branch.
-
-<br clear="right">
+Takdiff fetches the configured branch and publication branches, then updates
+a local index. For a question in plain language, it combines keyword and
+vector results from LanceDB. A `--term` lookup on its own uses keywords only.
+The index ranks the matches. Takdiff reads the text you cite directly from Git.
 
 ```mermaid
 flowchart LR

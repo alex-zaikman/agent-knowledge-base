@@ -1,3 +1,5 @@
+[![](assets/mark.svg) Takdiff](README.md) / [Contributing](CONTRIBUTING.md) · [Artwork](assets/README.md) · **Changelog** · [Security](SECURITY.md)
+
 # Changelog
 
 One version covers everything in this repository: the package, both skills,

@@ -1,17 +1,19 @@
-[![Takdiff](../assets/mark.svg)](../README.md) [Takdiff](../README.md) / [Setup](setup.md) · [Usage](usage.md) · [Search](search.md) · [Hosts](hosts.md) · [MCP](mcp.md) · [Reference](reference.md)
+[![](../assets/mark.svg) Takdiff](../README.md) / [Setup](setup.md) · **Usage** · [Search](search.md) · [Hosts](hosts.md) · [MCP](mcp.md) · [Reference](reference.md)
 
 # Day-to-day use
 
-After [setup](setup.md), ask your agent to record a decision in Takdiff
-when you approve a plan. Before the next change, ask which decisions apply.
+Once you [connect a repository](setup.md#3-connect-a-coding-repository), your agent can record a new decision or find an earlier one.
 
-In Claude Code and Cursor a skill is named with a slash, as below. In the
-Codex CLI or IDE extension, write `$knowledge-publish` and
-`$knowledge-search`. [Hosts](hosts.md) has the details.
+| [Record a decision](#record-a-decision) | [Find a decision](#ask-what-was-decided) |
+| :--- | :--- |
+| [![A drafter checks a blueprint under a desk lamp.](../assets/drafting.jpg)](#record-a-decision) | [![A mechanical arm retrieves a plan from the archive.](../assets/archive.jpg)](#ask-what-was-decided) |
+| Turn an approved plan into a decision your team can review. | See what a change must preserve and cite the source. |
+
+Claude Code and Cursor use the slash commands below. In the Codex CLI or
+IDE extension, use `$knowledge-publish` and `$knowledge-search`.
+You can also [use the CLI directly](#at-the-command-line).
 
 ## Record a decision
-
-<img align="right" width="36%" src="../assets/drafting.jpg" alt="A drafter checks a blueprint under a desk lamp.">
 
 Approve one `## Constraints` section in the ticket with the plan. Include
 every rule a later change must preserve. The decision copies it exactly.
@@ -66,7 +68,8 @@ decision `pending review`.
 
 ## Ask what was decided
 
-Ask the question as you would ask a colleague:
+Ask why a choice was made, or describe a proposed change to find the
+constraints it must preserve.
 
 ```text
 /knowledge-search Why are failed status notifications not retried?

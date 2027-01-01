@@ -1,24 +1,27 @@
-[![Takdiff](../assets/mark.svg)](../README.md) [Takdiff](../README.md) / [Setup](setup.md) · [Usage](usage.md) · [Search](search.md) · [Hosts](hosts.md) · [MCP](mcp.md) · [Reference](reference.md)
+[![](../assets/mark.svg) Takdiff](../README.md) / **Setup** · [Usage](usage.md) · [Search](search.md) · [Hosts](hosts.md) · [MCP](mcp.md) · [Reference](reference.md)
+
+<picture>
+  <source media="(prefers-reduced-motion: no-preference)" srcset="../assets/banners/blueprint.gif">
+  <img alt="Takdiff. Record the decision. Cite it in the next change." src="../assets/banners/blueprint.jpg">
+</picture>
 
 # Setup guide
 
-Install the Takdiff CLI and the two skills, create a knowledge repository, and
-connect a coding repository to it. A first setup takes about ten minutes.
+In about ten minutes, you’ll connect two Git repositories. Your team reviews
+decisions in the **knowledge repository**. Your agent looks them up from
+the **coding repository** where you work.
 
-**On this page**
+[Check the prerequisites](#before-you-start) or [upgrade an existing installation](#upgrade-to-takdiff).
 
-1. [Before you start](#before-you-start)
-2. [Install](#1-install) or [upgrade to Takdiff](#upgrade-to-takdiff)
-3. [Create a knowledge repository](#2-create-a-knowledge-repository)
-4. [Connect a coding repository](#3-connect-a-coding-repository)
-5. [Publish a first decision](#4-publish-a-first-decision)
-6. [The moments](#5-the-moments)
-7. [Change or retire a decision](#change-or-retire-a-decision)
-8. [Turn on whole plans or reference documents](#turn-on-whole-plans-or-reference-documents)
-9. [Change the template](#change-the-template)
-10. [Publish the search index from CI](#publish-the-search-index-from-ci)
-11. [Permissions in Claude Code](#permissions-in-claude-code)
-12. [Troubleshooting](#troubleshooting)
+1. [Install Takdiff](#1-install)
+2. [Create a knowledge repository](#2-create-a-knowledge-repository)
+3. [Connect a coding repository and install the skills](#3-connect-a-coding-repository)
+4. [Publish a first decision](#4-publish-a-first-decision)
+5. [See when your agent acts on its own](#5-the-moments)
+
+**Customize** · [Revise a decision](#change-or-retire-a-decision) · [Document types](#turn-on-whole-plans-or-reference-documents) · [Templates](#change-the-template)
+
+**Operations** · [CI index](#publish-the-search-index-from-ci) · [Claude Code permissions](#permissions-in-claude-code) · [Troubleshooting](#troubleshooting)
 
 ## Before you start
 
