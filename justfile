@@ -43,6 +43,10 @@ ci: check build workflow-check docs-check
 audit:
     uv audit --locked
 
+# Refresh every shared development skill and create Claude Code links for new ones.
+update-skills:
+    DISABLE_TELEMETRY=1 npx --yes skills@1.10.1 add alex-zaikman/skills --skill '*' -a claude-code -a universal -y
+
 # Fail unless TAG is `v` followed by the version the package, the skills, and the changelog carry.
 release-check tag:
     RELEASE_TAG={{quote(tag)}} uv run --all-extras pytest tests/test_release_version.py
