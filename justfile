@@ -39,6 +39,10 @@ docs-check:
 # What CI runs.
 ci: check build workflow-check docs-check
 
+# Run separately from CI so new advisories don't block pull requests.
+audit:
+    uv audit --locked
+
 # Fail unless TAG is `v` followed by the version the package, the skills, and the changelog carry.
 release-check tag:
     RELEASE_TAG={{quote(tag)}} uv run --all-extras pytest tests/test_release_version.py
