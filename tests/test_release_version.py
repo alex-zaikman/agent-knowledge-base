@@ -91,6 +91,7 @@ class TestReleaseVersion:
         raw = f"https://raw.githubusercontent.com/{scaffold.SOURCE_REPOSITORY}"
         assert re.search(rf"!\[Takdiff\]\({re.escape(raw)}/v[\d.]+/assets/banners/comic\.jpg\)", page)
         assert re.search(rf"!\[[^\]]+\]\({re.escape(raw)}/v[\d.]+/docs/images/how-it-works\.svg\)", page)
+        assert re.search(rf"!\[[^\]]+\]\({re.escape(raw)}/v[\d.]+/docs/images/search\.svg\)", page)
         assert "<picture>" not in page
 
     def test_the_install_check_installs_from_the_repository_the_package_names(self) -> None:

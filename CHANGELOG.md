@@ -7,6 +7,13 @@ and the index workflow. Releases are Git tags `vMAJOR.MINOR.PATCH`. Before
 1.0.0, a minor release can change a documented behavior incompatibly, and its
 entry names what breaks.
 
+## 0.6.1
+
+- The [README](README.md) and PyPI project page now show both the decision
+  workflow and the search diagram. Both fit narrow screens without viewer controls.
+- The [guides](docs/setup.md) use Takdiff illustrations and shared navigation.
+  The [usage guide](docs/usage.md) links each illustration to its prompts.
+
 ## 0.6.0
 
 - **Breaking change** — The GitHub repository, Python distribution, import

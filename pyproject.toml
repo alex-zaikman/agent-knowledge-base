@@ -1,6 +1,6 @@
 [project]
 name = "takdiff"
-version = "0.6.0"
+version = "0.6.1"
 description = "Keep the decisions a team approved in Git, short and cited by revision, for coding agents to consult."
 dynamic = ["readme"]  # README.md, rewritten for PyPI below
 license = "Apache-2.0"

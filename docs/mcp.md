@@ -35,7 +35,7 @@ exact text, which the `knowledge-publish` skill owns.
 The server needs the optional `mcp` extra:
 
 ```sh
-uv tool install --force "takdiff[mcp]==0.6.0"
+uv tool install --force "takdiff[mcp]==0.6.1"
 ```
 
 Without the extra, `takdiff mcp` stops and prints this command.
