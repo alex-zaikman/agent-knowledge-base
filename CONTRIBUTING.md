@@ -54,6 +54,12 @@ just test-agent   # paid tests that run a real agent; needs the Claude Code CLI
 `just ci` never runs a paid recipe. `just docs-check`, which it includes,
 checks relative Markdown links and rejects root `plans/` and `examples/` folders.
 
+All four `just ci` jobs must pass before merging into `main`. If you change the
+matrix or job names, update the required checks in GitHub too.
+
+The [weekly dependency audit](.github/workflows/audit.yml) runs `just audit`
+separately. Findings fail the audit and leave pull requests unblocked.
+
 Edit the [workflow](docs/images/how-it-works.svg) and [search](docs/images/search.svg)
 diagrams directly as SVG. Check the labels at phone width and keep the
 Markdown alt text in sync with the steps.
