@@ -80,7 +80,9 @@ class TestReleaseVersion:
 
         assert (relative, "```mermaid" in page, "[!NOTE]" in page) == ([], False, False)
         readme = (REPO_ROOT / "README.md").read_text()
-        assert page.count("![") == readme.count("![") + readme.count("```mermaid")
+        assert page.count("![") == readme.count("![") + readme.count("```mermaid") + readme.count("<picture>")
+        assert re.search(r"!\[Takdiff\]\(https://raw\.githubusercontent\.com/[^)]+/assets/banners/comic\.jpg\)", page)
+        assert "<picture>" not in page
 
     def test_the_install_check_installs_from_the_repository_the_package_names(self) -> None:
         script = (REPO_ROOT / "scripts" / "install-check.sh").read_text()

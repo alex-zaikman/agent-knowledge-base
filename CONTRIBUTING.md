@@ -1,4 +1,6 @@
-# Contributing
+# Contributing to Takdiff
+
+For documentation changes, see the [artwork and writing guide](assets/README.md).
 
 Thank you for helping. One person maintains this project, so replies are
 best effort.

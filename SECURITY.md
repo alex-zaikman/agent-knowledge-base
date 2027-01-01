@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Only the latest release gets security fixes. Releases are the `vMAJOR.MINOR.PATCH`
+Only the latest release of Takdiff gets security fixes. Releases are the `vMAJOR.MINOR.PATCH`
 tags on the [releases page](https://github.com/alex-zaikman/agent-knowledge-base/releases).
 A fix ships in a new release, not as a change to an old one.
 

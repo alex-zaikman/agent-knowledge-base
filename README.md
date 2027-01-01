@@ -1,10 +1,12 @@
-# Agent Knowledge Base
+# <picture><source media="(prefers-reduced-motion: no-preference)" srcset="assets/banners/comic.gif"><img alt="Takdiff" src="assets/banners/comic.jpg"></picture>
 
 [![Build and tests](https://img.shields.io/github/actions/workflow/status/alex-zaikman/agent-knowledge-base/ci.yml?branch=main&label=build%20%26%20tests)](https://github.com/alex-zaikman/agent-knowledge-base/actions/workflows/ci.yml)
 [![Model tests](https://github.com/alex-zaikman/agent-knowledge-base/actions/workflows/model.yml/badge.svg?branch=main)](https://github.com/alex-zaikman/agent-knowledge-base/actions/workflows/model.yml)
 [![PyPI release](https://img.shields.io/pypi/v/agent-knowledge-base.svg)](https://pypi.org/project/agent-knowledge-base/)
 
-**Keep the decisions your team approved where your coding agent can find them.** Each decision says what was chosen, what was rejected, and what must stay true. It is short, reviewed in Git, and cited by revision. A coding agent writes one when a plan is approved and consults them when a change could break one.
+**Record the decision. Cite it in the next change.**
+
+Takdiff keeps your team’s approved decisions in Git. Each one says what you chose, what you ruled out, and what the next change must preserve. Before your coding agent proposes a change, it can find the decision and cite the exact revision it read.
 
 [Get started](docs/setup.md) · [Try the prompts](docs/usage.md) · [Connect via MCP](docs/mcp.md) · [Releases](CHANGELOG.md)
 
@@ -41,10 +43,10 @@ flowchart LR
     class A,D start
     class B,E action
     class C,F result
-    classDef start fill:#102846,stroke:#397799,color:#fff4d6,stroke-width:2px
-    classDef action fill:#e1ebf8,stroke:#7294bb,color:#132945,stroke-width:2px
-    classDef result fill:#cff5eb,stroke:#399788,color:#073b40,stroke-width:2px
-    linkStyle default stroke:#58869a,stroke-width:2px
+    classDef start fill:#ffda00,stroke:#100e09,color:#100e09,stroke-width:2px
+    classDef action fill:#ffefc4,stroke:#100e09,color:#100e09,stroke-width:2px
+    classDef result fill:#173788,stroke:#100e09,color:#ffffff,stroke-width:2px
+    linkStyle default stroke:#967427,stroke-width:2px
 ```
 
 ## When the agent uses it
@@ -61,7 +63,7 @@ You can also ask at any time. In Claude Code and Cursor, use the slash commands 
 
 ## Get started
 
-For Linux and Apple silicon Macs. You need Git, Python 3.11 to 3.14, and [uv](https://docs.astral.sh/uv/).
+Install Takdiff as `agent-knowledge-base` on Linux or Apple silicon Macs. You need Git, Python 3.11 to 3.14, and [uv](https://docs.astral.sh/uv/).
 
 ```sh
 uv tool install "agent-knowledge-base==0.5.0"
@@ -91,7 +93,7 @@ Studies of context files that an agent always loads found a higher cost with no 
 
 ## Contributing
 
-Questions, bugs, and ideas go to the [issue tracker](https://github.com/alex-zaikman/agent-knowledge-base/issues). [CONTRIBUTING.md](CONTRIBUTING.md) explains how to set up, run the checks, and open a pull request. Report a vulnerability privately, as [SECURITY.md](SECURITY.md) describes.
+Questions, bugs, and ideas go to the [issue tracker](https://github.com/alex-zaikman/agent-knowledge-base/issues). See the [contributor guide](CONTRIBUTING.md) for local checks and the [Takdiff artwork and writing guide](assets/README.md) for documentation. Report a vulnerability privately, as [SECURITY.md](SECURITY.md) describes.
 
 ## License
 

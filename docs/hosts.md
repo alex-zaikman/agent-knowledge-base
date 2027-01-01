@@ -1,3 +1,5 @@
+[![Takdiff](../assets/mark.svg)](../README.md) [Takdiff](../README.md) / [Setup](setup.md) · [Usage](usage.md) · [Search](search.md) · [Hosts](hosts.md) · [MCP](mcp.md) · [Reference](reference.md)
+
 # Hosts
 
 How Codex, Claude Code, and Cursor find the two skills and the MCP server, and

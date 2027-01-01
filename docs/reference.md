@@ -1,3 +1,5 @@
+[![Takdiff](../assets/mark.svg)](../README.md) [Takdiff](../README.md) / [Setup](setup.md) · [Usage](usage.md) · [Search](search.md) · [Hosts](hosts.md) · [MCP](mcp.md) · [Reference](reference.md)
+
 # Reference
 
 What the `agent-knowledge-base` command checks, stores, and reports. For a

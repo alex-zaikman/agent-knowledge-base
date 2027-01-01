@@ -1,14 +1,17 @@
+[![Takdiff](../assets/mark.svg)](../README.md) [Takdiff](../README.md) / [Setup](setup.md) · [Usage](usage.md) · [Search](search.md) · [Hosts](hosts.md) · [MCP](mcp.md) · [Reference](reference.md)
+
 # Day-to-day use
 
-Once the [setup guide](setup.md) is done, you mostly talk to your agent. This
-page is the map: what to ask for, what comes back, and where each detail
-lives.
+After [setup](setup.md), ask your agent to record a decision in Takdiff
+when you approve a plan. Before the next change, ask which decisions apply.
 
 In Claude Code and Cursor a skill is named with a slash, as below. In the
 Codex CLI or IDE extension, write `$knowledge-publish` and
 `$knowledge-search`. [Hosts](hosts.md) has the details.
 
 ## Record a decision
+
+<img align="right" width="36%" src="../assets/drafting.jpg" alt="A drafter checks a blueprint under a desk lamp.">
 
 Approve one `## Constraints` section in the ticket with the plan. Include
 every rule a later change must preserve. The decision copies it exactly.

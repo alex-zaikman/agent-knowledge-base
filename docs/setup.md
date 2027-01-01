@@ -1,6 +1,8 @@
+[![Takdiff](../assets/mark.svg)](../README.md) [Takdiff](../README.md) / [Setup](setup.md) · [Usage](usage.md) · [Search](search.md) · [Hosts](hosts.md) · [MCP](mcp.md) · [Reference](reference.md)
+
 # Setup guide
 
-Install the command and the two skills, create a knowledge repository, and
+Install Takdiff’s `agent-knowledge-base` command and the two skills, create a knowledge repository, and
 connect a coding repository to it. A first setup takes about ten minutes.
 
 **On this page**

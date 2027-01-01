@@ -84,6 +84,11 @@ replacement = ""
 pattern = '(?s)<!-- diagram: (\S+) \| (.+?) -->\n```mermaid\n.*?\n```\n'
 replacement = '![\2](https://raw.githubusercontent.com/alex-zaikman/agent-knowledge-base/v$HFPR_VERSION/docs/images/\1.png)\n'
 
+# Show the banner's still frame on PyPI.
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '<picture>.*?<img alt="([^"]+)" src="(assets/[^"]+)"></picture>'
+replacement = '![\1](https://raw.githubusercontent.com/alex-zaikman/agent-knowledge-base/v$HFPR_VERSION/\2)'
+
 # A relative link points at the file in the release that was installed.
 [[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
 pattern = '\]\((?!https?://|#)([^)]+)\)'
