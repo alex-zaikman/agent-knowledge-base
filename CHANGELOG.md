@@ -7,6 +7,16 @@ and the index workflow. Releases are Git tags `vMAJOR.MINOR.PATCH`. Before
 1.0.0, a minor release can change a documented behavior incompatibly, and its
 entry names what breaks.
 
+## 0.7.0
+
+- **Breaking change** — Independent decision approval is now opt-in. To keep
+  the previous policy, set `publish.require_independent_approval: true` in
+  `.knowledge/config.yaml` on the default branch before upgrading. The verifier
+  uses the base policy even when a pull request changes that setting.
+- The publishing skill still asks you to confirm the exact text. Publication
+  and CI check the decision source and full text hash in both modes.
+  [Update the CLI and workflow together](docs/setup.md#require-independent-approval).
+
 ## 0.6.1
 
 - The [README](README.md) and PyPI project page now show both the decision

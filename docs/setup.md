@@ -51,7 +51,7 @@ container image or before going offline.
 Install the command once on each machine:
 
 ```sh
-uv tool install "takdiff==0.6.1"
+uv tool install "takdiff==0.7.0"
 ```
 
 Check that it works:
@@ -64,8 +64,8 @@ Other ways to install the same release:
 
 | To | Run |
 | --- | --- |
-| Add the [MCP server](mcp.md) | `uv tool install --force "takdiff[mcp]==0.6.1"` |
-| Install with pip, in an environment you manage | `pip install "takdiff==0.6.1"` |
+| Add the [MCP server](mcp.md) | `uv tool install --force "takdiff[mcp]==0.7.0"` |
+| Install with pip, in an environment you manage | `pip install "takdiff==0.7.0"` |
 | Install a commit that is not released | `uv tool install --force "takdiff @ git+https://github.com/alex-zaikman/takdiff@<commit ID>"` |
 
 Check [PyPI](https://pypi.org/project/takdiff/) for published versions.
@@ -96,11 +96,11 @@ When moving from `agent-knowledge-base` to Takdiff, keep `.knowledge.yaml`,
    job together. Keep your branch filters and permissions. The two lines are
 
    ```yaml
-   run: uvx --no-config --from "takdiff==0.6.1" takdiff verify-approvals --base "$BASE"
+   run: uvx --no-config --from "takdiff==0.7.0" takdiff verify-approvals --base "$BASE"
    ```
 
    ```yaml
-   uses: alex-zaikman/takdiff/.github/workflows/knowledge-index.yml@v0.6.1
+   uses: alex-zaikman/takdiff/.github/workflows/knowledge-index.yml@v0.7.0
    ```
 
 4. Reinstall both skills using [step 3](#3-connect-a-coding-repository).
@@ -125,7 +125,7 @@ This creates:
 
 ```text
 .knowledge/
-  approvals.yaml           approved hashes by exact source URL
+  approvals.yaml           optional reviewer hashes by exact source URL
   config.yaml              rules the command checks
   instructions/
     publish.md             your wording and emphasis for publishing
@@ -158,7 +158,7 @@ takdiff init --repository your-org/your-knowledge --project your-app
 ```
 
 ```sh
-DISABLE_TELEMETRY=1 npx skills@1.10.1 add alex-zaikman/takdiff@v0.6.1 --skill knowledge-publish --skill knowledge-search -a claude-code -a universal -y
+DISABLE_TELEMETRY=1 npx skills@1.10.1 add alex-zaikman/takdiff@v0.7.0 --skill knowledge-publish --skill knowledge-search -a claude-code -a universal -y
 ```
 
 Together they add:
@@ -197,6 +197,57 @@ of the release tag into `.claude/skills/`.
 
 ## 4. Publish a first decision
 
+Confirming the exact text is enough by default. Takdiff always checks its
+hash. To require a second approval, [enable independent review](#require-independent-approval)
+before publishing.
+
+> [!IMPORTANT]
+> Takdiff 0.5 and 0.6 require a separate record. To preserve that policy when
+> upgrading, set `publish.require_independent_approval: true` first.
+> Update the publishing CLI and the knowledge workflow together. An older
+> verifier will still reject decisions without a separate record.
+
+Tell the agent:
+
+```text
+/knowledge-publish The plan in https://github.com/your-org/your-app/issues/42 is approved as final.
+```
+
+1. The agent reads the plan from the ticket, its description or a comment,
+   and drafts the decision in the sections the
+   [template](#change-the-template) names. When it cannot read the ticket, it
+   asks you to paste the plan.
+2. It shows you the exact text once. Say yes, ask for a change and see the
+   text again, or say no.
+3. On your yes, the command pushes a branch `knowledge/<id>/<hash>` in the
+   knowledge repository and opens a pull request. The decision records the
+   ticket's URL as its `source`.
+4. Merge the pull request. Until then, search labels the decision
+   `pending review`.
+
+Then ask about it, in a fresh session:
+
+```text
+/knowledge-search Why are failed status notifications not retried?
+```
+
+Nothing is saved in the coding repository at any point: the plan stays in its
+ticket, and the text travels to the command in a temporary file outside the
+repository. [Day-to-day use](usage.md) has more prompts, and the
+[reference](reference.md#publication-states) lists the states a publication
+reports. Publishing the same text again never creates a second branch or pull
+request.
+
+### Require independent approval
+
+In the knowledge repository, add this setting under the existing
+`publish` section in `.knowledge/config.yaml` on the default branch.
+
+```yaml
+publish:
+  require_independent_approval: true
+```
+
 Protect the knowledge repository's default branch. Require pull requests,
 the **Verify decision approvals** check with an up-to-date base, and independent
 code-owner review of `.knowledge/approvals.yaml`, `.knowledge/config.yaml`,
@@ -228,36 +279,6 @@ Replace the placeholders with the printed hashes.
 
 Only the constraints are fixed for a plan. Review the remaining prose when
 confirming the decision. A changed standalone text requires fresh approval.
-After the approval record lands, tell the agent:
-
-```text
-/knowledge-publish The plan in https://github.com/your-org/your-app/issues/42 is approved as final.
-```
-
-1. The agent reads the plan from the ticket, its description or a comment,
-   and drafts the decision in the sections the
-   [template](#change-the-template) names. When it cannot read the ticket, it
-   asks you to paste the plan.
-2. It shows you the exact text once. Say yes, ask for a change and see the
-   text again, or say no.
-3. On your yes, the command pushes a branch `knowledge/<id>/<hash>` in the
-   knowledge repository and opens a pull request. The decision records the
-   ticket's URL as its `source`.
-4. Merge the pull request. Until then, search labels the decision
-   `pending review`.
-
-Then ask about it, in a fresh session:
-
-```text
-/knowledge-search Why are failed status notifications not retried?
-```
-
-Nothing is saved in the coding repository at any point: the plan stays in its
-ticket, and the text travels to the command in a temporary file outside the
-repository. [Day-to-day use](usage.md) has more prompts, and the
-[reference](reference.md#publication-states) lists the states a publication
-reports. Publishing the same text again never creates a second branch or pull
-request.
 
 ## 5. The moments
 

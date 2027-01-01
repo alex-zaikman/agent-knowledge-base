@@ -33,9 +33,9 @@ A status notification fails. The sender logs the failure and drops the message. 
 
 ## How it works
 
-A reviewer [records approval](docs/setup.md#4-publish-a-first-decision) on the knowledge repository’s protected default branch. For a plan, the reviewer approves the constraints and the plan stays in its ticket. For a standalone decision, the reviewer approves the full text.
+The agent shows you the draft. Once you confirm it, Takdiff checks the text against its approved hash and opens a pull request. The plan stays in its ticket.
 
-The agent shows you the draft. Once you confirm it, Takdiff checks it against the reviewer’s record before opening a pull request.
+Teams can also [require independent approval](docs/setup.md#require-independent-approval) of the plan’s constraints or the full text of a standalone decision.
 
 ![Approve a plan, confirm the draft, then review and merge in Git. When planning a change, search the decisions and cite the revision you read.](docs/images/how-it-works.svg)
 
@@ -57,7 +57,7 @@ Install Takdiff on Linux or Apple silicon Macs. You need Git, Python 3.11 to 3.1
 Already using `agent-knowledge-base`? [Upgrade to Takdiff](docs/setup.md#upgrade-to-takdiff).
 
 ```sh
-uv tool install "takdiff==0.6.1"
+uv tool install "takdiff==0.7.0"
 ```
 
 1. [Create a knowledge repository](docs/setup.md#2-create-a-knowledge-repository): a Git repository of its own, set up with `takdiff init`.

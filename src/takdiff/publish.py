@@ -104,7 +104,9 @@ def publish(directory: Path, request: Request) -> Publication:
     config = knowledge.configuration()
     collection = Collection(knowledge.git, knowledge.base, config)
     config.require_type(request.type)
-    if request.type == "decision":
+    if request.type == "decision" and not request.source.strip():
+        raise ApprovalMismatchError("Missing decision source")
+    if request.type == "decision" and config.publish.require_independent_approval:
         approvals.verify(knowledge.git, knowledge.base, request.source, request.text)
     if {"source", "approved_hash"} & dict(request.meta).keys():
         raise ApprovalMismatchError("Approval fields cannot be overridden with --meta")
