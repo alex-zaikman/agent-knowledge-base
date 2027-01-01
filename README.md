@@ -1,8 +1,8 @@
 # <picture><source media="(prefers-reduced-motion: no-preference)" srcset="assets/banners/comic.gif"><img alt="Takdiff" src="assets/banners/comic.jpg"></picture>
 
-[![Build and tests](https://img.shields.io/github/actions/workflow/status/alex-zaikman/agent-knowledge-base/ci.yml?branch=main&label=build%20%26%20tests)](https://github.com/alex-zaikman/agent-knowledge-base/actions/workflows/ci.yml)
-[![Model tests](https://github.com/alex-zaikman/agent-knowledge-base/actions/workflows/model.yml/badge.svg?branch=main)](https://github.com/alex-zaikman/agent-knowledge-base/actions/workflows/model.yml)
-[![PyPI release](https://img.shields.io/pypi/v/agent-knowledge-base.svg)](https://pypi.org/project/agent-knowledge-base/)
+[![Build and tests](https://img.shields.io/github/actions/workflow/status/alex-zaikman/takdiff/ci.yml?branch=main&label=build%20%26%20tests)](https://github.com/alex-zaikman/takdiff/actions/workflows/ci.yml)
+[![Model tests](https://github.com/alex-zaikman/takdiff/actions/workflows/model.yml/badge.svg?branch=main)](https://github.com/alex-zaikman/takdiff/actions/workflows/model.yml)
+[![PyPI release](https://img.shields.io/pypi/v/takdiff.svg)](https://pypi.org/project/takdiff/)
 
 **Record the decision. Cite it in the next change.**
 
@@ -63,21 +63,22 @@ You can also ask at any time. In Claude Code and Cursor, use the slash commands 
 
 ## Get started
 
-Install Takdiff as `agent-knowledge-base` on Linux or Apple silicon Macs. You need Git, Python 3.11 to 3.14, and [uv](https://docs.astral.sh/uv/).
+Install Takdiff on Linux or Apple silicon Macs. You need Git, Python 3.11 to 3.14, and [uv](https://docs.astral.sh/uv/).
+Already using `agent-knowledge-base`? [Upgrade to Takdiff](docs/setup.md#upgrade-to-takdiff).
 
 ```sh
-uv tool install "agent-knowledge-base==0.5.0"
+uv tool install "takdiff==0.6.0"
 ```
 
-1. [Create a knowledge repository](docs/setup.md#2-create-a-knowledge-repository): a Git repository of its own, set up with `agent-knowledge-base init`.
+1. [Create a knowledge repository](docs/setup.md#2-create-a-knowledge-repository): a Git repository of its own, set up with `takdiff init`.
 2. [Connect your coding repository and install the two skills](docs/setup.md#3-connect-a-coding-repository) for [Codex, Claude Code, or Cursor](docs/hosts.md). An agent that speaks MCP can [search through the read-only server](docs/mcp.md).
 3. [Publish a first decision](docs/setup.md#4-publish-a-first-decision), merge its pull request, and ask about it in a fresh session.
 
 The command also works without an agent:
 
 ```sh
-agent-knowledge-base list
-agent-knowledge-base search "Why are failed status notifications not retried?"
+takdiff list
+takdiff search "Why are failed status notifications not retried?"
 ```
 
 ## What you control
@@ -93,7 +94,7 @@ Studies of context files that an agent always loads found a higher cost with no 
 
 ## Contributing
 
-Questions, bugs, and ideas go to the [issue tracker](https://github.com/alex-zaikman/agent-knowledge-base/issues). See the [contributor guide](CONTRIBUTING.md) for local checks and the [Takdiff artwork and writing guide](assets/README.md) for documentation. Report a vulnerability privately, as [SECURITY.md](SECURITY.md) describes.
+Questions, bugs, and ideas go to the [issue tracker](https://github.com/alex-zaikman/takdiff/issues). See the [contributor guide](CONTRIBUTING.md) for local checks and the [Takdiff artwork and writing guide](assets/README.md) for documentation. Report a vulnerability privately, as [SECURITY.md](SECURITY.md) describes.
 
 ## License
 

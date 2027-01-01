@@ -4,12 +4,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from agent_knowledge_base import document
-from agent_knowledge_base.config import DOCUMENT_SUFFIX, Config
-from agent_knowledge_base.connection import PUBLICATION_NAMESPACE
-from agent_knowledge_base.document import BRANCH_HASH_LENGTH, Document
-from agent_knowledge_base.errors import DocumentError
-from agent_knowledge_base.git import Git
+from takdiff import document
+from takdiff.config import DOCUMENT_SUFFIX, Config
+from takdiff.connection import PUBLICATION_NAMESPACE
+from takdiff.document import BRANCH_HASH_LENGTH, Document
+from takdiff.errors import DocumentError
+from takdiff.git import Git
 
 HASH_FIELD = "approved_hash: "
 TRACKING_PREFIX = f"refs/remotes/origin/{PUBLICATION_NAMESPACE}/"

@@ -15,12 +15,12 @@ decision IDs and clarify anything still ambiguous.
 | --- | --- |
 | Before planning a change that alters behavior others rely on: a design, a public behavior, a guarantee, a default, a limit, a timeout | Run `knowledge-search` once. List the constraints that apply, and name the results that do not. |
 | When the developer approves a plan as final | Pass the plan and its ticket's URL to `knowledge-publish`. It drafts the short decision, shows it once, and publishes it on the developer's yes. |
-| Before implementing an approved plan | Run `agent-knowledge-base list --historical` once and check that each decision the plan cites is marked `[current]`. Use only `list` and `show` here. Do not run `knowledge-search` or `search` during implementation. |
+| Before implementing an approved plan | Run `takdiff list --historical` once and check that each decision the plan cites is marked `[current]`. Use only `list` and `show` here. Do not run `knowledge-search` or `search` during implementation. |
 | During pull request review, when a design choice is disputed | Run `knowledge-search` and cite the recorded reasoning. |
 
 Run each knowledge command alone, exactly as shown. Chaining commands or
 redirecting output can cause the host to deny the entire call. For a historical
-citation, use `agent-knowledge-base show <id> --revision <commit>` with
+citation, use `takdiff show <id> --revision <commit>` with
 the listing's revision to check the old decision and its replacement.
 Report the superseded ID and cite the current decision before going on.
 

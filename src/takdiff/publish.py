@@ -8,12 +8,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from agent_knowledge_base import approvals, document, pullrequests, sections, yamlio
-from agent_knowledge_base.collection import Collection, PublicationBranch, publication_branches
-from agent_knowledge_base.config import CONFIGURATION_FILE, KNOWLEDGE_DIRECTORY, Config, DocumentType
-from agent_knowledge_base.connection import Knowledge, connect, origin_of
-from agent_knowledge_base.document import BRANCH_HASH_LENGTH, CUSTOM_ID, Document, State
-from agent_knowledge_base.errors import (
+from takdiff import approvals, document, pullrequests, sections, yamlio
+from takdiff.collection import Collection, PublicationBranch, publication_branches
+from takdiff.config import CONFIGURATION_FILE, KNOWLEDGE_DIRECTORY, Config, DocumentType
+from takdiff.connection import Knowledge, connect, origin_of
+from takdiff.document import BRANCH_HASH_LENGTH, CUSTOM_ID, Document, State
+from takdiff.errors import (
     AmbiguousTargetError,
     ApprovalMismatchError,
     ConflictError,
@@ -21,7 +21,7 @@ from agent_knowledge_base.errors import (
     KnowledgeError,
     WriteAccessError,
 )
-from agent_knowledge_base.git import Git, GitError
+from takdiff.git import Git, GitError
 
 GUIDANCE_FILE = f"{KNOWLEDGE_DIRECTORY}/instructions/publish.md"
 STRATEGY_DIRECT = "direct_commit"

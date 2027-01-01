@@ -8,7 +8,7 @@ on:
   # A change to the index or to these tests is measured before it merges.
   pull_request:
     paths:
-      - src/agent_knowledge_base/index/**
+      - src/takdiff/index/**
       - tests/test_model.py
       - tests/corpus.py
       - pyproject.toml

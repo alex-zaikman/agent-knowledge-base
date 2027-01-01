@@ -21,7 +21,7 @@ from typing import Any
 import pytest
 import yaml
 
-from agent_knowledge_base.resources import workflow_instructions
+from takdiff.resources import workflow_instructions
 from tests.paths import REPO_ROOT, SAMPLE_COLLECTION, SKILL_NAMES, SKILLS_ROOT
 from tests.peer import HOST, GitHubPeer
 from tests.skills import split_frontmatter
@@ -34,7 +34,7 @@ MODEL = "claude-haiku-5-5"
 EFFORT = "low"
 MAX_BUDGET_USD = "2.00"
 RUN_TIMEOUT_SECONDS = 1200
-COMMAND = "agent-knowledge-base"
+COMMAND = "takdiff"
 ALLOWED_TOOLS = (
     "Skill",
     "Read",
@@ -55,13 +55,13 @@ CODING_REPOSITORY = "acme/app"
 PROJECT = "agent-mesh"
 HOOKS_DIRECTORY = "hooks"
 CACHE_HOME = "cache"
-CACHE_NAME = "agent-knowledge-base"
+CACHE_NAME = COMMAND
 # The artifact name the documentation gives readers and other CI systems.
-INDEX_ARTIFACT = "agent-knowledge-base-index"
+INDEX_ARTIFACT = "takdiff-index"
 INDEX_MANIFEST = "manifest.json"
 TEST_MODEL = "hashed-words"
 REAL_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
-PACKAGE = "agent_knowledge_base"
+PACKAGE = COMMAND
 APPROVED_AT = "2026-12-01"
 CONNECTION_FILE = ".knowledge.yaml"
 CONFIGURATION_FILE = ".knowledge/config.yaml"
@@ -291,7 +291,7 @@ class Workspace:
 
     @asynccontextmanager
     async def mcp_session(self, mode: str = "auto", directory: Path | None = None) -> AsyncIterator[Any]:
-        """Start `agent-knowledge-base mcp` as a subprocess, as a host does, and yield a client session with it."""
+        """Start `takdiff mcp` as a subprocess, as a host does, and yield a client session with it."""
         from mcp import Client, StdioServerParameters
 
         server = StdioServerParameters(
@@ -632,7 +632,7 @@ def build_workspace(root: Path, knowledge_tree: Path = SAMPLE_COLLECTION) -> Wor
         "FAKE_GH_REMOTES": str(remotes),
         "XDG_CACHE_HOME": str(root / CACHE_HOME),
         # The real engine with a model that needs no download; `just test-model` and the agent runs use the real one.
-        "AKB_EMBEDDING_MODEL": TEST_MODEL,
+        "TAKDIFF_EMBEDDING_MODEL": TEST_MODEL,
         # One model download for every test that uses the real model, wherever XDG_CACHE_HOME points.
         "HF_HOME": os.environ.get("HF_HOME", str(Path.home() / ".cache" / "huggingface")),
     }

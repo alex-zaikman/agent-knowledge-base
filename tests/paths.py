@@ -7,7 +7,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SKILLS_ROOT = REPO_ROOT / "skills"
 SKILL_NAMES = ("knowledge-publish", "knowledge-search")
-STARTER_ROOT = REPO_ROOT / "src" / "agent_knowledge_base" / "starter"
+STARTER_ROOT = REPO_ROOT / "src" / "takdiff" / "starter"
 SAMPLE_COLLECTION = REPO_ROOT / "tests" / "sample_collection"
 CHANGELOG = REPO_ROOT / "CHANGELOG.md"
 VECTORS_ROOT = REPO_ROOT / "tests" / "vectors"

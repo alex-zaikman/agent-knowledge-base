@@ -10,14 +10,14 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError, ValidationInfo, field_validator
 
-from agent_knowledge_base import yamlio
-from agent_knowledge_base.errors import ConfigurationError, KnowledgeError
+from takdiff import yamlio
+from takdiff.errors import ConfigurationError, KnowledgeError
 
 KNOWLEDGE_DIRECTORY = ".knowledge"
 CONFIGURATION_FILE = f"{KNOWLEDGE_DIRECTORY}/config.yaml"
 DOCUMENT_SUFFIX = ".md"
 SUPPORTED_VERSIONS = (1,)
-UPGRADE_NOTE = "CHANGELOG.md of agent-knowledge-base lists the schema versions each release supports"
+UPGRADE_NOTE = "Takdiff's CHANGELOG.md lists the schema versions each release supports"
 # What a `path` pattern may name. `publish` fills them in.
 PATH_FIELDS = ("id", "slug", "year", "month", "project")
 DEFAULT_PATH = "{id}" + DOCUMENT_SUFFIX
@@ -25,7 +25,7 @@ MISSING = "the key is missing"
 
 # Keyed by the field with the document type written as <type>.
 CORRECTIONS = {
-    "version": f"Set `version: 1`, or upgrade agent-knowledge-base. {UPGRADE_NOTE}",
+    "version": f"Set `version: 1`, or upgrade Takdiff. {UPGRADE_NOTE}",
     "documents.<type>": "Rename the type in lower case, for example `decision`",
     "documents.<type>.directory": "Give each type its own top-level directory, for example `decisions`",
     "documents.<type>.path": "Use a pattern such as `{year}/{id}-{slug}.md`",

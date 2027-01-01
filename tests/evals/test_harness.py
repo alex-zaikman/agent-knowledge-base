@@ -15,7 +15,7 @@ WORD = "heliotrope"
 
 
 def test_a_run_reports_the_commands_it_ran(workspace: Workspace) -> None:
-    run = workspace.run_skill("Run `agent-knowledge-base list` once, then tell me how many documents it listed.")
+    run = workspace.run_skill("Run `takdiff list` once, then tell me how many documents it listed.")
 
     assert run.ran("list"), run.tool_calls
 

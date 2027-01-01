@@ -7,10 +7,10 @@ from dataclasses import dataclass
 from functools import cached_property
 from typing import Any
 
-from agent_knowledge_base import document
-from agent_knowledge_base.config import Config
-from agent_knowledge_base.document import LINK_FIELDS
-from agent_knowledge_base.index.build import Index, Key, literal
+from takdiff import document
+from takdiff.config import Config
+from takdiff.document import LINK_FIELDS
+from takdiff.index.build import Index, Key, literal
 
 # The constant of Reciprocal Rank Fusion (Cormack, Clarke, and Büttcher, 2009): score = sum of 1 / (k + rank).
 RRF_K = 60

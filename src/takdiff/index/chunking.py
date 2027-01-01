@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from agent_knowledge_base import sections
-from agent_knowledge_base.document import Document
+from takdiff import sections
+from takdiff.document import Document
 
 MAX_CHARACTERS = 2000
 FENCES = ("```", "~~~")

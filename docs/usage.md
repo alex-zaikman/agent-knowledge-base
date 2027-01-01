@@ -110,10 +110,10 @@ The command works without an agent. Every command has `--help`, and the
 **Find and read**
 
 ```sh
-agent-knowledge-base list
-agent-knowledge-base search "why are status notifications not retried"
-agent-knowledge-base search --term DECISION-20261102-f34cd1 --brief
-agent-knowledge-base show DECISION-20261102-f34cd1 --section Constraints
+takdiff list
+takdiff search "why are status notifications not retried"
+takdiff search --term DECISION-20261102-f34cd1 --brief
+takdiff show DECISION-20261102-f34cd1 --section Constraints
 ```
 
 `list` shows every document in scope, one line each. `--brief` gives the same
@@ -123,11 +123,11 @@ and guidance an agent needs to write a cited answer.
 **Publish a standalone decision** after its approval record lands:
 
 ```sh
-agent-knowledge-base approved-text file /tmp/decision.md
+takdiff approved-text file /tmp/decision.md
 ```
 
 ```sh
-agent-knowledge-base publish /tmp/decision.md --type decision --approved-hash <hash> --source https://github.com/your-org/your-app/issues/57
+takdiff publish /tmp/decision.md --type decision --approved-hash <hash> --source https://github.com/your-org/your-app/issues/57
 ```
 
 The first step prints the hash and the second command, filled in.
@@ -140,7 +140,7 @@ The first step prints the hash and the second command, filled in.
 first search downloads and embeds nothing:
 
 ```sh
-agent-knowledge-base build
+takdiff build
 ```
 
 ## Make it fit your team

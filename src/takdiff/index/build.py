@@ -17,13 +17,13 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
-from agent_knowledge_base import document
-from agent_knowledge_base.collection import Collection, PublicationBranch, publication_branches
-from agent_knowledge_base.config import DOCUMENT_SUFFIX, Config
-from agent_knowledge_base.connection import Knowledge, clone_directory
-from agent_knowledge_base.document import LINK_FIELDS, Document
-from agent_knowledge_base.errors import DocumentError, IndexRefusedError
-from agent_knowledge_base.index import chunking, engine
+from takdiff import document
+from takdiff.collection import Collection, PublicationBranch, publication_branches
+from takdiff.config import DOCUMENT_SUFFIX, Config
+from takdiff.connection import Knowledge, clone_directory
+from takdiff.document import LINK_FIELDS, Document
+from takdiff.errors import DocumentError, IndexRefusedError
+from takdiff.index import chunking, engine
 
 INDEX_DIRECTORY = "index"
 MANIFEST_FILE = "manifest.json"

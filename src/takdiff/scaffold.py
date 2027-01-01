@@ -9,17 +9,17 @@ from importlib.metadata import version
 from pathlib import Path
 from typing import Any
 
-from agent_knowledge_base import config, document, resources, yamlio
-from agent_knowledge_base.connection import CONNECTION_FILE, refuse_working_repository
-from agent_knowledge_base.errors import ConfigurationError, DocumentError, KnowledgeError
-from agent_knowledge_base.git import Git, GitError
+from takdiff import config, document, resources, yamlio
+from takdiff.connection import CONNECTION_FILE, refuse_working_repository
+from takdiff.errors import ConfigurationError, DocumentError, KnowledgeError
+from takdiff.git import Git, GitError
 
 SKILL_NAMES = ("knowledge-publish", "knowledge-search")
 SKILL_DIRECTORIES = (".claude/skills", ".agents/skills")
 SKILLS_LOCK = "skills-lock.json"
 # Pinned because the lock file format has changed between versions of the CLI.
 SKILLS_CLI = "skills@1.10.1"
-SOURCE_REPOSITORY = "alex-zaikman/agent-knowledge-base"
+SOURCE_REPOSITORY = "alex-zaikman/takdiff"
 INSTRUCTION_FILES = ("AGENTS.md", "CLAUDE.md")
 WORKFLOW_HEADING = "## Knowledge base"
 INDEX_WORKFLOW = ".github/workflows/knowledge.yml"

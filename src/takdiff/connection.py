@@ -9,11 +9,12 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from urllib.parse import quote
 
-from agent_knowledge_base import config, settings, yamlio
-from agent_knowledge_base.config import Config
-from agent_knowledge_base.errors import ConfigurationError, ConnectionFileError, FetchError
-from agent_knowledge_base.git import Git, GitError
-from agent_knowledge_base.settings import CONNECTION_FILE
+from takdiff import config, settings, yamlio
+from takdiff.config import Config
+from takdiff.errors import ConfigurationError, ConnectionFileError, FetchError
+from takdiff.git import Git, GitError
+from takdiff.resources import PROGRAM
+from takdiff.settings import CONNECTION_FILE
 
 # The repository a command runs in. Only a checkout of the knowledge repository building its own index, as the index
 # workflow does, may name itself; a coding repository never holds the documents.
@@ -23,7 +24,7 @@ DEFAULT_HOST = "github.com"
 PUBLICATION_NAMESPACE = "knowledge"
 SCRATCH_DIRECTORY = "work"
 CONNECT_HINT = (
-    "Run `agent-knowledge-base init --repository OWNER/NAME --project NAME` in this repository, "
+    f"Run `{PROGRAM} init --repository OWNER/NAME --project NAME` in this repository, "
     f"or set {settings.variable('repository')} and {settings.variable('project')}"
 )
 SLUG = re.compile(r"[A-Za-z0-9._-]+/[A-Za-z0-9._-]+")
@@ -95,7 +96,7 @@ class Knowledge:
             raise ConfigurationError(
                 f"`{config.CONFIGURATION_FILE}` does not exist on `{self.ref}` of {self.remote.url}",
                 field="version",
-                suggestion="Run `agent-knowledge-base init` in the knowledge repository and merge the result",
+                suggestion=f"Run `{PROGRAM} init` in the knowledge repository and merge the result",
             )
         rules = config.parse(text, lambda path: self.git.succeeds("cat-file", "-e", f"{self.base}:{path}"))
         # Search preferences are the operator's to set; every other rule comes only from the repository.

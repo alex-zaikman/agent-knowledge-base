@@ -12,20 +12,20 @@ from importlib.metadata import version
 from pathlib import Path
 from typing import Any
 
-from agent_knowledge_base import approvals, approvedtext, document, publish, scaffold, search, settings, yamlio
-from agent_knowledge_base.config import CONFIGURATION_FILE
-from agent_knowledge_base.connection import connect
-from agent_knowledge_base.document import State
-from agent_knowledge_base.errors import (
+from takdiff import approvals, approvedtext, document, publish, scaffold, search, settings, yamlio
+from takdiff.config import CONFIGURATION_FILE
+from takdiff.connection import connect
+from takdiff.document import State
+from takdiff.errors import (
     KnowledgeError,
     MissingExtraError,
     NoSearchTermsError,
     error_text,
 )
-from agent_knowledge_base.git import Git, GitError
-from agent_knowledge_base.index import build, distribution, engine
-from agent_knowledge_base.pullrequests import HostError
-from agent_knowledge_base.resources import DISTRIBUTION, PROGRAM
+from takdiff.git import Git, GitError
+from takdiff.index import build, distribution, engine
+from takdiff.pullrequests import HostError
+from takdiff.resources import DISTRIBUTION, PROGRAM
 
 MCP_EXTRA = "mcp"
 NONE = "none"
@@ -482,7 +482,7 @@ def _config(options: argparse.Namespace, parser: argparse.ArgumentParser) -> int
 
 def _mcp(options: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     try:
-        from agent_knowledge_base import mcpserver
+        from takdiff import mcpserver
     except ImportError as error:
         if error.name != MCP_EXTRA:
             raise

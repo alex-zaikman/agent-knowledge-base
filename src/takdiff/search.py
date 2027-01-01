@@ -14,14 +14,14 @@ from typing import Annotated, Any
 from pydantic import ConfigDict, Field, with_config
 from typing_extensions import TypedDict
 
-from agent_knowledge_base import document, pullrequests, sections
-from agent_knowledge_base.collection import Collection, publication_branches
-from agent_knowledge_base.config import KNOWLEDGE_DIRECTORY, Config
-from agent_knowledge_base.connection import Knowledge, connect
-from agent_knowledge_base.document import LABEL_MEANINGS, LINK_FIELDS, Document, Label
-from agent_knowledge_base.errors import ClosedPublicationError, KnowledgeError, NoSearchTermsError
-from agent_knowledge_base.index import build, chunking, distribution
-from agent_knowledge_base.index.query import Catalog, Entry, Filters, Hit, catalog, listed, ranked
+from takdiff import document, pullrequests, sections
+from takdiff.collection import Collection, publication_branches
+from takdiff.config import KNOWLEDGE_DIRECTORY, Config
+from takdiff.connection import Knowledge, connect
+from takdiff.document import LABEL_MEANINGS, LINK_FIELDS, Document, Label
+from takdiff.errors import ClosedPublicationError, KnowledgeError, NoSearchTermsError
+from takdiff.index import build, chunking, distribution
+from takdiff.index.query import Catalog, Entry, Filters, Hit, catalog, listed, ranked
 
 GUIDANCE_FILE = f"{KNOWLEDGE_DIRECTORY}/instructions/search.md"
 WORD = re.compile(r"\w[\w'-]*")

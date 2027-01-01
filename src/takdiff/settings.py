@@ -1,6 +1,6 @@
 """What an operator sets per machine or per run: the connection, the cache, and search preferences.
 
-Each value comes from an `AKB_` environment variable, else from `.knowledge.yaml`. The team's rules are not
+Each value comes from a `TAKDIFF_` environment variable, else from `.knowledge.yaml`. The team's rules are not
 here: they are read only from the knowledge repository, so no caller can relax them.
 """
 
@@ -13,13 +13,13 @@ from typing import Annotated, Any
 from pydantic import AfterValidator, Field, StringConstraints, ValidationError
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
 
-from agent_knowledge_base.config import MaxResults, Scope, problems_of
-from agent_knowledge_base.errors import ConnectionFileError
-from agent_knowledge_base.index.engine import DEFAULT_MODEL, MODELS, ModelSpec
+from takdiff.config import MaxResults, Scope, problems_of
+from takdiff.errors import ConnectionFileError
+from takdiff.index.engine import DEFAULT_MODEL, MODELS, ModelSpec
+from takdiff.resources import PROGRAM
 
-ENVIRONMENT_PREFIX = "AKB_"
+ENVIRONMENT_PREFIX = f"{PROGRAM.upper()}_"
 CONNECTION_FILE = ".knowledge.yaml"
-CACHE_NAME = "agent-knowledge-base"
 SEARCH_PREFIX = "search_"
 
 NonEmpty = Annotated[str, Field(min_length=1)]
@@ -76,7 +76,7 @@ class Settings(BaseSettings):
         """Return the directory that holds the knowledge clones and the scratch worktrees."""
         if self.cache_dir is not None:
             return self.cache_dir
-        return Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / CACHE_NAME
+        return Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / PROGRAM
 
 
 def variable(field: str) -> str:

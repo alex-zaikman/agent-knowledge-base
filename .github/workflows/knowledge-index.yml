@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     # One build at a time. Each builds the branch's head when it runs, so a later run never publishes older content.
     concurrency:
-      group: agent-knowledge-base-index
+      group: takdiff-index
       cancel-in-progress: false
     permissions:
       contents: read
@@ -37,12 +37,12 @@ jobs:
       - name: Build the index
         id: build
         env:
-          AKB_REPOSITORY: "."
-          AKB_CACHE_DIR: ${{ runner.temp }}/agent-knowledge-base
+          TAKDIFF_REPOSITORY: "."
+          TAKDIFF_CACHE_DIR: ${{ runner.temp }}/takdiff
           GH_TOKEN: ${{ github.token }}
           REPORT: ${{ runner.temp }}/index-report.json
         run: |
-          agent-knowledge-base build --json > "$REPORT"
+          takdiff build --json > "$REPORT"
           {
             echo '### Knowledge index'
             echo '```json'
@@ -81,4 +81,4 @@ jobs:
       - name: Delete the older indexes
         env:
           GH_TOKEN: ${{ github.token }}
-        run: agent-knowledge-base prune "$GITHUB_REPOSITORY"
+        run: takdiff prune "$GITHUB_REPOSITORY"

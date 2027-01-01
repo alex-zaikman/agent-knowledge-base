@@ -72,7 +72,7 @@ For new illustrations, frame one action close up. Use heavy black contours, half
 
 ## Writing
 
-Use **Takdiff** in prose and `agent-knowledge-base` in install commands and terminal examples. Lead with the question the developer is trying to answer. Give the constraint, explain why it exists, and link to the decision at the revision that supports the answer.
+Use **Takdiff** in prose and `takdiff` in install commands and terminal examples. Lead with the question the developer is trying to answer. Give the constraint, explain why it exists, and link to the decision at the revision that supports the answer.
 
 > **Should we retry failed notifications?**
 >

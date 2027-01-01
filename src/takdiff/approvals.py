@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import re
 
-from agent_knowledge_base import approvedtext, config, document, yamlio
-from agent_knowledge_base.collection import Collection
-from agent_knowledge_base.errors import ApprovalMismatchError
-from agent_knowledge_base.git import Git
+from takdiff import approvedtext, config, document, yamlio
+from takdiff.collection import Collection
+from takdiff.errors import ApprovalMismatchError
+from takdiff.git import Git
 
 FILE = f"{config.KNOWLEDGE_DIRECTORY}/approvals.yaml"
 

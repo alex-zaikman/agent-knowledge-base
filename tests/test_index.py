@@ -10,7 +10,7 @@ from typing import Any
 
 import lancedb
 
-from agent_knowledge_base.index.engine import INDEX_FORMAT
+from takdiff.index.engine import INDEX_FORMAT
 from tests.decisions import APPROVED_DECISION, SOURCE
 from tests.kit import (
     CONFIGURATION_FILE,
@@ -186,7 +186,7 @@ class TestRanking:
             "Add a superseded decision that says retry everywhere",
         )
 
-        result = workspace.with_env(AKB_SEARCH_MAX_RESULTS="1").search("--term", "retry")
+        result = workspace.with_env(TAKDIFF_SEARCH_MAX_RESULTS="1").search("--term", "retry")
 
         assert [found["path"] for found in result["documents"] if found["reached_through"] is None] != [loud]
         assert len([found for found in result["documents"] if found["reached_through"] is None]) == 1
@@ -194,12 +194,12 @@ class TestRanking:
     def test_a_model_that_cannot_be_downloaded_stops_the_search_and_says_what_to_run(
         self, workspace: Workspace, tmp_path: Path
     ) -> None:
-        offline = workspace.with_env(AKB_EMBEDDING_MODEL=REAL_MODEL, HF_HUB_OFFLINE="1", HF_HOME=str(tmp_path))
+        offline = workspace.with_env(TAKDIFF_EMBEDDING_MODEL=REAL_MODEL, HF_HUB_OFFLINE="1", HF_HOME=str(tmp_path))
 
         completed = offline.run("search", "--term", "transport")
 
         assert completed.returncode == 1
-        assert REAL_MODEL in completed.stderr and "agent-knowledge-base build" in completed.stderr
+        assert REAL_MODEL in completed.stderr and "takdiff build" in completed.stderr
 
 
 class TestBuildCommand:

@@ -36,7 +36,7 @@ What each host documents was read on 2026-12-14: the
 [skills page](https://cursor.com/docs/context/skills).
 
 The skills use only the fields of the Agent Skills specification. Allow the
-publish skill to run `agent-knowledge-base` and write the confirmed text to
+publish skill to run `takdiff` and write the confirmed text to
 the temporary path the command reserves. The command removes its own input.
 
 ## MCP server
@@ -49,8 +49,8 @@ each configuration names the project.
 `.codex/config.toml`, which Codex loads only for a trusted project:
 
 ```toml
-[mcp_servers.agent-knowledge-base]
-command = "agent-knowledge-base"
+[mcp_servers.takdiff]
+command = "takdiff"
 args = ["-C", "/absolute/path/to/your-app", "mcp"]
 ```
 
@@ -61,7 +61,7 @@ to the command's cache directory.
 **Claude Code**, from the project root:
 
 ```sh
-claude mcp add --scope project --transport stdio agent-knowledge-base -- agent-knowledge-base mcp
+claude mcp add --scope project --transport stdio takdiff -- takdiff mcp
 ```
 
 This writes `.mcp.json`, which the team can commit. Claude Code asks each
@@ -76,9 +76,9 @@ file with `--mcp-config .mcp.json`.
 ```json
 {
   "mcpServers": {
-    "agent-knowledge-base": {
+    "takdiff": {
       "type": "stdio",
-      "command": "agent-knowledge-base",
+      "command": "takdiff",
       "args": ["-C", "${workspaceFolder}", "mcp"]
     }
   }
@@ -88,7 +88,7 @@ file with `--mcp-config .mcp.json`.
 `${workspaceFolder}` is the folder that holds `.cursor/mcp.json`. Cursor's
 network policy denies by default; allow the knowledge repository's host.
 
-Set no `AKB_` variable in these configurations. One would make the server
+Set no `TAKDIFF_` variable in these configurations. One would make the server
 read another repository than the skills in the same project.
 
 ## Verification record

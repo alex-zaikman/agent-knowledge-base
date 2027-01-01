@@ -16,8 +16,8 @@ from typing import Any
 import lancedb
 import pytest
 
-from agent_knowledge_base import pullrequests
-from agent_knowledge_base.pullrequests import HostError
+from takdiff import pullrequests
+from takdiff.pullrequests import HostError
 from tests.decisions import APPROVED_DECISION, SOURCE
 from tests.kit import (
     FAKE_GH,
@@ -195,7 +195,7 @@ class TestStartingFromThePublishedIndex:
             "---\ntitle: Transport handbook\n---\n# Transport handbook\n\nUse rail.\n"
         )
         create_remote(workspace, workspace.peer.remotes_root / f"{OTHER_REPOSITORY}.git", handbook)
-        other = workspace.with_env(AKB_REPOSITORY=OTHER_REPOSITORY)
+        other = workspace.with_env(TAKDIFF_REPOSITORY=OTHER_REPOSITORY)
         ci = other.machine("ci-handbook")
         workspace.peer.add_artifact(OTHER_REPOSITORY, INDEX_ARTIFACT, ci.index_archive("handbook"))
         workspace.publish_index()
@@ -457,7 +457,7 @@ class TestBuildInCI:
         workspace.git(tmp_path, "clone", "--quiet", f"https://github.com/{KNOWLEDGE_REPOSITORY}.git", str(checkout))
         runner = workspace.machine("runner")
 
-        report = runner.with_env(AKB_REPOSITORY=".").run_json("-C", str(checkout), "build")
+        report = runner.with_env(TAKDIFF_REPOSITORY=".").run_json("-C", str(checkout), "build")
         # A consumer on the same machine reads the index the checkout built.
         indexed = runner.run_json("list", "--all-projects")
 

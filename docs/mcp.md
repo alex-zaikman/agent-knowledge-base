@@ -2,7 +2,7 @@
 
 # MCP server
 
-`agent-knowledge-base mcp` serves search and retrieval to an
+`takdiff mcp` serves search and retrieval to an
 [MCP](https://modelcontextprotocol.io/) client, over standard input and output.
 It is a second front end on the same engine as the command: the same search,
 the same labels, the same refusals.
@@ -30,15 +30,15 @@ exact text, which the `knowledge-publish` skill owns.
 The server needs the optional `mcp` extra:
 
 ```sh
-uv tool install --force "agent-knowledge-base[mcp]==0.5.0"
+uv tool install --force "takdiff[mcp]==0.6.0"
 ```
 
-Without the extra, `agent-knowledge-base mcp` stops and prints this command.
+Without the extra, `takdiff mcp` stops and prints this command.
 
 Run it in a connected repository, or pass the repository with `-C`:
 
 ```sh
-agent-knowledge-base -C /path/to/your-app mcp
+takdiff -C /path/to/your-app mcp
 ```
 
 The repository is fixed when the server starts. Every tool call then reads the
@@ -50,7 +50,7 @@ Claude Code, and Cursor.
 
 | Tool | Arguments | Returns |
 | --- | --- | --- |
-| `search` | `question`, `terms`, `type`, `statuses`, `historical`, `path_prefix`, `all_projects`, `limit` | The object `agent-knowledge-base search --json` prints. [Search result](reference.md#search-result) describes its fields. |
+| `search` | `question`, `terms`, `type`, `statuses`, `historical`, `path_prefix`, `all_projects`, `limit` | The object `takdiff search --json` prints. [Search result](reference.md#search-result) describes its fields. |
 | `get_document` | `name` (an ID or a path), `revision`, `section` | `path`, `id`, `title`, `type`, `project`, `metadata` (the whole frontmatter), `labels`, `revision`, `text`, `branch`, `pull_request`, `section` |
 
 The arguments are the command's flags:
@@ -108,9 +108,9 @@ publication branch's.
   something is a document that says so. The result's `instructions` field is
   your team's guidance from `.knowledge/instructions/search.md`, for wording
   and emphasis only.
-- **The environment is yours.** The [`AKB_` variables](reference.md#environment-variables)
+- **The environment is yours.** The [`TAKDIFF_` variables](reference.md#environment-variables)
   apply to the server as to every command, so a host that sets
-  `AKB_REPOSITORY` makes the server read another repository than the skills
+  `TAKDIFF_REPOSITORY` makes the server read another repository than the skills
   in the same project. No variable sets the publication strategy. The
   configurations in [Hosts](hosts.md) set none.
 

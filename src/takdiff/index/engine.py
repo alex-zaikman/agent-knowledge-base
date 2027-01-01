@@ -17,9 +17,9 @@ from importlib.metadata import version as installed_version
 from pathlib import Path
 from typing import Any
 
-from agent_knowledge_base.document import LINK_FIELDS
-from agent_knowledge_base.errors import ModelUnavailableError
-from agent_knowledge_base.resources import PROGRAM
+from takdiff.document import LINK_FIELDS
+from takdiff.errors import ModelUnavailableError
+from takdiff.resources import PROGRAM
 
 INDEX_FORMAT = 3
 TABLE = "chunks"

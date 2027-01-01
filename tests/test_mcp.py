@@ -9,8 +9,8 @@ from typing import Any
 
 import pytest
 
-from agent_knowledge_base import scaffold
-from agent_knowledge_base.document import Label
+from takdiff import scaffold
+from takdiff.document import Label
 from tests.decisions import NOTIFICATIONS
 from tests.kit import CONNECTION_FILE, KNOWLEDGE_REPOSITORY, PACKAGE, Workspace, answer, connection
 from tests.paths import SKILLS_ROOT
@@ -285,7 +285,7 @@ class TestTheCommand:
             "        if name.split('.')[0] == 'mcp':\n"
             "            raise ModuleNotFoundError(f'No module named {name!r}', name=name)\n"
             "sys.meta_path.insert(0, Hidden())\n"
-            "from agent_knowledge_base.cli import main\n"
+            "from takdiff.cli import main\n"
             "sys.exit(main(['mcp']))\n"
         )
 

@@ -10,9 +10,9 @@ from typing import Annotated, Any
 
 from pydantic import BaseModel, ConfigDict, StringConstraints, ValidationError
 
-from agent_knowledge_base import yamlio
-from agent_knowledge_base.config import Config, problems_of
-from agent_knowledge_base.errors import DocumentError
+from takdiff import yamlio
+from takdiff.config import Config, problems_of
+from takdiff.errors import DocumentError
 
 DELIMITER = "---"
 ID_HASH_LENGTH = 6

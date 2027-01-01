@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from agent_knowledge_base import document
-from agent_knowledge_base.errors import DocumentError
+from takdiff import document
+from takdiff.errors import DocumentError
 from tests.decisions import APPROVED_DECISION, SOURCE
 from tests.kit import COMMAND, Workspace, approved_hash
 from tests.paths import VECTORS_ROOT

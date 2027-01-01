@@ -15,14 +15,15 @@ from dataclasses import dataclass, replace
 from datetime import timedelta
 from pathlib import Path
 
-from agent_knowledge_base import pullrequests
-from agent_knowledge_base.config import Config
-from agent_knowledge_base.connection import DEFAULT_HOST, Knowledge
-from agent_knowledge_base.errors import IndexRefusedError
-from agent_knowledge_base.index import build
-from agent_knowledge_base.pullrequests import HostError
+from takdiff import pullrequests
+from takdiff.config import Config
+from takdiff.connection import DEFAULT_HOST, Knowledge
+from takdiff.errors import IndexRefusedError
+from takdiff.index import build
+from takdiff.pullrequests import HostError
+from takdiff.resources import PROGRAM
 
-INDEX_ARTIFACT = "agent-knowledge-base-index"
+INDEX_ARTIFACT = f"{PROGRAM}-index"
 KEPT_ARTIFACTS = 2
 # GitHub's largest page: fewer calls when artifacts of other branches have piled up.
 ARTIFACTS_PER_PAGE = 100

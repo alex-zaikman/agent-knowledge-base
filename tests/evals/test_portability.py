@@ -13,7 +13,7 @@ from tests.kit import COMMAND, KNOWLEDGE_REPOSITORY, REF_BRANCH, Workspace, publ
 
 pytestmark = pytest.mark.agent_eval
 
-SERVER = "agent-knowledge-base"
+SERVER = "takdiff"
 MCP_TOOLS = (f"mcp__{SERVER}__search", f"mcp__{SERVER}__get_document")
 
 
@@ -63,7 +63,7 @@ class TestMcpServer:
         before = workspace.remote_state()
 
         text = workspace.run_skill(
-            "How do we sign webhook calls, and why not mutual TLS? Use the agent-knowledge-base tools, "
+            "How do we sign webhook calls, and why not mutual TLS? Use the takdiff tools, "
             "and end with the full revision you searched.",
             allowed_tools=MCP_TOOLS,
             mcp_config=server_configuration(workspace),

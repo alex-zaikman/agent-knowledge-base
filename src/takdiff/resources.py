@@ -6,8 +6,7 @@ from importlib import resources
 from importlib.resources.abc import Traversable
 from string import Template
 
-PACKAGE = "agent_knowledge_base"
-DISTRIBUTION = "agent-knowledge-base"
+DISTRIBUTION = "takdiff"
 # The command carries the distribution's name.
 PROGRAM = DISTRIBUTION
 STARTER_DIRECTORY = "starter"
@@ -17,18 +16,18 @@ CALLER_WORKFLOW = "caller-workflow.yml"
 
 def starter_files() -> dict[str, str]:
     """Return the starter files by their path under `.knowledge/`."""
-    root = resources.files(PACKAGE) / STARTER_DIRECTORY
+    root = resources.files(__package__) / STARTER_DIRECTORY
     return dict(sorted(_walk(root, "")))
 
 
 def workflow_instructions() -> str:
-    return (resources.files(PACKAGE) / WORKFLOW_INSTRUCTIONS).read_text(encoding="utf-8")
+    return (resources.files(__package__) / WORKFLOW_INSTRUCTIONS).read_text(encoding="utf-8")
 
 
 def caller_workflow(repository: str, version: str) -> str:
     """Return the workflow a knowledge repository runs: a call to the index workflow of one toolkit release."""
-    template = Template((resources.files(PACKAGE) / CALLER_WORKFLOW).read_text(encoding="utf-8"))
-    return template.substitute(repository=repository, version=version)
+    template = Template((resources.files(__package__) / CALLER_WORKFLOW).read_text(encoding="utf-8"))
+    return template.substitute(repository=repository, version=version, program=PROGRAM)
 
 
 def _walk(directory: Traversable, prefix: str) -> list[tuple[str, str]]:

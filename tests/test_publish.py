@@ -289,7 +289,7 @@ class TestRefusals:
 
         assert incomplete.returncode == 2
         assert "--approved-hash, --source" in incomplete.stderr and "approved-text file" in incomplete.stderr
-        assert "usage: agent-knowledge-base publish" in incomplete.stderr
+        assert "usage: takdiff publish" in incomplete.stderr
 
     def test_a_denied_push_is_reported_and_no_other_strategy_is_tried(
         self, workspace: Workspace, approved_file: Path

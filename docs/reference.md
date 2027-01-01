@@ -2,7 +2,7 @@
 
 # Reference
 
-What the `agent-knowledge-base` command checks, stores, and reports. For a
+What the `takdiff` command checks, stores, and reports. For a
 first setup, start with the [setup guide](setup.md).
 
 **On this page**
@@ -153,16 +153,16 @@ variable wins over the connection file.
 
 | Variable | Sets | Default |
 | --- | --- | --- |
-| `AKB_REPOSITORY` | The knowledge repository | `repository` in `.knowledge.yaml` |
-| `AKB_PROJECT` | The project | `project` in `.knowledge.yaml` |
-| `AKB_REF` | The branch to read | `ref` in `.knowledge.yaml`, else the default branch |
-| `AKB_CACHE_DIR` | Where the clone, the index, and temporary worktrees are kept | `${XDG_CACHE_HOME:-$HOME/.cache}/agent-knowledge-base` |
-| `AKB_SEARCH_SCOPE` | `project` or `collection` | `search.scope` in the configuration |
-| `AKB_SEARCH_INCLUDE_RELATED` | `true` or `false` | `search.include_related` |
-| `AKB_SEARCH_MAX_RESULTS` | A whole number of 1 or more | `search.max_results` |
-| `AKB_EMBEDDING_MODEL` | `sentence-transformers/all-MiniLM-L6-v2`, or `hashed-words`, a word-hashing embedder for offline tests | `sentence-transformers/all-MiniLM-L6-v2` |
+| `TAKDIFF_REPOSITORY` | The knowledge repository | `repository` in `.knowledge.yaml` |
+| `TAKDIFF_PROJECT` | The project | `project` in `.knowledge.yaml` |
+| `TAKDIFF_REF` | The branch to read | `ref` in `.knowledge.yaml`, else the default branch |
+| `TAKDIFF_CACHE_DIR` | Where the clone, the index, and temporary worktrees are kept | `${XDG_CACHE_HOME:-$HOME/.cache}/takdiff` |
+| `TAKDIFF_SEARCH_SCOPE` | `project` or `collection` | `search.scope` in the configuration |
+| `TAKDIFF_SEARCH_INCLUDE_RELATED` | `true` or `false` | `search.include_related` |
+| `TAKDIFF_SEARCH_MAX_RESULTS` | A whole number of 1 or more | `search.max_results` |
+| `TAKDIFF_EMBEDDING_MODEL` | `sentence-transformers/all-MiniLM-L6-v2`, or `hashed-words`, a word-hashing embedder for offline tests | `sentence-transformers/all-MiniLM-L6-v2` |
 
-With `AKB_REPOSITORY` and `AKB_PROJECT` set, no connection file is needed.
+With `TAKDIFF_REPOSITORY` and `TAKDIFF_PROJECT` set, no connection file is needed.
 `build` needs only the repository. A wrong value stops the command and names
 the variable.
 
@@ -173,7 +173,7 @@ the variable.
 > the command can choose what to search, but not what is stored or how a
 > publication is reviewed.
 
-Run `agent-knowledge-base config` to see every value in effect and where it
+Run `takdiff config` to see every value in effect and where it
 comes from.
 
 Every command first fetches the ref branch and the `knowledge/*` branches,
@@ -194,7 +194,7 @@ command ends. The cache is disposable.
 
 `.knowledge/config.yaml` in the knowledge repository. This release supports
 schema version `1`. The models in
-[config.py](../src/agent_knowledge_base/config.py) define every field,
+[config.py](../src/takdiff/config.py) define every field,
 allowed value, and default.
 
 Everything except `version` is optional. A file with only `version: 1`
@@ -450,7 +450,7 @@ the knowledge repository's CI published, and brings that one up to the
 fetched commit instead. The [setup guide](setup.md#publish-the-search-index-from-ci)
 shows the workflow.
 
-- **Where.** The newest workflow artifact named `agent-knowledge-base-index`
+- **Where.** The newest workflow artifact named `takdiff-index`
   of a repository on `github.com`, read through `gh`.
 - **Trust.** Only an artifact that has not expired, from a run on the default
   branch of the repository itself. A branch or a fork cannot supply one.

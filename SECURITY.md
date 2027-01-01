@@ -3,17 +3,17 @@
 ## Supported versions
 
 Only the latest release of Takdiff gets security fixes. Releases are the `vMAJOR.MINOR.PATCH`
-tags on the [releases page](https://github.com/alex-zaikman/agent-knowledge-base/releases).
+tags on the [releases page](https://github.com/alex-zaikman/takdiff/releases).
 A fix ships in a new release, not as a change to an old one.
 
 ## Report a vulnerability
 
 Do not put details in a public issue. Report it privately through GitHub:
-<https://github.com/alex-zaikman/agent-knowledge-base/security/advisories/new>.
+<https://github.com/alex-zaikman/takdiff/security/advisories/new>.
 
 Include:
 
-- the version (`agent-knowledge-base --version`) and the affected file or command,
+- the version (`takdiff --version`) and the affected file or command,
 - the steps that show the problem,
 - what an attacker gains.
 
@@ -28,7 +28,7 @@ promise.
 
 ## Scope
 
-In scope is everything this repository distributes: the `agent-knowledge-base`
+In scope is everything this repository distributes: the `takdiff`
 command and its MCP server, the `knowledge-publish` and `knowledge-search`
 skills, the reusable index workflow, and the starter files `init` writes.
 

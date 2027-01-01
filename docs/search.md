@@ -61,7 +61,7 @@ Three limits are worth knowing before you rely on it:
 
 1. Collect questions from recent reviews and incidents: the places where a change broke, or nearly broke, something the team had agreed on.
 2. For each one, write down the decision and the constraint you expect an answer to cite.
-3. Check whether a search returns that decision. `agent-knowledge-base search "<question>" --brief` lists what matched.
+3. Check whether a search returns that decision. `takdiff search "<question>" --brief` lists what matched.
 4. Check, separately, whether the agent states the constraint correctly and says why it applies. Retrieval and a correct answer are different outcomes.
 5. To see whether the knowledge base repays its cost, run matched tasks with and without it and compare what the agent got wrong and what each run cost.
 

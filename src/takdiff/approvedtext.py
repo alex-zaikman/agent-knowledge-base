@@ -6,10 +6,11 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from agent_knowledge_base import document, sections
-from agent_knowledge_base.errors import ApprovedTextError
+from takdiff import document, sections
+from takdiff.errors import ApprovedTextError
+from takdiff.resources import PROGRAM
 
-TEMP_PREFIX = "agent-knowledge-base-"
+TEMP_PREFIX = f"{PROGRAM}-"
 TEMP_NAME = "text.md"
 
 
