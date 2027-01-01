@@ -1,17 +1,17 @@
-[![Takdiff](../assets/mark.svg)](../README.md) [Takdiff](../README.md) / [Setup](setup.md) · [Usage](usage.md) · [Search](search.md) · [Hosts](hosts.md) · [MCP](mcp.md) · [Reference](reference.md)
+[![](../assets/mark.svg) Takdiff](../README.md) / [Setup](setup.md) · [Usage](usage.md) · [Search](search.md) · [Hosts](hosts.md) · [MCP](mcp.md) · **Reference**
 
 # Reference
 
-What the `takdiff` command checks, stores, and reports. For a
-first setup, start with the [setup guide](setup.md).
+<img align="right" width="20%" src="../assets/avatars/archive-close.jpg" alt="A blueprint selected from the archive.">
 
-**On this page**
+Look up a Takdiff command, a configuration field, or a result label.
+For a first installation, follow the [setup guide](setup.md).
 
-- [Commands](#commands)
-- [Connection](#connection): `.knowledge.yaml` and environment variables
-- [Configuration](#configuration): `.knowledge/config.yaml`
-- [Documents](#documents): fields, the approved hash, IDs, and branches
-- [Results](#results): labels, ranking, the search result, and publication states
+- [Commands](#commands) and what they write
+- [Connection](#connection) through `.knowledge.yaml` and environment variables
+- [Configuration](#configuration) in `.knowledge/config.yaml`
+- [Documents](#documents), including IDs, branches, and the approved hash
+- [Results](#results), including labels, ranking, and publication states
 
 ## Commands
 

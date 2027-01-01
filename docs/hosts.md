@@ -1,10 +1,11 @@
-[![Takdiff](../assets/mark.svg)](../README.md) [Takdiff](../README.md) / [Setup](setup.md) · [Usage](usage.md) · [Search](search.md) · [Hosts](hosts.md) · [MCP](mcp.md) · [Reference](reference.md)
+[![](../assets/mark.svg) Takdiff](../README.md) / [Setup](setup.md) · [Usage](usage.md) · [Search](search.md) · **Hosts** · [MCP](mcp.md) · [Reference](reference.md)
 
 # Hosts
 
-How Codex, Claude Code, and Cursor find the two skills and the MCP server, and
-a record of what was checked on each. Install and connection steps are in the
-[setup guide](setup.md); the server itself is described in
+<img align="right" width="20%" src="../assets/avatars/drafting-close.jpg" alt="A pencil poised over a floor plan.">
+
+Connect Codex, Claude Code, or Cursor to Takdiff. [Install the skills](setup.md#3-connect-a-coding-repository)
+to publish and search decisions. For read-only access, configure the
 [MCP server](mcp.md).
 
 **On this page**

@@ -1,11 +1,16 @@
-[![Takdiff](../assets/mark.svg)](../README.md) [Takdiff](../README.md) / [Setup](setup.md) · [Usage](usage.md) · [Search](search.md) · [Hosts](hosts.md) · [MCP](mcp.md) · [Reference](reference.md)
+[![](../assets/mark.svg) Takdiff](../README.md) / [Setup](setup.md) · [Usage](usage.md) · [Search](search.md) · [Hosts](hosts.md) · **MCP** · [Reference](reference.md)
 
 # MCP server
 
-`takdiff mcp` serves search and retrieval to an
-[MCP](https://modelcontextprotocol.io/) client, over standard input and output.
-It is a second front end on the same engine as the command: the same search,
-the same labels, the same refusals.
+<picture>
+  <source media="(prefers-reduced-motion: no-preference)" srcset="../assets/avatars/file.gif">
+  <img align="right" width="20%" src="../assets/avatars/file.jpg" alt="A mechanical arm lifts a blueprint.">
+</picture>
+
+Give an [MCP](https://modelcontextprotocol.io/) client read-only access to
+Takdiff over standard input and output. Use `search` to find a decision and
+`get_document` to read it at the revision you found. Both tools use the
+same engine, labels, and checks as the CLI.
 
 **On this page**
 

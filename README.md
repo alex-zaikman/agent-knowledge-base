@@ -1,4 +1,4 @@
-# <picture><source media="(prefers-reduced-motion: no-preference)" srcset="assets/banners/comic.gif"><img alt="Takdiff" src="assets/banners/comic.jpg"></picture>
+# <picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="assets/banners/retrieve.gif"><source media="(prefers-color-scheme: dark)" srcset="assets/banners/retrieve.jpg"><source media="(prefers-reduced-motion: no-preference)" srcset="assets/banners/comic.gif"><img alt="Takdiff" src="assets/banners/comic.jpg"></picture>
 
 [![Build and tests](https://img.shields.io/github/actions/workflow/status/alex-zaikman/takdiff/ci.yml?branch=main&label=build%20%26%20tests)](https://github.com/alex-zaikman/takdiff/actions/workflows/ci.yml)
 [![Model tests](https://github.com/alex-zaikman/takdiff/actions/workflows/model.yml/badge.svg?branch=main)](https://github.com/alex-zaikman/takdiff/actions/workflows/model.yml)
@@ -6,21 +6,21 @@
 
 **Record the decision. Cite it in the next change.**
 
-Takdiff keeps your team’s approved decisions in Git. Each one says what you chose, what you ruled out, and what the next change must preserve. Before your coding agent proposes a change, it can find the decision and cite the exact revision it read.
+Takdiff keeps your team’s approved decisions in Git. Before your coding agent proposes a change, it can look up what you chose, why you ruled out the alternatives, and which constraints still apply. Each citation points to the exact revision the agent read.
 
-[Get started](docs/setup.md) · [Try the prompts](docs/usage.md) · [Connect via MCP](docs/mcp.md) · [Releases](CHANGELOG.md)
+**[Get started](docs/setup.md)** · [Try the prompts](docs/usage.md) · [Connect your agent](docs/hosts.md) · [MCP server](docs/mcp.md) · [CLI reference](docs/reference.md) · [Releases](CHANGELOG.md)
 
 ## Should we add a retry?
 
-An agent is asked to make status notifications more reliable. A failed delivery is logged and dropped, and a retry queue looks like the obvious fix. Before it plans the change, it searches the decisions.
+A status notification fails. The sender logs the failure and drops the message. Before adding a retry queue, ask your agent to check the team’s decisions.
 
 ```text
 /knowledge-search We plan to retry failed status notifications. Which decisions apply?
 ```
 
-> **Example answer**
+> **No. A retry could show stale status.** A delayed notification can arrive after a newer one. The console already checks task state every ten seconds.
 >
-> One constraint applies. Status notifications are best effort: a failed delivery is logged and dropped, and is never retried. A retry queue was rejected, because a retried notification can arrive after a newer one and show a stale state. What must stay true: every dropped delivery is logged at warning level with its delivery identifier.
+> Log each dropped notification at warning level with its delivery identifier. A notification must never delay an agent turn.
 >
 > ```text
 > Revision searched: 4f2a9c1e… (main)
@@ -29,11 +29,13 @@ An agent is asked to make status notifications more reliable. A failed delivery 
 > - [current] DECISION-20261102-f34cd1, "Constraints": https://github.com/your-org/your-knowledge/blob/4f2a9c1e…/decisions/DECISION-20261102-f34cd1.md#constraints
 > ```
 
-The agent then plans around the decision, or the developer decides to replace it. The example comes from the [sample collection](tests/sample_collection/README.md) the tests use.
+[Read the sample decision](tests/sample_collection/decisions/DECISION-20261102-f34cd1.md#constraints) or [try a search](docs/usage.md#ask-what-was-decided) in your own repository.
 
 ## How it works
 
-A plan lives in its ticket. A reviewer [records approval](docs/setup.md#4-publish-a-first-decision) of the plan's constraints or the entire standalone decision on the knowledge repository's protected default branch. The agent shows the decision for confirmation. The command checks it against that independent record before opening a pull request.
+A reviewer [records approval](docs/setup.md#4-publish-a-first-decision) on the knowledge repository’s protected default branch. For a plan, the reviewer approves the constraints and the plan stays in its ticket. For a standalone decision, the reviewer approves the full text.
+
+The agent shows you the draft. Once you confirm it, Takdiff checks it against the reviewer’s record before opening a pull request.
 
 <!-- diagram: how-it-works | An approved plan becomes a short decision that the developer confirms and the team reviews in Git. Before a later change, the agent searches the decisions and cites the one that applies at its revision. -->
 ```mermaid
@@ -51,9 +53,9 @@ flowchart LR
 
 ## When the agent uses it
 
-`init` adds a short section to your agent instructions. It ties a search to what a change does, not to what the task is called: the agent searches once before planning a change that alters behavior others rely on, and runs no search for a change that leaves behavior as it is. It publishes when you approve a plan, checks the decisions a plan cites before implementing it, and searches when a review disputes a design choice. [The moments](docs/setup.md#5-the-moments) has the text.
+When you connect a repository, Takdiff adds [four instructions](docs/setup.md#5-the-moments) for your agent. Before planning a change, it searches once if the change affects behavior others rely on. It also drafts a decision when you approve a plan, checks citations before implementation, and searches when a reviewer questions a design choice.
 
-You can also ask at any time. In Claude Code and Cursor, use the slash commands below. In the Codex CLI or IDE extension, use `$knowledge-search` and `$knowledge-publish`. [Day-to-day use](docs/usage.md) has more prompts.
+You can also ask directly. Claude Code and Cursor use the slash commands below. In the Codex CLI or IDE extension, use `$knowledge-search` and `$knowledge-publish`. [See more prompts](docs/usage.md).
 
 | When | Ask your agent |
 | --- | --- |

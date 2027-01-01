@@ -1,3 +1,5 @@
+[![](mark.svg) Takdiff](../README.md) / [Contributing](../CONTRIBUTING.md) · **Artwork** · [Changelog](../CHANGELOG.md) · [Security](../SECURITY.md)
+
 # Takdiff artwork and writing guide
 
 <picture>
@@ -11,7 +13,9 @@ The drafter decides what belongs on the card. The mechanical arm finds it again.
 
 ## Banners
 
-Use the comic strip at the top of the README. The pencil draws the underline between the two original scenes. The still frame keeps the underline in place.
+The [README](../README.md) uses the comic strip in light mode and the retrieval scene in dark mode. The [setup guide](../docs/setup.md) opens with the blueprint. The [search guide](../docs/search.md) uses retrieval.
+
+Pair each GIF with its matching JPEG. Show the animation only when the reader has no preference for reduced motion. Keep the page title and instructions in Markdown so they work without images.
 
 | Banner | Size | Animation | Still |
 | --- | --- | --- | --- |
@@ -30,6 +34,8 @@ Use the comic strip at the top of the README. The pencil draws the underline bet
 </picture>
 
 ## Avatars
+
+Use the desk for [host setup](../docs/hosts.md) and [contributing](../CONTRIBUTING.md), the drawer for the [reference](../docs/reference.md), and the animated card for the [MCP server](../docs/mcp.md).
 
 The full scenes keep the entire original illustration between two halftone strips. The close crops fill the square. All four are 768 × 768.
 
@@ -57,6 +63,8 @@ The full scenes keep the entire original illustration between two halftone strip
 | ![A drafter checks a plan.](drafting.jpg) | ![A mechanical arm selects a card.](archive.jpg) |
 | Use the desk for planning, review, and approval. | Use the drawer for search, retrieval, and citations. |
 
+In [Day-to-day use](../docs/usage.md), the two illustrations link to the corresponding prompts.
+
 Use the ![Takdiff](mark.svg) [index card mark](mark.svg) for compact navigation. Place the black wordmark on yellow or cream.
 
 ## Print palette
@@ -78,4 +86,4 @@ Use **Takdiff** in prose and `takdiff` in install commands and terminal examples
 >
 > No. A retry can arrive after a newer notification and show stale status. Log the dropped delivery with its identifier.
 
-The repository README shows the full citation under “Should we add a retry?”
+[Should we add a retry?](../README.md#should-we-add-a-retry) shows the full citation.
