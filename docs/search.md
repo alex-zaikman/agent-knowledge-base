@@ -17,20 +17,7 @@ a local index. For a question in plain language, it combines keyword and
 vector results from LanceDB. A `--term` lookup on its own uses keywords only.
 The index ranks the matches. Takdiff reads the text you cite directly from Git.
 
-```mermaid
-flowchart LR
-    A("Knowledge repository") --> B("Fetch branches") --> C("Read and cite")
-    D("CI index<br/>(optional)") -.-> E("Update index") --> F("Rank documents")
-    B --> E
-    F --> C
-    class A,D start
-    class B,E action
-    class C,F result
-    classDef start fill:#ffda00,stroke:#100e09,color:#100e09,stroke-width:2px
-    classDef action fill:#ffefc4,stroke:#100e09,color:#100e09,stroke-width:2px
-    classDef result fill:#173788,stroke:#100e09,color:#ffffff,stroke-width:2px
-    linkStyle default stroke:#967427,stroke-width:2px
-```
+![Fetch branches from the knowledge repository. Update the index, optionally starting from a CI index, then rank matches. Read the matched text from Git and cite its revision.](images/search.svg)
 
 Only the document types the knowledge repository's configuration defines are indexed, listed, and read. A file in any other directory is not part of the knowledge.
 

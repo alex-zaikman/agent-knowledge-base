@@ -37,19 +37,7 @@ A reviewer [records approval](docs/setup.md#4-publish-a-first-decision) on the k
 
 The agent shows you the draft. Once you confirm it, Takdiff checks it against the reviewer’s record before opening a pull request.
 
-<!-- diagram: how-it-works | An approved plan becomes a short decision that the developer confirms and the team reviews in Git. Before a later change, the agent searches the decisions and cites the one that applies at its revision. -->
-```mermaid
-flowchart LR
-    A("Approve a plan") --> B("Confirm the drafted decision") --> C("Review and merge in Git")
-    D("Plan a change") --> E("Search the decisions") --> F("Cite the revision")
-    class A,D start
-    class B,E action
-    class C,F result
-    classDef start fill:#ffda00,stroke:#100e09,color:#100e09,stroke-width:2px
-    classDef action fill:#ffefc4,stroke:#100e09,color:#100e09,stroke-width:2px
-    classDef result fill:#173788,stroke:#100e09,color:#ffffff,stroke-width:2px
-    linkStyle default stroke:#967427,stroke-width:2px
-```
+![Approve a plan, confirm the draft, then review and merge in Git. When planning a change, search the decisions and cite the revision you read.](docs/images/how-it-works.svg)
 
 ## When the agent uses it
 

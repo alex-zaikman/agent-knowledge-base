@@ -79,10 +79,10 @@ path = "README.md"
 pattern = '> \[!NOTE\]\n'
 replacement = ""
 
-# PyPI draws no Mermaid diagram, so it shows the picture `just diagrams` drew of each one.
+# Point diagram images at the raw file in this release.
 [[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
-pattern = '(?s)<!-- diagram: (\S+) \| (.+?) -->\n```mermaid\n.*?\n```\n'
-replacement = '![\2](https://raw.githubusercontent.com/alex-zaikman/takdiff/v$HFPR_VERSION/docs/images/\1.png)\n'
+pattern = '!\[([^\]]*)\]\((docs/images/[^)]+)\)'
+replacement = '![\1](https://raw.githubusercontent.com/alex-zaikman/takdiff/v$HFPR_VERSION/\2)'
 
 # Show the banner's still frame on PyPI.
 [[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
