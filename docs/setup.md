@@ -51,7 +51,7 @@ container image or before going offline.
 Install the command once on each machine:
 
 ```sh
-uv tool install "takdiff==0.6.1"
+uv tool install "takdiff==0.7.0"
 ```
 
 Check that it works:
@@ -64,8 +64,8 @@ Other ways to install the same release:
 
 | To | Run |
 | --- | --- |
-| Add the [MCP server](mcp.md) | `uv tool install --force "takdiff[mcp]==0.6.1"` |
-| Install with pip, in an environment you manage | `pip install "takdiff==0.6.1"` |
+| Add the [MCP server](mcp.md) | `uv tool install --force "takdiff[mcp]==0.7.0"` |
+| Install with pip, in an environment you manage | `pip install "takdiff==0.7.0"` |
 | Install a commit that is not released | `uv tool install --force "takdiff @ git+https://github.com/alex-zaikman/takdiff@<commit ID>"` |
 
 Check [PyPI](https://pypi.org/project/takdiff/) for published versions.
@@ -96,11 +96,11 @@ When moving from `agent-knowledge-base` to Takdiff, keep `.knowledge.yaml`,
    job together. Keep your branch filters and permissions. The two lines are
 
    ```yaml
-   run: uvx --no-config --from "takdiff==0.6.1" takdiff verify-approvals --base "$BASE"
+   run: uvx --no-config --from "takdiff==0.7.0" takdiff verify-approvals --base "$BASE"
    ```
 
    ```yaml
-   uses: alex-zaikman/takdiff/.github/workflows/knowledge-index.yml@v0.6.1
+   uses: alex-zaikman/takdiff/.github/workflows/knowledge-index.yml@v0.7.0
    ```
 
 4. Reinstall both skills using [step 3](#3-connect-a-coding-repository).
@@ -158,7 +158,7 @@ takdiff init --repository your-org/your-knowledge --project your-app
 ```
 
 ```sh
-DISABLE_TELEMETRY=1 npx skills@1.10.1 add alex-zaikman/takdiff@v0.6.1 --skill knowledge-publish --skill knowledge-search -a claude-code -a universal -y
+DISABLE_TELEMETRY=1 npx skills@1.10.1 add alex-zaikman/takdiff@v0.7.0 --skill knowledge-publish --skill knowledge-search -a claude-code -a universal -y
 ```
 
 Together they add:
@@ -202,7 +202,7 @@ hash. To require a second approval, [enable independent review](#require-indepen
 before publishing.
 
 > [!IMPORTANT]
-> Takdiff 0.6.1 requires a separate record. To preserve that policy when
+> Takdiff 0.5 and 0.6 require a separate record. To preserve that policy when
 > upgrading, set `publish.require_independent_approval: true` first.
 > Update the publishing CLI and the knowledge workflow together. An older
 > verifier will still reject decisions without a separate record.

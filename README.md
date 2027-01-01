@@ -57,7 +57,7 @@ Install Takdiff on Linux or Apple silicon Macs. You need Git, Python 3.11 to 3.1
 Already using `agent-knowledge-base`? [Upgrade to Takdiff](docs/setup.md#upgrade-to-takdiff).
 
 ```sh
-uv tool install "takdiff==0.6.1"
+uv tool install "takdiff==0.7.0"
 ```
 
 1. [Create a knowledge repository](docs/setup.md#2-create-a-knowledge-repository): a Git repository of its own, set up with `takdiff init`.
