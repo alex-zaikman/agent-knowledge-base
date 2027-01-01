@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 414" width="1080" height="621" role="img" aria-labelledby="title desc">
+  <title id="title">How Takdiff finds and cites a decision</title>
+  <desc id="desc">Fetch branches from the knowledge repository. Update the local index, optionally starting with a CI index, and rank matches. Read the matched text from Git and cite its revision.</desc>
+  <style>
+    text { font: italic 800 35px Arial, Helvetica, sans-serif; letter-spacing: -1px; text-anchor: middle; fill: #100e09 }
+    .result text { fill: white }
+    .icon { stroke: #100e09; stroke-width: 4; stroke-linejoin: round; stroke-linecap: round; fill: #ffefc4 }
+    .ink { fill: #100e09 }
+    .blue { fill: #173788 }
+    .yellow { fill: #ffda00 }
+  </style>
+  <defs>
+    <pattern id="dots" width="8" height="8" patternUnits="userSpaceOnUse">
+      <path class="ink" d="M2 0 4 2 2 4 0 2ZM6 4 8 6 6 8 4 6Z"/>
+    </pattern>
+    <pattern id="grid" width="16" height="16" patternUnits="userSpaceOnUse">
+      <path fill="none" stroke="#fff" opacity=".15" d="M0 16V0H16"/>
+    </pattern>
+    <g id="card">
+      <rect class="ink" x="-91" y="-78" width="194" height="164" rx="6"/>
+      <rect x="-97" y="-84" width="194" height="164" rx="6" stroke="#100e09" stroke-width="4"/>
+    </g>
+    <g id="answer">
+      <use href="#card" class="blue"/>
+      <rect x="-95" y="-82" width="190" height="160" rx="4" fill="url(#grid)"/>
+    </g>
+    <path id="arrow" class="ink" d="M-15-5H-2V-15L16 0-2 15V5H-15Z"/>
+  </defs>
+
+  <rect width="720" height="414" class="yellow"/>
+  <path fill="url(#dots)" d="M0 0H325L0 150ZM720 414H395L720 264ZM0 414V356L136 414ZM720 0V58L584 0Z"/>
+  <rect x="2" y="2" width="716" height="410" stroke="#100e09" stroke-width="4" fill="none"/>
+
+  <!-- Git supplies the text and revision. -->
+  <g transform="translate(118 102)">
+    <use href="#card" fill="#ffefc4"/>
+    <g class="icon" transform="translate(0 -40) scale(.92) rotate(-6)">
+      <path class="yellow" d="M-41-26H-9L0-16H40V27H-41Z"/>
+      <path fill="white" d="M-30-9H29V19H-30Z"/>
+      <path class="blue" d="M-42-1H42L35 30H-35Z"/>
+      <path d="M-13 7H13V17H-13Z"/>
+    </g>
+    <text y="28"><tspan font-size="32">Knowledge</tspan><tspan x="0" dy="35">repo</tspan></text>
+  </g>
+  <use href="#arrow" x="242" y="102"/>
+  <g transform="translate(360 102)">
+    <use href="#card" fill="#ffefc4"/>
+    <g class="icon" transform="translate(0 -40) scale(.92)">
+      <path fill="none" stroke-width="7" d="M-27-22V22M0-22C0 5-27-10-27 22"/>
+      <circle cx="-27" cy="-22" r="9" fill="white"/>
+      <circle cx="0" cy="-22" r="9" fill="white"/>
+      <circle cx="-27" cy="22" r="10" class="blue"/>
+      <path class="yellow" d="M19-18H35V6H46L27 29 8 6H19Z"/>
+    </g>
+    <text y="28">Fetch<tspan x="0" dy="35">branches</tspan></text>
+  </g>
+  <use href="#arrow" x="484" y="102"/>
+  <g class="result" transform="translate(602 102)">
+    <use href="#answer"/>
+    <g class="icon" transform="translate(0 -40) scale(.92) rotate(-6)">
+      <path d="M-39-26Q-18-31 0-21Q18-31 39-26V27Q18 22 0 32Q-18 22-39 27Z"/>
+      <path d="M0-21V32"/>
+      <path fill="none" stroke="#173788" d="m-29-12 18 3m-18 7 18 3m-18 7 12 2"/>
+      <path class="yellow" d="M11-26V7L20-2 29 4V-28Z"/>
+      <path stroke="#ffda00" d="m45-19 9-7m-8 17h12"/>
+    </g>
+    <text y="28"><tspan font-size="32">Read &amp; cite</tspan><tspan x="0" dy="35">from Git</tspan></text>
+  </g>
+
+  <!-- The index ranks matches. -->
+  <use href="#arrow" transform="translate(360 207) rotate(90)"/>
+  <use href="#arrow" transform="translate(602 207) rotate(-90)"/>
+  <g transform="translate(118 312)">
+    <use href="#card" fill="#ffefc4"/>
+    <g class="icon" transform="translate(0 -40) scale(.92)">
+      <path fill="white" d="M-25 14C-51 14-49-19-25-18C-15-46 20-39 23-15C47-18 51 14 28 14Z"/>
+      <path class="yellow" d="M-9-9H9V9H21L0 34-21 9H-9Z"/>
+      <path stroke="#173788" fill="none" d="M-15-18Q-12-25-6-25"/>
+    </g>
+    <text y="28">CI index<tspan x="0" dy="35">(optional)</tspan></text>
+  </g>
+  <path class="ink" d="M227 307H233V317H227ZM237 307H242V317H237ZM246 297 260 312 246 327Z"/>
+  <g transform="translate(360 312)">
+    <use href="#card" fill="#ffefc4"/>
+    <g class="icon" transform="translate(0 -40) scale(.92)">
+      <path class="blue" d="M-37-21V18C-37 36 23 36 23 18V-21Z"/>
+      <path stroke="white" stroke-width="3" fill="none" d="M-32-4C-24 5 10 5 18-4M-32 10C-24 19 10 19 18 10"/>
+      <ellipse cx="-7" cy="-21" rx="30" ry="11" fill="white"/>
+      <circle cx="23" cy="13" r="20" class="yellow"/>
+      <path d="M13 13H33M23 3V23"/>
+    </g>
+    <text y="28">Update<tspan x="0" dy="35">index</tspan></text>
+  </g>
+  <use href="#arrow" x="484" y="312"/>
+  <g transform="translate(602 312)">
+    <use href="#card" fill="#ffefc4"/>
+    <g class="icon" transform="translate(0 -40) scale(.92) rotate(-5)">
+      <path class="yellow" d="M-21-30H42V-16H-21Z"/>
+      <path class="blue" d="M-21-7H23V7H-21ZM-21 16H5V30H-21Z"/>
+      <path stroke-width="10" d="M-36-23h0M-36 0h0M-36 23h0"/>
+    </g>
+    <text y="28">Rank<tspan x="0" dy="35">matches</tspan></text>
+  </g>
+</svg>

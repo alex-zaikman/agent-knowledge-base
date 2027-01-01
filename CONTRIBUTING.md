@@ -47,15 +47,16 @@ You need Git, Python 3.11 or later, [uv](https://docs.astral.sh/uv/), and
 ```sh
 just check        # lint, format check, and the deterministic tests
 just ci           # what CI runs: check, build, and lint the workflows and the documents
-just diagrams     # after changing the diagram in the README: draw its picture again (needs Node.js)
 just test-model   # search with the real embedding model; downloads it once
 just test-agent   # paid tests that run a real agent; needs the Claude Code CLI
 ```
 
 `just ci` never runs a paid recipe. `just docs-check`, which it includes,
-checks that every relative link in the Markdown resolves, that the README's
-diagram has a current picture, and that the repository has no `plans/` or
-`examples/` folder.
+checks relative Markdown links and rejects root `plans/` and `examples/` folders.
+
+Edit the [workflow](docs/images/how-it-works.svg) and [search](docs/images/search.svg)
+diagrams directly as SVG. Check the labels at phone width and keep the
+Markdown alt text in sync with the steps.
 
 Code and tests follow the `code-conventions` and `test-conventions` skills, and
 `plan-issue` turns an issue into a plan. They come from

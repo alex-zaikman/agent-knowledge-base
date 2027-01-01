@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 414" width="1080" height="621" role="img" aria-labelledby="title desc">
+  <title id="title">Record a decision and cite it in a later change</title>
+  <desc id="desc">Approve the plan, confirm the draft, then review and merge in Git. When planning a change, search the decisions and cite the revision you read.</desc>
+  <style>
+    text { font: italic 800 35px Arial, Helvetica, sans-serif; letter-spacing: -1px; text-anchor: middle; fill: #100e09 }
+    .result text { fill: white }
+    .icon { stroke: #100e09; stroke-width: 4; stroke-linejoin: round; stroke-linecap: round; fill: #ffefc4 }
+    .ink { fill: #100e09 }
+    .blue { fill: #173788 }
+    .yellow { fill: #ffda00 }
+  </style>
+  <defs>
+    <pattern id="dots" width="8" height="8" patternUnits="userSpaceOnUse">
+      <path class="ink" d="M2 0 4 2 2 4 0 2ZM6 4 8 6 6 8 4 6Z"/>
+    </pattern>
+    <pattern id="grid" width="16" height="16" patternUnits="userSpaceOnUse">
+      <path fill="none" stroke="#fff" opacity=".15" d="M0 16V0H16"/>
+    </pattern>
+    <g id="card">
+      <rect class="ink" x="-91" y="-78" width="194" height="164" rx="6"/>
+      <rect x="-97" y="-84" width="194" height="164" rx="6" stroke="#100e09" stroke-width="4"/>
+    </g>
+    <g id="answer">
+      <use href="#card" class="blue"/>
+      <rect x="-95" y="-82" width="190" height="160" rx="4" fill="url(#grid)"/>
+    </g>
+    <path id="arrow" class="ink" d="M-15-5H-2V-15L16 0-2 15V5H-15Z"/>
+  </defs>
+
+  <rect width="720" height="414" class="yellow"/>
+  <path fill="url(#dots)" d="M0 0H325L0 150ZM720 414H395L720 264ZM0 414V356L136 414ZM720 0V58L584 0Z"/>
+  <rect x="2" y="2" width="716" height="410" stroke="#100e09" stroke-width="4" fill="none"/>
+
+  <!-- Record a decision. -->
+  <g transform="translate(118 102)">
+    <use href="#card" fill="#ffefc4"/>
+    <g class="icon" transform="translate(0 -40) scale(.92) rotate(-8)">
+      <rect x="-30" y="-32" width="51" height="63" fill="white"/>
+      <path stroke="#173788" d="M-20-20H9M-20-10H3M-20 0H-10M-20 10H-13"/>
+      <circle cx="16" cy="12" r="22" class="yellow"/>
+      <path fill="none" stroke-width="6" d="m5 11 8 8 15-16"/>
+      <path d="m31-13 6-8m1 13 11-3"/>
+    </g>
+    <text y="28">Approve<tspan x="0" dy="35">a plan</tspan></text>
+  </g>
+  <use href="#arrow" x="242" y="102"/>
+  <g transform="translate(360 102)">
+    <use href="#card" fill="#ffefc4"/>
+    <g class="icon" transform="translate(0 -40) scale(.92)">
+      <path fill="white" d="M-39-24H3L23-4V29H-39Z"/>
+      <path class="yellow" d="M3-24V-4H23Z"/>
+      <path stroke="#173788" d="M-29-12H-8M-29-2H-15M-29 17H-19"/>
+      <g transform="rotate(-43 12 0)">
+        <path class="yellow" d="M-10-9H44V9H-10Z"/>
+        <path d="M-10-9-28 0-10 9ZM34-9V9"/>
+        <path class="ink" d="m-25 0 5-2v4Z"/>
+      </g>
+    </g>
+    <text y="28">Confirm<tspan x="0" dy="35">the draft</tspan></text>
+  </g>
+  <use href="#arrow" x="484" y="102"/>
+  <g class="result" transform="translate(602 102)">
+    <use href="#answer"/>
+    <g class="icon" transform="translate(0 -40) scale(.92)">
+      <path stroke-width="13" fill="none" d="M-23-24V24M22-22C22 10-23-8-23 24"/>
+      <path stroke="#ffda00" stroke-width="6" fill="none" d="M-23-24V24M22-22C22 10-23-8-23 24"/>
+      <circle cx="-23" cy="-23" r="10"/>
+      <circle cx="22" cy="-22" r="10"/>
+      <circle cx="-23" cy="23" r="11" class="yellow"/>
+      <path stroke="white" d="m-4 20 9-4m-11 12 8 3"/>
+    </g>
+    <text y="28">Review<tspan x="0" dy="35">&amp; merge</tspan></text>
+  </g>
+
+  <!-- Use it in the next change. -->
+  <g transform="translate(118 312)">
+    <use href="#card" fill="#ffefc4"/>
+    <g class="icon" transform="translate(0 -40) scale(.92) rotate(8)">
+      <path class="blue" d="M-41-26H27V28H-41Z"/>
+      <path fill="none" stroke="white" stroke-width="3" d="M-31-16H17V17H-31ZM-12-16V3M-31 4H-21M-3-2H17"/>
+      <path d="M26-26Q41-36 41-24V27Q40 19 26 28ZM-41 28Q-47 37-33 35H32Q41 35 41 27Q38 18 26 28Z"/>
+      <path stroke="#173788" d="M33-17V9"/>
+    </g>
+    <text y="28">Plan a<tspan x="0" dy="35">change</tspan></text>
+  </g>
+  <use href="#arrow" x="242" y="312"/>
+  <g transform="translate(360 312)">
+    <use href="#card" fill="#ffefc4"/>
+    <g class="icon" transform="translate(0 -40) scale(.92)">
+      <path class="yellow" d="m5 10 10-10 26 24-11 11Z"/>
+      <circle cx="-9" cy="-8" r="28" class="blue"/>
+      <circle cx="-9" cy="-8" r="20" fill="white"/>
+      <path stroke="#173788" d="M-19-14H1M-19-6H1M-19 2H-8"/>
+      <path d="m22-19 9-6m-7 15h12"/>
+    </g>
+    <text y="28">Search<tspan x="0" dy="35">decisions</tspan></text>
+  </g>
+  <use href="#arrow" x="484" y="312"/>
+  <g class="result" transform="translate(602 312)">
+    <use href="#answer"/>
+    <g class="icon" transform="translate(0 -40) scale(.92) rotate(-6)">
+      <path d="M-39-28H39V20H-9L-27 34V20H-39Z"/>
+      <path class="ink" stroke="none" d="M-23-17H-4V0L-16 12H-24L-16 0H-23ZM5-17H24V0L12 12H4L12 0H5Z"/>
+      <path stroke="#ffda00" d="m47-13 9-5m-9 15 12 2"/>
+    </g>
+    <text y="28">Cite the<tspan x="0" dy="35">revision</tspan></text>
+  </g>
+</svg>
