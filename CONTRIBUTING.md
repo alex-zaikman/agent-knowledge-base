@@ -64,15 +64,23 @@ Edit the [workflow](docs/images/how-it-works.svg) and [search](docs/images/searc
 diagrams directly as SVG. Check the labels at phone width and keep the
 Markdown alt text in sync with the steps.
 
-Code and tests follow the `code-conventions` and `test-conventions` skills, and
-`plan-issue` turns an issue into a plan. They come from
-[alex-zaikman/skills](https://github.com/alex-zaikman/skills) and are
-committed under `.agents/skills/`, so a clone already has them.
-[skills-lock.json](skills-lock.json) pins them.
+Every clone includes the development skills from
+[alex-zaikman/skills](https://github.com/alex-zaikman/skills) in
+[`.agents/skills/`](.agents/skills/). Claude Code uses the links in
+`.claude/skills/`. [skills-lock.json](skills-lock.json) pins each skill.
+Use `plan-issue` to plan a change, `code-conventions` and `test-conventions`
+to implement it, and `pr-review` to review the pull request.
+
+The [weekly workflow](.github/workflows/update-skills.yml) runs every Monday
+at 07:37 UTC and can also run manually. When the skills change, it opens or
+updates one pull request. Review the changes and select **Approve workflows
+to run** to start CI.
+
+You can also restore or update the skills locally with Node.js 24 and npm.
 
 ```sh
-npx skills@1.10.1 install    # restore them from skills-lock.json
-npx skills@1.10.1 update -p  # move the project's copies forward
+npx skills@1.10.1 install -a claude-code -a universal -y  # restore the pinned skills and links
+just update-skills                                       # also pick up new skills
 ```
 
 ### The paid tests
