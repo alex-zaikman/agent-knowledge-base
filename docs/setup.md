@@ -51,7 +51,7 @@ container image or before going offline.
 Install the command once on each machine:
 
 ```sh
-uv tool install "takdiff==0.6.0"
+uv tool install "takdiff==0.6.1"
 ```
 
 Check that it works:
@@ -64,8 +64,8 @@ Other ways to install the same release:
 
 | To | Run |
 | --- | --- |
-| Add the [MCP server](mcp.md) | `uv tool install --force "takdiff[mcp]==0.6.0"` |
-| Install with pip, in an environment you manage | `pip install "takdiff==0.6.0"` |
+| Add the [MCP server](mcp.md) | `uv tool install --force "takdiff[mcp]==0.6.1"` |
+| Install with pip, in an environment you manage | `pip install "takdiff==0.6.1"` |
 | Install a commit that is not released | `uv tool install --force "takdiff @ git+https://github.com/alex-zaikman/takdiff@<commit ID>"` |
 
 Check [PyPI](https://pypi.org/project/takdiff/) for published versions.
@@ -96,11 +96,11 @@ When moving from `agent-knowledge-base` to Takdiff, keep `.knowledge.yaml`,
    job together. Keep your branch filters and permissions. The two lines are
 
    ```yaml
-   run: uvx --no-config --from "takdiff==0.6.0" takdiff verify-approvals --base "$BASE"
+   run: uvx --no-config --from "takdiff==0.6.1" takdiff verify-approvals --base "$BASE"
    ```
 
    ```yaml
-   uses: alex-zaikman/takdiff/.github/workflows/knowledge-index.yml@v0.6.0
+   uses: alex-zaikman/takdiff/.github/workflows/knowledge-index.yml@v0.6.1
    ```
 
 4. Reinstall both skills using [step 3](#3-connect-a-coding-repository).
@@ -158,7 +158,7 @@ takdiff init --repository your-org/your-knowledge --project your-app
 ```
 
 ```sh
-DISABLE_TELEMETRY=1 npx skills@1.10.1 add alex-zaikman/takdiff@v0.6.0 --skill knowledge-publish --skill knowledge-search -a claude-code -a universal -y
+DISABLE_TELEMETRY=1 npx skills@1.10.1 add alex-zaikman/takdiff@v0.6.1 --skill knowledge-publish --skill knowledge-search -a claude-code -a universal -y
 ```
 
 Together they add:

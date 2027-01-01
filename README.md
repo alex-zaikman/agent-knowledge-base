@@ -57,7 +57,7 @@ Install Takdiff on Linux or Apple silicon Macs. You need Git, Python 3.11 to 3.1
 Already using `agent-knowledge-base`? [Upgrade to Takdiff](docs/setup.md#upgrade-to-takdiff).
 
 ```sh
-uv tool install "takdiff==0.6.0"
+uv tool install "takdiff==0.6.1"
 ```
 
 1. [Create a knowledge repository](docs/setup.md#2-create-a-knowledge-repository): a Git repository of its own, set up with `takdiff init`.
@@ -76,7 +76,13 @@ takdiff search "Why are failed status notifications not retried?"
 - **Approval.** Nothing is published before you say yes to the exact text. The agent writes that text to a file, and the command guarantees that the published body is exactly the text whose hash it was given. On GitHub, the publication is a pull request your team reviews.
 - **Structure.** A template names the sections a decision must have and allows any others. [Change it or remove it](docs/setup.md#change-the-template).
 - **What is stored.** Decisions, by default. [Whole plans and reference documents](docs/setup.md#turn-on-whole-plans-or-reference-documents) are document types you turn on. A type that is off is not published, searched, or read.
-- **Storage.** Documents stay in Git as Markdown. Search runs on your machine with a downloaded model, and no hosted service is involved. [How search works](docs/search.md).
+- **Storage.** Documents stay in Git as Markdown. Search runs on your machine with a downloaded model, and no hosted service is involved. [Search guide](docs/search.md).
+
+## How search works
+
+Takdiff fetches the latest branches and updates a local index. The index ranks the matches. Takdiff reads the text from Git so each citation points to the revision that supplied it. Your first search can start from an [index built by CI](docs/setup.md#publish-the-search-index-from-ci).
+
+![Fetch branches from the knowledge repository. Update the index, optionally starting from a CI index, then rank matches. Read the matched text from Git and cite its revision.](docs/images/search.svg)
 
 ## Evidence and limits
 
