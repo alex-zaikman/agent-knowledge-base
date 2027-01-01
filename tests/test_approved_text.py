@@ -97,6 +97,7 @@ class TestConstraints:
     def test_extracts_the_real_section_and_publishes_only_the_decision(
         self, workspace: Workspace, approved_file: Path
     ) -> None:
+        workspace.configure(workspace.knowledge_remote, publish={"require_independent_approval": True})
         workspace.approve(SOURCE, RULES, plan=True)
         plan = workspace.root / "ticket.md"
         plan.write_text("~~~\n## Constraints\nExample\n~~~\n\n## Constraints\n" + RULES + "\n## Steps\nPrivate steps")
@@ -132,6 +133,7 @@ class TestConstraints:
     def test_a_fresh_draft_hash_cannot_approve_a_changed_rule(
         self, workspace: Workspace, approved_file: Path, change: str
     ) -> None:
+        workspace.configure(workspace.knowledge_remote, publish={"require_independent_approval": True})
         workspace.approve(SOURCE, RULES, plan=True)
         before = workspace.remote_state()
         changed = APPROVED_DECISION.replace("- A failed manifest request is not cached.", change)

@@ -88,6 +88,12 @@ def check_changes(git: Git, base: str, head: str) -> None:
             continue
         if new.approved_hash != document.approved_hash(new.body):
             raise ApprovalMismatchError(f"Missing or incorrect approved_hash in {path}")
+        source = new.meta.get("source")
+        if not isinstance(source, str) or not source.strip():
+            raise ApprovalMismatchError(f"Missing decision source in {path}")
+        # A change cannot waive its own review by editing the proposed configuration.
+        if not previous.config.publish.require_independent_approval:
+            continue
         if records is None:
             records = _records(git, base)
-        _verify(records, new.meta.get("source"), new.body)
+        _verify(records, source, new.body)

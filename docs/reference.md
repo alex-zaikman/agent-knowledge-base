@@ -22,7 +22,7 @@ For a first installation, follow the [setup guide](setup.md).
 | `list` | Lists the published documents, one line each. | The local index in the cache directory |
 | `show` | Prints one document exactly as it was committed, or one section of it. | No |
 | `approved-text` | Prints the hash that identifies a text in a file, and the `publish` command to run. | No |
-| `verify-approvals --base COMMIT` | Check changed decisions in HEAD against approvals in a trusted base commit. Run in the knowledge checkout. | No |
+| `verify-approvals --base COMMIT` | Verify changed decision hashes and enforce the trusted base commit’s review policy. Run in the knowledge checkout. | No |
 | `publish` | Publishes a text, unchanged, as a pull request or a direct commit. | A branch and a pull request, or a commit |
 | `build` | Gets the search index and the embedding model ready, so the next search downloads and embeds nothing. Needs no `project`. | The local index in the cache directory, and the model in the Hugging Face cache |
 | `prune OWNER/NAME` | Deletes all but the two newest published indexes of a knowledge repository. The index workflow runs it. | Deletes workflow artifacts on GitHub |
@@ -100,10 +100,13 @@ to fill in. With `--json` it prints `file` and `approved_hash` as one object.
 
 ### `publish`
 
-Every decision requires a [reviewer record](setup.md#4-publish-a-first-decision)
-for its exact source on the default branch, regardless of the input path.
-The record determines whether the constraints or the complete decision
-must match. The caller's full text hash also guards the confirmed draft.
+The full text must match the confirmed hash. By default that is the only
+approval check. A matching hash proves text integrity, not who approved it.
+When `publish.require_independent_approval` is true, decisions also require
+a [reviewer record](setup.md#require-independent-approval) for the exact
+source on the default branch. That record selects the constraints or full text.
+`verify-approvals` uses the base configuration even if the change disables
+the setting. On initial setup it uses the proposed configuration.
 `--approved-by` and `--approved-at` describe the confirmation only.
 Publication requires the default branch. A different ref is for reading.
 
@@ -247,6 +250,7 @@ key takes its default.
 | `lifecycle.current` | Not empty. Every value is in `statuses`. |
 | `lifecycle.historical` | Every value is in `statuses`. No value is also in `current`. |
 | `publish.strategy` | `pull_request` or `direct_commit`. |
+| `publish.require_independent_approval` | Boolean, default `false`. Require a separate reviewer record for decisions. |
 | `search.scope` | `project` or `collection`. |
 | `search.include_related` | `true` or `false`. |
 | `search.max_results` | An integer of 1 or more. |

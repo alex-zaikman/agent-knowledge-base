@@ -35,6 +35,7 @@ CORRECTIONS = {
     "lifecycle.default_status": "Use a listed status, or add this one to `statuses`",
     "lifecycle.current": "Name at least one listed status",
     "lifecycle.historical": "Remove the unknown or duplicated status",
+    "publish.require_independent_approval": "Use a boolean",
     "publish.strategy": "Use one of the two values",
     "search.scope": "Use one of the two values",
     "search.include_related": "Use a boolean",
@@ -158,6 +159,7 @@ MaxResults = Annotated[int, Field(ge=1)]
 
 class Publish(Section):
     strategy: Literal["pull_request", "direct_commit"] = "pull_request"
+    require_independent_approval: bool = False
 
 
 class Search(Section):

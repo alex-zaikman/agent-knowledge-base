@@ -102,8 +102,8 @@ input. Never summarize, reformat, reorder or supplement it.
 2. Under the template's `## Constraints` heading, copy the command output
    exactly. The command omits the heading. For multiple source
    sections, ask which is approved. If none exists, propose the constraints
-   in the decision for explicit approval. The reviewer records the approved
-   text separately.
+   in the decision for explicit approval. If independent approval is enabled,
+   the reviewer records the approved text separately.
 3. Draft the remaining sections using the template's order and a level-one
    title. Keep the choice short and give reasons for rejected alternatives.
    Leave implementation steps, internal names and test mechanics in the
@@ -129,9 +129,10 @@ there, and say which section you added.
 
 ### 4. Publish the confirmed text
 
-The command checks decisions against a separate reviewer record on the
-knowledge repository's default branch. Run the command directly. Never
-choose the origin, write an approval, or change the source to get past a refusal.
+The command always checks the confirmed text hash. Only when the knowledge
+repository enables `publish.require_independent_approval` does it also check
+decisions against a separate reviewer record on the default branch.
+Run the command directly. Never choose the origin, write an approval, or change the source to get past a refusal.
 
 1. Run `takdiff approved-text new`. It prints a temporary file path.
 2. Use the host's file writer to write the exact confirmed text there once.

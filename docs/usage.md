@@ -20,7 +20,7 @@ every rule a later change must preserve. The decision copies it exactly.
 If the plan has no such section, review the proposed constraints with
 the decision before confirming it.
 
-Have a reviewer [record the approval](setup.md#4-publish-a-first-decision) before publication. Then say:
+If your team [requires independent approval](setup.md#require-independent-approval), have a reviewer record it first. Tell the agent:
 
 ```text
 /knowledge-publish The plan in https://github.com/your-org/your-app/issues/42 is approved as final.
@@ -123,7 +123,7 @@ takdiff show DECISION-20261102-f34cd1 --section Constraints
 short form for a search; without it, the output also carries the source lines
 and guidance an agent needs to write a cited answer.
 
-**Publish a standalone decision** after its approval record lands:
+**Publish a standalone decision** after confirming its exact text.
 
 ```sh
 takdiff approved-text file /tmp/decision.md
@@ -136,7 +136,7 @@ takdiff publish /tmp/decision.md --type decision --approved-hash <hash> --source
 The first step prints the hash and the second command, filled in.
 
 > [!WARNING]
-> The source must already have a reviewer record on the protected default
+> With independent approval enabled, the source must have a reviewer record on the protected default
 > branch. For a standalone decision the entire text must match that record.
 
 **Prepare a machine**, such as a container image or a CI runner, so that its
