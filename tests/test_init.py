@@ -11,13 +11,13 @@ from pathlib import Path
 import pytest
 import yaml
 
-from agent_knowledge_base.resources import DISTRIBUTION, starter_files, workflow_instructions
+from takdiff.resources import DISTRIBUTION, starter_files, workflow_instructions
 from tests.kit import CONFIGURATION_FILE, CONNECTION_FILE, DOC_TYPE, PACKAGE, PLAN_TYPE, Workspace
 from tests.paths import REPO_ROOT, SAMPLE_COLLECTION, SKILL_NAMES, STARTER_ROOT
 
 WORKFLOW_HEADING = "## Knowledge base"
 INDEX_WORKFLOW = ".github/workflows/knowledge.yml"
-REUSABLE_WORKFLOW = "alex-zaikman/agent-knowledge-base/.github/workflows/knowledge-index.yml"
+REUSABLE_WORKFLOW = "alex-zaikman/takdiff/.github/workflows/knowledge-index.yml"
 CUSTOMER_TEMPLATE = "# <Title>\n\n## Problem\n\n## Decision\n"
 SAMPLE_DECISIONS = list((SAMPLE_COLLECTION / "decisions").glob("*.md"))
 STARTER_DOCUMENTS = yaml.safe_load((STARTER_ROOT / "config.yaml").read_text())["documents"]
@@ -109,7 +109,9 @@ class TestKnowledgeRepository:
         check = workflow["jobs"]["approvals"]
         assert check["permissions"] == {"contents": "read"}
         assert check["steps"][-1]["env"]["BASE"] == "${{ github.event.pull_request.base.sha }}"
-        assert 'verify-approvals --base "$BASE"' in check["steps"][-1]["run"]
+        assert check["steps"][-1]["run"] == (
+            f'uvx --no-config --from "takdiff=={version(DISTRIBUTION)}" takdiff verify-approvals --base "$BASE"'
+        )
         assert workflow["jobs"]["index"]["uses"] == f"{REUSABLE_WORKFLOW}@v{version(DISTRIBUTION)}"
         assert workflow["jobs"]["index"]["permissions"] == {"contents": "read", "actions": "write"}
         assert (REPO_ROOT / ".github/workflows/knowledge-index.yml").is_file()
@@ -174,6 +176,7 @@ class TestCodingRepository:
         assert all(moment in workflow_instructions() for moment in MOMENTS)
         assert (
             "not installed" in done.stdout
+            and f"add alex-zaikman/takdiff@v{version(DISTRIBUTION)} --skill knowledge-publish" in done.stdout
             and "npx skills@" in done.stdout
             and "--skill knowledge-search" in done.stdout
         )

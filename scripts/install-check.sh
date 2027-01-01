@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install a public ref of agent-knowledge-base with no credential, four ways, and check each install:
+# Install a public ref of takdiff with no credential, four ways, and check each install:
 # uv and pip, each with and without the [mcp] extra.
 #
 # Usage: scripts/install-check.sh REF    (a tag such as v0.2.0, or a commit)
@@ -11,7 +11,7 @@ if [[ $# -ne 1 ]]; then
 fi
 ref=$1
 # The repository scaffold.SOURCE_REPOSITORY names; tests/test_release_version.py keeps them equal.
-repository=alex-zaikman/agent-knowledge-base
+repository=alex-zaikman/takdiff
 source="git+https://github.com/$repository@$ref"
 
 work=$(mktemp -d)
@@ -24,7 +24,7 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0 U
 check() {
   local installer=$1 extra=$2
   local environment="$work/$installer${extra:+-$extra}" repo="$work/$installer${extra:+-$extra}-repo"
-  local requirement="agent-knowledge-base${extra:+[$extra]} @ $source"
+  local requirement="takdiff${extra:+[$extra]} @ $source"
   echo "== $installer, ${extra:-no extra}"
   uv venv --quiet --seed "$environment"
   if [[ $installer == uv ]]; then
@@ -32,7 +32,7 @@ check() {
   else
     "$environment/bin/python" -m pip install --quiet --disable-pip-version-check "$requirement"
   fi
-  local command="$environment/bin/agent-knowledge-base" version
+  local command="$environment/bin/takdiff" version
   version=$("$command" --version)
   echo "version: $version"
   if [[ $ref == v* && $version != "${ref#v}" ]]; then

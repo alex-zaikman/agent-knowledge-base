@@ -1,12 +1,14 @@
+[![Takdiff](../assets/mark.svg)](../README.md) [Takdiff](../README.md) / [Setup](setup.md) · [Usage](usage.md) · [Search](search.md) · [Hosts](hosts.md) · [MCP](mcp.md) · [Reference](reference.md)
+
 # Setup guide
 
-Install the command and the two skills, create a knowledge repository, and
+Install the Takdiff CLI and the two skills, create a knowledge repository, and
 connect a coding repository to it. A first setup takes about ten minutes.
 
 **On this page**
 
 1. [Before you start](#before-you-start)
-2. [Install](#1-install)
+2. [Install](#1-install) or [upgrade to Takdiff](#upgrade-to-takdiff)
 3. [Create a knowledge repository](#2-create-a-knowledge-repository)
 4. [Connect a coding repository](#3-connect-a-coding-repository)
 5. [Publish a first decision](#4-publish-a-first-decision)
@@ -23,7 +25,7 @@ connect a coding repository to it. A first setup takes about ten minutes.
 | You need | Why |
 | --- | --- |
 | Git | Everything is stored and reviewed in Git. |
-| Python 3.11 to 3.14, and [uv](https://docs.astral.sh/uv/) | To install the `agent-knowledge-base` command. It takes about 470 MB with its search engine, LanceDB, and the model runtime. |
+| Python 3.11 to 3.14, and [uv](https://docs.astral.sh/uv/) | To install the `takdiff` command. It takes about 470 MB with its search engine, LanceDB, and the model runtime. |
 | A coding agent that loads [Agent Skills](https://agentskills.io/specification) | To use the two skills. [Hosts](hosts.md) says where Codex, Claude Code, and Cursor find them. |
 | A Git repository for the knowledge | A repository of its own, usually private. It is never the coding repository. |
 | *Optional:* the [GitHub CLI](https://cli.github.com/) (`gh`), signed in | Opens the pull request and downloads the search index your CI published. Without it, you get a branch and a link to open the pull request yourself, and the first search builds the index on your machine. |
@@ -33,7 +35,7 @@ There is no service to run. The first search downloads the embedding model,
 and puts a search index in the cache directory: the one
 [your CI published](#publish-the-search-index-from-ci) when there is one, else
 one it builds. Later searches embed only the documents that changed.
-`agent-knowledge-base build` does both ahead of time, for example in a
+`takdiff build` does both ahead of time, for example in a
 container image or before going offline.
 
 > [!NOTE]
@@ -46,39 +48,74 @@ container image or before going offline.
 Install the command once on each machine:
 
 ```sh
-uv tool install "agent-knowledge-base==0.5.0"
+uv tool install "takdiff==0.6.0"
 ```
 
 Check that it works:
 
 ```sh
-agent-knowledge-base --version
+takdiff --version
 ```
 
 Other ways to install the same release:
 
 | To | Run |
 | --- | --- |
-| Add the [MCP server](mcp.md) | `uv tool install --force "agent-knowledge-base[mcp]==0.5.0"` |
-| Install with pip, in an environment you manage | `pip install "agent-knowledge-base==0.5.0"` |
-| Install a commit that is not released | `uv tool install --force "agent-knowledge-base @ git+https://github.com/alex-zaikman/agent-knowledge-base@<commit ID>"` |
+| Add the [MCP server](mcp.md) | `uv tool install --force "takdiff[mcp]==0.6.0"` |
+| Install with pip, in an environment you manage | `pip install "takdiff==0.6.0"` |
+| Install a commit that is not released | `uv tool install --force "takdiff @ git+https://github.com/alex-zaikman/takdiff@<commit ID>"` |
 
-The package is on [PyPI](https://pypi.org/project/agent-knowledge-base/), so
-no credential is needed to install. The skills are installed per coding
-repository, in [step 3](#3-connect-a-coding-repository).
+Check [PyPI](https://pypi.org/project/takdiff/) for published versions.
+For an unreleased version, use the commit install above. Install the skills
+per coding repository in [step 3](#3-connect-a-coding-repository).
 
 > [!TIP]
 > Pin the command, the skills, and the index workflow to the same release
 > tag. They are released together and tested together. To move to another
-> release, run the same install commands with its version and move the tag in
-> `.github/workflows/knowledge.yml`.
+> release, run the same install commands with its version and update both
+> the approval command and the index workflow in `.github/workflows/knowledge.yml`.
+
+### Upgrade to Takdiff
+
+**Update the workflow path now, even if you stay on 0.5.0.** In the knowledge
+repository's `.github/workflows/knowledge.yml`, change the owner and repository
+in the index job to `alex-zaikman/takdiff`. Keep your existing tag until you
+upgrade. [GitHub Actions does not redirect reusable workflows](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations#access-to-reusable-workflows).
+
+When moving from `agent-knowledge-base` to Takdiff, keep `.knowledge.yaml`,
+`.knowledge/`, and your documents in place.
+
+1. Install `takdiff` as above. If you use the [MCP server](mcp.md), install
+   the extra and update its [host configuration](hosts.md).
+2. Rename every `AKB_*` variable to [`TAKDIFF_*`](reference.md#environment-variables)
+   before running commands. Check the repository and project with `takdiff config`.
+3. In `.github/workflows/knowledge.yml`, update the approval step and index
+   job together. Keep your branch filters and permissions. The two lines are
+
+   ```yaml
+   run: uvx --no-config --from "takdiff==0.6.0" takdiff verify-approvals --base "$BASE"
+   ```
+
+   ```yaml
+   uses: alex-zaikman/takdiff/.github/workflows/knowledge-index.yml@v0.6.0
+   ```
+
+4. Reinstall both skills using [step 3](#3-connect-a-coding-repository).
+   Replace the old command in agent instructions, shell permissions, and
+   scripts. Change Python imports from `agent_knowledge_base` to `takdiff`.
+   `init` preserves existing instructions and workflows.
+
+The first search uses a new cache and looks for the `takdiff-index` artifact.
+It builds locally if the workflow has yet to run. After you verify the new
+command, you can remove the old tool with `uv tool uninstall agent-knowledge-base`
+if you installed it with uv.
 
 ## 2. Create a knowledge repository
 
 In a checkout of the repository that will hold the decisions:
 
 ```sh
-agent-knowledge-base init
+takdiff init
 ```
 
 This creates:
@@ -114,11 +151,11 @@ and counts existing documents that have no status or no approval record.
 At the root of the coding repository:
 
 ```sh
-agent-knowledge-base init --repository your-org/your-knowledge --project your-app
+takdiff init --repository your-org/your-knowledge --project your-app
 ```
 
 ```sh
-DISABLE_TELEMETRY=1 npx skills@1.10.1 add alex-zaikman/agent-knowledge-base@v0.5.0 --skill knowledge-publish --skill knowledge-search -a claude-code -a universal -y
+DISABLE_TELEMETRY=1 npx skills@1.10.1 add alex-zaikman/takdiff@v0.6.0 --skill knowledge-publish --skill knowledge-search -a claude-code -a universal -y
 ```
 
 Together they add:
@@ -169,9 +206,9 @@ Existing installations must add the approval job from the generated
 in a fresh directory to see it. Protect the rules before accepting publications.
 
 A reviewer computes the hash from the original approved input independently
-of the publishing agent. For a plan, run `agent-knowledge-base approved-text
+of the publishing agent. For a plan, run `takdiff approved-text
 constraints FILE --hash-only` on the single approved `## Constraints` section. For a
-standalone decision, run `agent-knowledge-base approved-text file FILE` on
+standalone decision, run `takdiff approved-text file FILE` on
 the complete final text. Files can live outside both repositories.
 
 In a separate review, merge the applicable entry into
@@ -223,7 +260,7 @@ request.
 
 `init --repository` adds a "Knowledge base" section to the coding
 repository's agent instructions. Its text is
-[workflow-instructions.md](../src/agent_knowledge_base/workflow-instructions.md).
+[workflow-instructions.md](../src/takdiff/workflow-instructions.md).
 It names the four moments at which the agent uses the knowledge base without
 being asked: before planning a change that alters behavior others rely on,
 when you approve a plan, before implementing an approved plan, and when a
@@ -251,8 +288,8 @@ The starter defines `decision` alone. Two more types are ready to turn on:
 
 | Type | Keeps | Turn it on in a new knowledge repository |
 | --- | --- | --- |
-| `plan` | A whole plan, as written | `agent-knowledge-base init --with-plans` |
-| `doc` | A reference document, as written | `agent-knowledge-base init --with-docs` |
+| `plan` | A whole plan, as written | `takdiff init --with-plans` |
+| `doc` | A reference document, as written | `takdiff init --with-docs` |
 
 In a knowledge repository that already has a configuration, add the type
 under `documents` in `.knowledge/config.yaml` and merge the change:
@@ -308,7 +345,7 @@ define what counts as approved, or change where a publication goes.
 `.github/workflows/knowledge.yml` calls this project's reusable workflow at
 the release you installed. On every push to the default branch it brings the
 index up to that commit, starting from the one it published last, uploads it
-as the workflow artifact `agent-knowledge-base-index`, and deletes all but
+as the workflow artifact `takdiff-index`, and deletes all but
 the two newest. A machine with no index then downloads the newest one and
 embeds only what changed since, instead of embedding every document.
 
@@ -327,8 +364,8 @@ use a published index and why. The [reference](reference.md#the-published-index)
 says which index is trusted.
 
 A reader can also start from an index file another build made:
-`agent-knowledge-base build --json` prints the index `directory`, and
-`agent-knowledge-base build --from FILE` installs a zip of it.
+`takdiff build --json` prints the index `directory`, and
+`takdiff build --from FILE` installs a zip of it.
 
 ## Permissions in Claude Code
 
@@ -338,7 +375,7 @@ call, add this to `.claude/settings.json`:
 ```json
 {
   "permissions": {
-    "allow": ["Skill(knowledge-search)", "Bash(agent-knowledge-base *)"]
+    "allow": ["Skill(knowledge-search)", "Bash(takdiff *)"]
   }
 }
 ```
@@ -359,14 +396,14 @@ knowledge repository to search, and one that can push to publish.
 
 | You see | What to do |
 | --- | --- |
-| `This repository is not connected: no repository in .knowledge.yaml …` | Run `agent-knowledge-base init --repository … --project …` at the root of the coding repository. |
+| `This repository is not connected: no repository in .knowledge.yaml …` | Run `takdiff init --repository … --project …` at the root of the coding repository. |
 | `repository: … names this repository itself …` | Name the knowledge repository as `owner/name` or as a Git URL. It is a repository of its own. |
 | `… is not a configured document type` | The type is off in this knowledge repository. Use one of the types the message lists, or [turn the type on](#turn-on-whole-plans-or-reference-documents). |
 | `Every word of the question is too short or too common` | Add the subject of the question, or pass the identifier with `--term`. |
-| `agent-knowledge-base: command not found`, from you or the agent | Install the command ([step 1](#1-install)) and check that `~/.local/bin` is on your `PATH`. |
+| `takdiff: command not found`, from you or the agent | Install the command ([step 1](#1-install)) and check that `~/.local/bin` is on your `PATH`. |
 | `Configuration error: <field>: …` | Fix the named field in `.knowledge/config.yaml` on the knowledge repository's branch. The message includes a suggested correction. |
 | `… has no default branch` | The knowledge repository is empty. Push a first commit, or set `ref` in `.knowledge.yaml`. |
-| You are not sure which repository, branch, or rule is in effect | Run `agent-knowledge-base config`. It shows every value and whether it comes from a file or an environment variable. |
+| You are not sure which repository, branch, or rule is in effect | Run `takdiff config`. It shows every value and whether it comes from a file or an environment variable. |
 | The fetch fails | Check that your Git credentials can read the knowledge repository. The command never answers from an older copy. |
 | `the text changed after it was approved` | The file does not match the hash it was published with. Confirm the text as it is and publish again. |
 | `The text lacks the template's sections: …` | The agent shows you the text with those sections added. Confirm it, or say what belongs in them. `n/a` is the body of a section that does not apply. |
@@ -378,5 +415,5 @@ knowledge repository to search, and one that can push to publish.
 | `The published index was not used: …` | The reason follows. Without `gh` or a login, install it and run `gh auth login`. `it was built with another …` means the workflow and this machine run different releases: move the tag in the workflow, or install the matching release. |
 
 The command keeps a disposable clone of the knowledge repository and its
-search index in `${XDG_CACHE_HOME:-$HOME/.cache}/agent-knowledge-base/`.
+search index in `${XDG_CACHE_HOME:-$HOME/.cache}/takdiff/`.
 Deleting it is safe.

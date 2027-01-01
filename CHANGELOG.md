@@ -5,6 +5,17 @@ and the index workflow. Releases are Git tags `vMAJOR.MINOR.PATCH`. Before
 1.0.0, a minor release can change a documented behavior incompatibly, and its
 entry names what breaks.
 
+## 0.6.0
+
+- **Breaking change** — The GitHub repository, Python distribution, import
+  package, command and MCP server now use `takdiff`. Install the new package
+  separately. Releases through 0.5.0 remain under `agent-knowledge-base`.
+- Update reusable workflow callers to `alex-zaikman/takdiff` and rename
+  `AKB_*` variables to `TAKDIFF_*`. The local cache and the `takdiff-index`
+  artifact start fresh. [Upgrade instructions](docs/setup.md#upgrade-to-takdiff)
+  cover existing installations.
+- The README and guides use the new [Takdiff artwork](assets/README.md).
+
 ## 0.5.0
 
 - **Breaking change** — Publishing a decision now requires an independently
@@ -71,4 +82,4 @@ What it does:
 Supported configuration schema versions: 1.
 
 Earlier releases, 0.1.0 to 0.3.2, are described on the
-[GitHub releases page](https://github.com/alex-zaikman/agent-knowledge-base/releases).
+[GitHub releases page](https://github.com/alex-zaikman/takdiff/releases).

@@ -82,7 +82,7 @@ def test_a_caller_selected_branch_cannot_supply_approval(workspace: Workspace) -
     file = workspace.root / "decision.md"
     file.write_text(APPROVED_DECISION)
     before = workspace.remote_state()
-    result = workspace.with_env(AKB_REF="unchecked").publish(file, APPROVED_DECISION, SOURCE)
+    result = workspace.with_env(TAKDIFF_REF="unchecked").publish(file, APPROVED_DECISION, SOURCE)
     assert "default branch" in result["Reason"]
     assert workspace.remote_state() == before
 

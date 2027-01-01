@@ -1,8 +1,14 @@
+[![Takdiff](../assets/mark.svg)](../README.md) [Takdiff](../README.md) / [Setup](setup.md) · [Usage](usage.md) · [Search](search.md) · [Hosts](hosts.md) · [MCP](mcp.md) · [Reference](reference.md)
+
 # How search works
 
-Search fetches the configured branch and the publication branches of the knowledge repository, then brings a local index up to that commit. For a question in plain language, it combines keyword and vector results from LanceDB to rank documents. A `--term` lookup on its own uses keyword search only.
+<img align="right" width="36%" src="../assets/archive.jpg" alt="A mechanical arm retrieves one blueprint from a drawer of index cards.">
+
+Takdiff fetches the configured branch and the publication branches of the knowledge repository, then brings a local index up to that commit. For a question in plain language, it combines keyword and vector results from LanceDB to rank documents. A `--term` lookup on its own uses keyword search only.
 
 The command reads the text of each result from Git, not from the index. Each result names the commit that supplied the text, and on GitHub it links to the file at that commit. For a decision labelled `pending review`, that is the commit of its publication branch.
+
+<br clear="right">
 
 ```mermaid
 flowchart LR
@@ -13,10 +19,10 @@ flowchart LR
     class A,D start
     class B,E action
     class C,F result
-    classDef start fill:#102846,stroke:#397799,color:#fff4d6,stroke-width:2px
-    classDef action fill:#e1ebf8,stroke:#7294bb,color:#132945,stroke-width:2px
-    classDef result fill:#cff5eb,stroke:#399788,color:#073b40,stroke-width:2px
-    linkStyle default stroke:#58869a,stroke-width:2px
+    classDef start fill:#ffda00,stroke:#100e09,color:#100e09,stroke-width:2px
+    classDef action fill:#ffefc4,stroke:#100e09,color:#100e09,stroke-width:2px
+    classDef result fill:#173788,stroke:#100e09,color:#ffffff,stroke-width:2px
+    linkStyle default stroke:#967427,stroke-width:2px
 ```
 
 Only the document types the knowledge repository's configuration defines are indexed, listed, and read. A file in any other directory is not part of the knowledge.
@@ -55,7 +61,7 @@ Three limits are worth knowing before you rely on it:
 
 1. Collect questions from recent reviews and incidents: the places where a change broke, or nearly broke, something the team had agreed on.
 2. For each one, write down the decision and the constraint you expect an answer to cite.
-3. Check whether a search returns that decision. `agent-knowledge-base search "<question>" --brief` lists what matched.
+3. Check whether a search returns that decision. `takdiff search "<question>" --brief` lists what matched.
 4. Check, separately, whether the agent states the constraint correctly and says why it applies. Retrieval and a correct answer are different outcomes.
 5. To see whether the knowledge base repays its cost, run matched tasks with and without it and compare what the agent got wrong and what each run cost.
 

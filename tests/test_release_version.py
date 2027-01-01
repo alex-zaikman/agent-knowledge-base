@@ -7,21 +7,22 @@ import re
 import subprocess
 import sys
 from importlib.metadata import version
+from pathlib import Path
 
 import pytest
 import yaml
 
-from agent_knowledge_base import scaffold
+from takdiff import scaffold
 from tests.paths import CHANGELOG, REPO_ROOT, SKILL_NAMES, SKILLS_ROOT
 from tests.skills import skill_frontmatter
 
 CHANGELOG_ENTRY = re.compile(r"^## (\d+\.\d+\.\d+)$", re.MULTILINE)
-DISTRIBUTION = "agent-knowledge-base"
+DISTRIBUTION = "takdiff"
 # The tag a release was started by. `just release-check TAG` sets it.
 RELEASE_TAG = "RELEASE_TAG"
 RELEASE_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "release.yml"
 # The package from PyPI (`==`), with or without an extra, and the skills from the Git tag (`@v`).
-INSTALL_TAG = re.compile(r"agent-knowledge-base(?:\[\w+\])?(?:==|@v)(\d+\.\d+\.\d+)")
+INSTALL_TAG = re.compile(rf"{DISTRIBUTION}(?:\[\w+\])?(?:==|@v)(\d+\.\d+\.\d+)")
 LINK_TARGET = re.compile(r"\]\(([^)]+)\)")
 INSTALL_GUIDES = [
     REPO_ROOT / "README.md",
@@ -41,9 +42,15 @@ class TestReleaseVersion:
 
     def test_every_install_command_people_are_given_pins_the_release(self) -> None:
         released = CHANGELOG_ENTRY.search(CHANGELOG.read_text()).group(1)
-        pinned = {file.name: set(INSTALL_TAG.findall(file.read_text())) for file in INSTALL_GUIDES}
+        pinned = {file.relative_to(REPO_ROOT): set(INSTALL_TAG.findall(file.read_text())) for file in INSTALL_GUIDES}
 
         assert all(tags == {released} for tags in pinned.values()), pinned
+
+    def test_installed_command_reports_the_distribution_version(self, tmp_path: Path) -> None:
+        command = Path(sys.executable).with_name(DISTRIBUTION)
+        result = subprocess.run([command, "--version"], cwd=tmp_path, text=True, capture_output=True, check=True)
+
+        assert result.stdout == f"{version(DISTRIBUTION)}\n"
 
     @pytest.mark.skipif(RELEASE_TAG not in os.environ, reason="no release is being checked")
     def test_the_release_tag_names_the_package_version(self) -> None:
@@ -80,7 +87,10 @@ class TestReleaseVersion:
 
         assert (relative, "```mermaid" in page, "[!NOTE]" in page) == ([], False, False)
         readme = (REPO_ROOT / "README.md").read_text()
-        assert page.count("![") == readme.count("![") + readme.count("```mermaid")
+        assert page.count("![") == readme.count("![") + readme.count("```mermaid") + readme.count("<picture>")
+        raw = f"https://raw.githubusercontent.com/{scaffold.SOURCE_REPOSITORY}"
+        assert re.search(rf"!\[Takdiff\]\({re.escape(raw)}/v[\d.]+/assets/banners/comic\.jpg\)", page)
+        assert "<picture>" not in page
 
     def test_the_install_check_installs_from_the_repository_the_package_names(self) -> None:
         script = (REPO_ROOT / "scripts" / "install-check.sh").read_text()

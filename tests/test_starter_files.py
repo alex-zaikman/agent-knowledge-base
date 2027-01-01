@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from agent_knowledge_base import document
+from takdiff import document
 from tests.kit import DOCUMENT_DIRECTORIES
 from tests.paths import SAMPLE_COLLECTION, STARTER_ROOT
 from tests.skills import sections, split_frontmatter

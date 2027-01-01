@@ -1,4 +1,6 @@
-# Contributing
+# Contributing to Takdiff
+
+For documentation changes, see the [artwork and writing guide](assets/README.md).
 
 Thank you for helping. One person maintains this project, so replies are
 best effort.
@@ -8,12 +10,12 @@ best effort.
 - Reports of something that does not work as the [setup guide](docs/setup.md)
   or the [reference](docs/reference.md) says.
 - Corrections to the documents.
-- Comments on the open [issues](https://github.com/alex-zaikman/agent-knowledge-base/issues).
+- Comments on the open [issues](https://github.com/alex-zaikman/takdiff/issues).
 
 ## Report a problem or propose a change
 
 Open an issue. Say what you ran, what you expected, and what happened. Add the
-version (`agent-knowledge-base --version`), your agent host, and the command's
+version (`takdiff --version`), your agent host, and the command's
 full output when there is one.
 
 Report a vulnerability privately, as [SECURITY.md](SECURITY.md) says, and never
@@ -80,7 +82,7 @@ workflow. Only the maintainer releases.
 1. In one pull request, set the new version in `pyproject.toml`, both skills'
    `metadata.version`, and every install command, and make that version the
    first entry of the changelog. `just check` fails until they all agree.
-2. Merge it, then push the tag on that commit: `git tag -a vX.Y.Z -m "agent-knowledge-base X.Y.Z" && git push origin vX.Y.Z`.
+2. Merge it, then push the tag on that commit: `git tag -a vX.Y.Z -m "takdiff X.Y.Z" && git push origin vX.Y.Z`.
 3. The [release workflow](.github/workflows/release.yml) runs `just ci`, refuses
    a tag that does not name the package version, and waits for approval in the
    `pypi` environment. Approve it, and it uploads the files it checked.

@@ -47,7 +47,7 @@ QUESTIONS = {
 
 
 def real(workspace: Workspace) -> Workspace:
-    return workspace.with_env(AKB_EMBEDDING_MODEL=REAL_MODEL)
+    return workspace.with_env(TAKDIFF_EMBEDDING_MODEL=REAL_MODEL)
 
 
 @pytest.fixture

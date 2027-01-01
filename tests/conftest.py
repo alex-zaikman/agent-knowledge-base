@@ -29,7 +29,7 @@ def corpus_workspace(tmp_path: Path, embedding_model: str) -> Workspace:
     write_corpus(tmp_path / "corpus")
     (tmp_path / "workspace").mkdir()
     workspace = build_workspace(tmp_path / "workspace", tmp_path / "corpus").with_env(
-        AKB_EMBEDDING_MODEL=embedding_model
+        TAKDIFF_EMBEDDING_MODEL=embedding_model
     )
     assert workspace.run("build").returncode == 0
     return workspace

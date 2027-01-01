@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from agent_knowledge_base import config
-from agent_knowledge_base.errors import ConfigurationError
-from agent_knowledge_base.resources import starter_files
+from takdiff import config
+from takdiff.errors import ConfigurationError
+from takdiff.resources import starter_files
 from tests.decisions import APPROVED_DECISION, SOURCE
 from tests.kit import (
     CACHE_HOME,
@@ -122,7 +122,7 @@ class TestStops:
         searched = workspace.run(*SEARCH)
         published = workspace.publish(approved_file, APPROVED_DECISION, SOURCE)
 
-        assert (searched.returncode, "agent-knowledge-base init" in searched.stderr) == (1, True)
+        assert (searched.returncode, "takdiff init" in searched.stderr) == (1, True)
         assert (published["Publication"], workspace.remote_state()) == ("not published", before)
         assert not (workspace.root / CACHE_HOME / CACHE_NAME).exists()
 
@@ -251,34 +251,34 @@ class TestEnvironment:
 
     def test_a_run_connects_from_environment_variables_alone(self, workspace: Workspace) -> None:
         (workspace.coding / CONNECTION_FILE).unlink()
-        workspace.env.update({"AKB_REPOSITORY": KNOWLEDGE_REPOSITORY, "AKB_PROJECT": PROJECT})
+        workspace.env.update({"TAKDIFF_REPOSITORY": KNOWLEDGE_REPOSITORY, "TAKDIFF_PROJECT": PROJECT})
 
         assert workspace.search("--term", "retry")["documents"]
 
     def test_a_search_preference_from_the_environment_overrides_the_repository_s(self, workspace: Workspace) -> None:
         everything = len(workspace.search("--term", "retry")["documents"])
-        workspace.env.update({"AKB_SEARCH_MAX_RESULTS": "1", "AKB_SEARCH_INCLUDE_RELATED": "false"})
+        workspace.env.update({"TAKDIFF_SEARCH_MAX_RESULTS": "1", "TAKDIFF_SEARCH_INCLUDE_RELATED": "false"})
 
         assert (everything > 1, len(workspace.search("--term", "retry")["documents"])) == (True, 1)
 
     def test_the_cache_goes_where_the_variable_says(self, workspace: Workspace) -> None:
         cache = workspace.root / "elsewhere"
-        workspace.env.update({"AKB_CACHE_DIR": str(cache)})
+        workspace.env.update({"TAKDIFF_CACHE_DIR": str(cache)})
 
         workspace.search("--term", "retry")
 
         assert (any(cache.iterdir()), (workspace.root / CACHE_HOME / CACHE_NAME).exists()) == (True, False)
 
     def test_a_wrong_value_stops_and_names_the_variable(self, workspace: Workspace) -> None:
-        workspace.env.update({"AKB_SEARCH_MAX_RESULTS": "many"})
+        workspace.env.update({"TAKDIFF_SEARCH_MAX_RESULTS": "many"})
 
         searched = workspace.run(*SEARCH)
 
         assert (searched.returncode, searched.stdout) == (1, "")
-        assert searched.stderr.startswith("AKB_SEARCH_MAX_RESULTS: ")
+        assert searched.stderr.startswith("TAKDIFF_SEARCH_MAX_RESULTS: ")
 
     def test_no_variable_changes_how_a_publication_is_reviewed(self, workspace: Workspace, approved_file: Path) -> None:
-        workspace.env.update({"AKB_PUBLISH_STRATEGY": "direct_commit", "AKB_STRATEGY": "direct_commit"})
+        workspace.env.update({"TAKDIFF_PUBLISH_STRATEGY": "direct_commit", "TAKDIFF_STRATEGY": "direct_commit"})
         ref_before = workspace.refs(workspace.knowledge_remote)[f"refs/heads/{REF_BRANCH}"]
 
         result = workspace.publish(approved_file, APPROVED_DECISION, SOURCE)
@@ -287,10 +287,10 @@ class TestEnvironment:
         assert workspace.refs(workspace.knowledge_remote)[f"refs/heads/{REF_BRANCH}"] == ref_before
 
     def test_config_shows_each_setting_and_where_it_comes_from(self, workspace: Workspace) -> None:
-        workspace.env.update({"AKB_PROJECT": "elsewhere", "AKB_SEARCH_MAX_RESULTS": "3"})
+        workspace.env.update({"TAKDIFF_PROJECT": "elsewhere", "TAKDIFF_SEARCH_MAX_RESULTS": "3"})
 
         shown = workspace.run("config").stdout
 
         assert f"repository: {KNOWLEDGE_REPOSITORY}  ({CONNECTION_FILE})" in shown
-        assert "project: elsewhere  (AKB_PROJECT)" in shown
-        assert "max_results: 3" in shown and "search.max_results is set by AKB_SEARCH_MAX_RESULTS" in shown
+        assert "project: elsewhere  (TAKDIFF_PROJECT)" in shown
+        assert "max_results: 3" in shown and "search.max_results is set by TAKDIFF_SEARCH_MAX_RESULTS" in shown
